@@ -1,0 +1,131 @@
+package com.tetherlut.app.ui
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Environment
+import androidx.lifecycle.AndroidViewModel
+import com.tetherlut.app.log.FileLogger
+import com.tetherlut.app.storage.AppImageSink
+import com.tetherlut.app.usb.UsbCameraConnector
+import com.tetherlut.ptp.CameraController
+import com.tetherlut.ptp.CameraState
+import com.tetherlut.ptp.ReceivedImage
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class LastImage(
+    val fileName: String,
+    val rawFileName: String?,
+    val width: Int,
+    val height: Int,
+    val sizeBytes: Int,
+    val elapsedMs: Long,
+    val preview: Bitmap?,
+)
+
+data class ReceivedUi(val count: Int = 0, val last: LastImage? = null)
+
+class SpikeViewModel(app: Application) : AndroidViewModel(app) {
+    val logFile = File(app.filesDir, "logs/log.txt")
+    private val logger = FileLogger(logFile)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val baseDir = app.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: app.filesDir
+    private val controller = CameraController(scope, AppImageSink(baseDir), logger)
+
+    val cameraState: StateFlow<CameraState> = controller.state
+
+    private val _received = MutableStateFlow(ReceivedUi())
+    val received: StateFlow<ReceivedUi> = _received.asStateFlow()
+
+    private val _problem = MutableStateFlow<String?>(null)
+    val problem: StateFlow<String?> = _problem.asStateFlow()
+
+    private val connector = UsbCameraConnector(
+        context = app,
+        onReady = { transport, vendorId ->
+            _problem.value = null
+            controller.start(transport, vendorId)
+        },
+        onProblem = { _problem.value = it },
+        onDetached = { controller.stop() },
+        logger = logger,
+    )
+
+    init {
+        logger.log("App: khởi động, thư mục ảnh=${baseDir.path}")
+        // Phải thu thập `received` TRƯỚC lần start() đầu tiên (SharedFlow bỏ giá trị khi chưa có subscriber).
+        // UNDISPATCHED để chắc chắn đã đăng ký subscriber khi launch trả về.
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            controller.received.collect { onReceived(it) }
+        }
+        scope.launch {
+            var previous: CameraState? = null
+            controller.state.collect { s ->
+                if (s != previous && !(s is CameraState.Receiving && previous is CameraState.Receiving)) {
+                    logger.log("Trạng thái: $s")
+                }
+                previous = s
+                if (s is CameraState.Error) connector.release()
+            }
+        }
+        connector.start()
+    }
+
+    fun onNewUsbIntent(intent: Intent?) = connector.handleIntent(intent)
+
+    fun rescan() = connector.scan()
+
+    fun log(line: String) = logger.log(line)
+
+    private fun onReceived(r: ReceivedImage) {
+        val preview = try {
+            decodePreview(r.image.bytes)
+        } catch (e: Throwable) {
+            logger.log("Giải mã ảnh xem trước lỗi: $e")
+            null
+        }
+        val last = LastImage(
+            fileName = r.image.fileName,
+            rawFileName = r.image.rawFileName,
+            width = r.image.width,
+            height = r.image.height,
+            sizeBytes = r.image.bytes.size,
+            elapsedMs = r.elapsedMs,
+            preview = preview,
+        )
+        logger.log("Đã nhận ${last.fileName} raw=${last.rawFileName} ${last.width}x${last.height} ${last.sizeBytes}B ${last.elapsedMs}ms -> ${r.file.path}")
+        _received.update { it.copy(count = it.count + 1, last = last) }
+    }
+
+    private fun decodePreview(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longest / (sample * 2) >= TARGET_PX) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    override fun onCleared() {
+        logger.log("App: onCleared")
+        connector.stop()
+        controller.stop()
+        scope.cancel()
+    }
+
+    private companion object {
+        const val TARGET_PX = 1600
+    }
+}
