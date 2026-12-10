@@ -76,6 +76,14 @@ fun SpikeScreen(vm: SpikeViewModel) {
             fontWeight = if (isError) FontWeight.Bold else FontWeight.Normal,
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
+        if (isError) {
+            Button(onClick = { vm.retry() }) { Text(stringResource(R.string.btn_retry)) }
+        }
+        val lastError by vm.lastError.collectAsState()
+        val sticky = lastError
+        if (sticky != null && state !is CameraState.Error) {
+            Text(stringResource(R.string.last_error, sticky), color = MaterialTheme.colorScheme.error)
+        }
         if (state is CameraState.Disconnected) {
             val p = problem
             Text(
@@ -177,9 +185,10 @@ private fun shareLog(context: Context, vm: SpikeViewModel) {
     try {
         val files = listOf(vm.logFile, File(vm.logFile.parentFile, "log.1")).filter { it.exists() }
         val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "com.tetherlut.fileprovider", it) })
-        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
             type = "text/plain"
-            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris.first())
+            else putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             clipData = ClipData.newRawUri(null, uris.first()).also { clip ->
                 uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
             }

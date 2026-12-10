@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.os.Build
+import com.tetherlut.BuildConfig
 import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.withContext
@@ -55,6 +57,10 @@ class SpikeViewModel(app: Application) : AndroidViewModel(app) {
     private val _problem = MutableStateFlow<String?>(null)
     val problem: StateFlow<String?> = _problem.asStateFlow()
 
+    private val sticky = StickyError()
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
     private val connector = UsbCameraConnector(
         context = app,
         onReady = { transport, vendorId ->
@@ -67,7 +73,11 @@ class SpikeViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     init {
-        logger.log("App: khởi động, thư mục ảnh=${baseDir.path}")
+        logger.log(
+            "App: khởi động v${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA}), " +
+                "thiết bị=${Build.MANUFACTURER} ${Build.MODEL}, Android SDK ${Build.VERSION.SDK_INT}, " +
+                "thư mục ảnh=${baseDir.path}",
+        )
         // Phải thu thập `received` TRƯỚC lần start() đầu tiên (SharedFlow bỏ giá trị khi chưa có subscriber).
         // UNDISPATCHED để chắc chắn đã đăng ký subscriber khi launch trả về.
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
@@ -80,6 +90,7 @@ class SpikeViewModel(app: Application) : AndroidViewModel(app) {
                     logger.log("Trạng thái: $s")
                 }
                 previous = s
+                _lastError.value = sticky.onState(s)
                 // UsbCameraConnector bị giới hạn ở main thread.
                 if (s is CameraState.Error) withContext(Dispatchers.Main) { connector.release() }
             }
@@ -91,6 +102,13 @@ class SpikeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun rescan() = connector.scan()
 
+    /** Nút "Thử lại": cho phép kết nối lại cùng thiết bị rồi quét lại (chạy trên main thread). */
+    fun retry() {
+        logger.log("UI: bấm Thử lại")
+        connector.release()
+        connector.scan()
+    }
+
     fun log(line: String) = logger.log(line)
 
     private fun onReceived(r: ReceivedImage) {
@@ -100,11 +118,18 @@ class SpikeViewModel(app: Application) : AndroidViewModel(app) {
             logger.log("Giải mã ảnh xem trước lỗi: $e")
             null
         }
+        val (width, height) = if (r.image.width > 0 && r.image.height > 0) {
+            r.image.width to r.image.height
+        } else {
+            val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(r.image.bytes, 0, r.image.bytes.size, b)
+            resolveDimensions(r.image.width, r.image.height, b.outWidth, b.outHeight)
+        }
         val last = LastImage(
             fileName = r.image.fileName,
             rawFileName = r.image.rawFileName,
-            width = r.image.width,
-            height = r.image.height,
+            width = width,
+            height = height,
             sizeBytes = r.image.bytes.size,
             elapsedMs = r.elapsedMs,
             preview = preview,
