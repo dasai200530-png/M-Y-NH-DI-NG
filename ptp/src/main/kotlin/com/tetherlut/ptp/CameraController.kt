@@ -1,0 +1,155 @@
+package com.tetherlut.ptp
+
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+sealed interface CameraState {
+    object Disconnected : CameraState
+    data class Connecting(val brand: String) : CameraState
+    data class Connected(val brand: String) : CameraState
+    data class Receiving(val fileName: String?, val done: Long, val total: Long) : CameraState
+    data class Error(val messageVi: String) : CameraState
+}
+
+data class ReceivedImage(val file: File, val image: CapturedImage, val elapsedMs: Long)
+
+/**
+ * Chạy vòng kết nối/nhận ảnh trên [scope] (app truyền scope dùng Dispatchers.IO).
+ * Mọi lỗi được chuyển thành [CameraState.Error]; không ném exception ra ngoài scope.
+ */
+class CameraController(
+    private val scope: CoroutineScope,
+    private val sink: ImageSink,
+    private val logger: PtpLogger,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val lookup: (Int) -> DriverLookup = DriverRegistry::lookup,
+) {
+    private val _state = MutableStateFlow<CameraState>(CameraState.Disconnected)
+    val state: StateFlow<CameraState> = _state.asStateFlow()
+
+    // Có bộ đệm + emit treo khi đầy: không bỏ ảnh. (SharedFlow vẫn bỏ khi không có subscriber nào.)
+    private val _received = MutableSharedFlow<ReceivedImage>(extraBufferCapacity = 64)
+    val received: SharedFlow<ReceivedImage> = _received.asSharedFlow()
+
+    private var job: Job? = null
+    private var transport: PtpTransport? = null
+    private var driver: CameraDriver? = null
+
+    @Synchronized
+    fun start(transport: PtpTransport, vendorId: Int) {
+        teardown()
+        when (val found = lookup(vendorId)) {
+            is DriverLookup.Unsupported -> {
+                _state.value = CameraState.Error(found.messageVi)
+                closeQuietly(transport)
+            }
+            is DriverLookup.Supported -> {
+                val session = PtpSession(transport, logger)
+                val d = found.create(session)
+                this.transport = transport
+                this.driver = d
+                _state.value = CameraState.Connecting(d.brand)
+                job = scope.launch { run(d, transport) }
+            }
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        teardown()
+        _state.value = CameraState.Disconnected
+    }
+
+    private fun teardown() {
+        job?.cancel()
+        job = null
+        val d = driver
+        val t = transport
+        driver = null
+        transport = null
+        if (d != null) disconnectQuietly(d)
+        if (t != null) closeQuietly(t)
+    }
+
+    private suspend fun run(d: CameraDriver, t: PtpTransport) {
+        try {
+            d.connect()
+            _state.value = CameraState.Connected(d.brand)
+            while (currentCoroutineContext().isActive) {
+                var found = false
+                while (d.pendingImages() > 0) {
+                    found = true
+                    receiveOne(d)
+                    currentCoroutineContext().ensureActive()
+                }
+                val t0 = clock()
+                d.waitForActivity(POLL_MS)
+                val elapsed = clock() - t0
+                if (!found && elapsed < POLL_MS) delay(POLL_MS - elapsed)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!currentCoroutineContext().isActive) return
+            fail(d, t, e)
+        }
+    }
+
+    private suspend fun receiveOne(d: CameraDriver) {
+        val detected = clock()
+        _state.value = CameraState.Receiving(null, 0, 0)
+        val image = d.downloadNext { done, total ->
+            _state.value = CameraState.Receiving(null, done, total)
+        }
+        _state.value = CameraState.Receiving(image.fileName, image.bytes.size.toLong(), image.bytes.size.toLong())
+        val file = sink.save(image)
+        _received.emit(ReceivedImage(file, image, clock() - detected))
+        _state.value = CameraState.Connected(d.brand)
+    }
+
+    private fun fail(d: CameraDriver, t: PtpTransport, e: Exception) {
+        logger.log("CameraController: lỗi ${e::class.simpleName}: ${e.message}; nguyên nhân: ${e.cause}")
+        val message = when (e) {
+            is TransportException -> "Mất kết nối máy ảnh – kiểm tra cáp và OTG"
+            is CameraSetupException -> e.hintVi
+            is PtpException -> "Lỗi máy ảnh (mã 0x%04X) – rút cáp và cắm lại".format(e.responseCode)
+            else -> "Lỗi không xác định – xem log"
+        }
+        _state.value = CameraState.Error(message)
+        disconnectQuietly(d)
+        closeQuietly(t)
+    }
+
+    private fun disconnectQuietly(d: CameraDriver) {
+        try {
+            d.disconnect()
+        } catch (e: Exception) {
+            logger.log("CameraController: disconnect lỗi: $e")
+        }
+    }
+
+    private fun closeQuietly(t: PtpTransport) {
+        try {
+            t.close()
+        } catch (e: Exception) {
+            logger.log("CameraController: đóng transport lỗi: $e")
+        }
+    }
+
+    private companion object {
+        const val POLL_MS = 500
+    }
+}
