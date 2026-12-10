@@ -1,5 +1,6 @@
 package com.tetherlut.app.ui
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -79,7 +80,8 @@ fun SpikeScreen(vm: SpikeViewModel) {
             val p = problem
             Text(
                 if (p == null || p == UsbCameraConnector.NOT_FOUND_VI) stringResource(R.string.no_camera) else p,
-                color = MaterialTheme.colorScheme.error,
+                color = if (p == UsbCameraConnector.PENDING_VI) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.error,
             )
         }
 
@@ -178,6 +180,9 @@ private fun shareLog(context: Context, vm: SpikeViewModel) {
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "text/plain"
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            clipData = ClipData.newRawUri(null, uris.first()).also { clip ->
+                uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(
