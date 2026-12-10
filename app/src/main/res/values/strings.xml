@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TetherLUT</string>
+    <string name="status_label">Trạng thái: %1$s</string>
+    <string name="status_disconnected">Chưa kết nối</string>
+    <string name="status_connecting">Đang kết nối %1$s…</string>
+    <string name="status_connected">Đã kết nối %1$s</string>
+    <string name="status_receiving_named">Đang nhận %1$s %2$d%%</string>
+    <string name="status_receiving_pct">Đang nhận ảnh %1$d%%</string>
+    <string name="status_receiving">Đang nhận ảnh…</string>
+    <string name="status_error">Lỗi: %1$s</string>
+    <string name="btn_retry">Thử lại</string>
+    <string name="last_error">Lần lỗi gần nhất: %1$s</string>
+    <string name="no_camera">Không thấy máy ảnh. Kiểm tra: cáp OTG, bật Kết nối OTG trong Cài đặt (ColorOS tự tắt sau 10 phút), máy ảnh đặt USB Connection = PC Remote</string>
+    <string name="no_image_yet">Chưa nhận ảnh nào</string>
+    <string name="label_name_raw">Tên: %1$s  ·  RAW: %2$s</string>
+    <string name="label_size">Kích thước: %1$d×%2$d · %3$s MB · nhận trong %4$s s</string>
+    <string name="label_count">Số ảnh đã nhận: %1$d</string>
+    <string name="raw_none">—</string>
+    <string name="btn_export_log">Xuất log</string>
+    <string name="btn_guide">Hướng dẫn cài đặt máy ảnh</string>
+    <string name="share_log_title">Xuất log TetherLUT</string>
+    <string name="share_log_failed">Không xuất được log</string>
+    <string name="dialog_close">Đóng</string>
+    <string name="guide_title">Hướng dẫn cài đặt máy ảnh</string>
+    <string name="guide_sony_title">Sony (a6400)</string>
+    <string name="guide_sony_body">• USB Connection = PC Remote\n• Still Img. Save Dest. = PC+Camera\n• RAW+J PC Save Img = JPEG Only\n• File Format = RAW &amp; JPEG</string>
+    <string name="guide_canon_title">Canon</string>
+    <string name="guide_canon_body">• Tắt Wi-Fi và Bluetooth (khi bật, cổng USB bị khóa)\n• Tắt Auto power off\n• Chất lượng ảnh: RAW+JPEG</string>
+    <string name="guide_nikon_title">Nikon</string>
+    <string name="guide_nikon_body">• USB = MTP/PTP\n• Tắt kết nối Wi-Fi/SnapBridge\n• Chất lượng ảnh: RAW+JPEG</string>
+    <string name="guide_untested">Canon và Nikon chưa được thử trên máy thật</string>
+</resources>
