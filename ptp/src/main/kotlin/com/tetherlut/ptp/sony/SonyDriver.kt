@@ -5,12 +5,19 @@ import com.tetherlut.ptp.CameraSetupException
 import com.tetherlut.ptp.CapturedImage
 import com.tetherlut.ptp.PtpCodes
 import com.tetherlut.ptp.PtpException
+import com.tetherlut.ptp.PtpLogger
 import com.tetherlut.ptp.PtpSession
 import com.tetherlut.ptp.parseObjectInfo
 import com.tetherlut.ptp.rawNameForSony
 
-class SonyDriver(private val session: PtpSession) : CameraDriver {
+class SonyDriver(
+    private val session: PtpSession,
+    private val logger: PtpLogger = PtpLogger { },
+) : CameraDriver {
     override val brand: String = "Sony"
+
+    private var eventCount = 0
+    private var loggedMissingProp = false
 
     override fun connect() {
         try {
@@ -27,13 +34,24 @@ class SonyDriver(private val session: PtpSession) : CameraDriver {
             throw CameraSetupException(
                 "Máy Sony chưa ở chế độ PC Remote. Vào Menu → USB Connection → PC Remote, " +
                     "Still Img. Save Dest. = PC+Camera, RAW+J PC Save Img = JPEG Only.",
+                e,
             )
         }
     }
 
     override fun pendingImages(): Int {
-        val props = parseSonyAllProps(session.commandReadData(PtpCodes.SONY_SDIO_GET_ALL_EXT_DEVICE_PROP_INFO))
-        val v = props[PtpCodes.SONY_OBJECT_IN_MEMORY] ?: return 0
+        val data = session.commandReadData(PtpCodes.SONY_SDIO_GET_ALL_EXT_DEVICE_PROP_INFO)
+        val props = parseSonyAllProps(data)
+        val v = props[PtpCodes.SONY_OBJECT_IN_MEMORY]
+        if (v == null) {
+            if (!loggedMissingProp) {
+                loggedMissingProp = true
+                logger.log(
+                    "0x9209: không thấy 0xD215 (đọc được ${props.size} thuộc tính, ${data.size} byte) — dùng sự kiện 0xC201",
+                )
+            }
+            return if (eventCount > 0) 1 else 0
+        }
         val threshold = PtpCodes.SONY_OBJECT_IN_MEMORY_READY_THRESHOLD
         return if (v >= threshold) (v - threshold).toInt() else 0
     }
@@ -42,6 +60,7 @@ class SonyDriver(private val session: PtpSession) : CameraDriver {
         val handle = PtpCodes.SONY_LIVE_OBJECT_HANDLE
         val info = parseObjectInfo(session.commandReadData(PtpCodes.GET_OBJECT_INFO, listOf(handle)))
         val bytes = session.commandReadData(PtpCodes.GET_OBJECT, listOf(handle), onProgress)
+        if (eventCount > 0) eventCount--
         return CapturedImage(
             fileName = info.fileName,
             rawFileName = rawNameForSony(info.fileName),
@@ -53,7 +72,8 @@ class SonyDriver(private val session: PtpSession) : CameraDriver {
     }
 
     override fun waitForActivity(timeoutMs: Int) {
-        session.pollEvent(timeoutMs)
+        val event = session.pollEvent(timeoutMs)
+        if (event != null && event.code == PtpCodes.SONY_EVENT_OBJECT_ADDED) eventCount++
     }
 
     override fun disconnect() = session.close()

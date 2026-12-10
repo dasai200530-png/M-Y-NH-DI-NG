@@ -19,7 +19,7 @@ data class CapturedImage(
 }
 
 /** Lỗi do cài đặt máy ảnh; [hintVi] là câu hướng dẫn tiếng Việt cho người dùng. */
-class CameraSetupException(val hintVi: String) : Exception(hintVi)
+class CameraSetupException(val hintVi: String, cause: Throwable? = null) : Exception(hintVi, cause)
 
 interface CameraDriver {
     val brand: String

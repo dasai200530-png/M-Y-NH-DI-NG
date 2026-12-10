@@ -5,6 +5,7 @@ import com.tetherlut.ptp.CapturedImage
 import com.tetherlut.ptp.FakeTransport
 import com.tetherlut.ptp.PtpCodes
 import com.tetherlut.ptp.PtpSession
+import com.tetherlut.ptp.encode
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -185,6 +186,54 @@ class SonyDriverTest {
         assertEquals(expectedNames, names)
         assertEquals(3, names.toSet().size)
         assertNotEquals(0, names.size)
+    }
+
+    private fun noD215(): ByteArray = W().u64(1).uint16Prop(0x5001, 7, enumForm = true).bytes()
+
+    private fun objectAddedEvent() =
+        com.tetherlut.ptp.PtpContainer(com.tetherlut.ptp.ContainerType.EVENT, 0xC201, 0, listOf(0xFFFFC001.toInt())).encode()
+
+    @Test
+    fun `thieu 0xD215 thi dung su kien 0xC201 va ghi log mot lan`() {
+        val ft = FakeTransport()
+        val logs = mutableListOf<String>()
+        val d = SonyDriver(PtpSession(ft, { }), { logs.add(it) })
+        ft.enqueueEvent(objectAddedEvent())
+        d.waitForActivity(10)
+        ft.enqueueData(0x9209, 1, noD215()); ft.enqueueResponse(0x2001, 1)
+        assertEquals(1, d.pendingImages())
+        ft.enqueueData(0x1008, 2, objectInfo("DSC00001.JPG")); ft.enqueueResponse(0x2001, 2)
+        ft.enqueueData(0x1009, 3, byteArrayOf(1)); ft.enqueueResponse(0x2001, 3)
+        d.downloadNext { _, _ -> }
+        ft.enqueueData(0x9209, 4, noD215()); ft.enqueueResponse(0x2001, 4)
+        assertEquals(0, d.pendingImages())
+        assertEquals(1, logs.count { it.contains("0xD215") })
+    }
+
+    @Test
+    fun `CameraSetupException giu cause la PtpException`() {
+        val ft = FakeTransport()
+        ft.enqueueResponse(0x2001, 0)
+        ft.enqueueResponse(0x2005, 1)
+        val e = assertFailsWith<CameraSetupException> { newDriver(ft).connect() }
+        assertTrue(e.cause is com.tetherlut.ptp.PtpException)
+    }
+
+    @Test
+    fun `parseSonyAllProps bo qua range string va mang truoc 0xD215`() {
+        val data = W().u64(4)
+            // range uint16: min, max, step
+            .u16(0x5002).u16(4).u8(1).u8(1).u16(0).u16(5).u8(1).u16(1).u16(9).u16(1)
+            // string
+            .u16(0x5003).u16(0xFFFF).u8(1).u8(1).str("ab").str("cd").u8(0)
+            // array uint16 (3 phần tử)
+            .u16(0x5004).u16(0x4004).u8(1).u8(1)
+            .u32(3).u16(1).u16(2).u16(3).u32(3).u16(4).u16(5).u16(6).u8(0)
+            .uint16Prop(0xD215, 0x8002, enumForm = false)
+            .bytes()
+        val r = parseSonyAllProps(data)
+        assertEquals(5L, r[0x5002])
+        assertEquals(0x8002L, r[0xD215])
     }
 
     @Test
