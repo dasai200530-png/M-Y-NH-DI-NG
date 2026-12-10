@@ -1,0 +1,126 @@
+package com.tetherlut.app
+
+import android.app.Application
+import android.os.Build
+import com.tetherlut.BuildConfig
+import com.tetherlut.app.camera.CameraHub
+import com.tetherlut.app.data.SessionRepository
+import com.tetherlut.app.log.FileLogger
+import com.tetherlut.app.media.PhotoExporter
+import com.tetherlut.app.render.GpuSelfCheck
+import com.tetherlut.app.render.OffscreenRenderer
+import com.tetherlut.app.ui.common.Thumbnails
+import com.tetherlut.edit.lut.LutLibrary
+import com.tetherlut.edit.store.RecipeStore
+import com.tetherlut.edit.store.SessionStore
+import com.tetherlut.edit.store.SettingsStore
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** Giữ các đối tượng dùng chung của app (một bản cho cả tiến trình). */
+class TetherApp : Application() {
+    lateinit var logFile: File
+        private set
+    lateinit var logger: FileLogger
+        private set
+    lateinit var store: SessionStore
+        private set
+    lateinit var luts: LutLibrary
+        private set
+    lateinit var recipes: RecipeStore
+        private set
+    lateinit var settings: SettingsStore
+        private set
+    lateinit var repository: SessionRepository
+        private set
+    lateinit var camera: CameraHub
+        private set
+    lateinit var thumbnails: Thumbnails
+        private set
+
+    /** Scope sống cùng tiến trình; lỗi không bắt được chỉ ghi log, không làm sập app. */
+    val scope: CoroutineScope by lazy {
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> log("Lỗi nền: $e") },
+        )
+    }
+
+    // Constructor của OffscreenRenderer chờ EGL khởi tạo: luôn tạo ngoài main thread.
+    private val rendererJob by lazy { scope.async(Dispatchers.Default, CoroutineStart.LAZY) { OffscreenRenderer(::log) } }
+    private val exporterJob by lazy {
+        scope.async(Dispatchers.Default, CoroutineStart.LAZY) { PhotoExporter(this@TetherApp, renderer(), luts, store, ::log) }
+    }
+    private val lutsJob by lazy {
+        scope.async(Dispatchers.IO, CoroutineStart.LAZY) {
+            try {
+                synchronized(luts) { luts.load() }
+            } catch (e: Exception) {
+                log("Không đọc được thư viện LUT: $e")
+            }
+        }
+    }
+
+    private val _gpuStatus = MutableStateFlow<String?>(null)
+
+    /** Dòng "GPU tự kiểm" (null khi đang chạy). */
+    val gpuStatus: StateFlow<String?> = _gpuStatus.asStateFlow()
+
+    override fun onCreate() {
+        super.onCreate()
+        logFile = File(filesDir, "logs/log.txt")
+        logger = FileLogger(logFile)
+        store = SessionStore(File(filesDir, "sessions"), ::log)
+        luts = LutLibrary(File(filesDir, "luts"))
+        recipes = RecipeStore(File(filesDir, "recipes.json"))
+        settings = SettingsStore(File(filesDir, "settings.json"))
+        repository = SessionRepository(store, settings, System::currentTimeMillis, ::log)
+        thumbnails = Thumbnails(this)
+        log(
+            "App: khởi động v${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_SHA}), " +
+                "thiết bị=${Build.MANUFACTURER} ${Build.MODEL}, Android SDK ${Build.VERSION.SDK_INT}",
+        )
+        camera = CameraHub(this, store, repository, logger)
+
+        scope.launch(Dispatchers.IO) {
+            repository.load()
+            val removed = repository.cleanupExpired()
+            log("Khởi động: dọn $removed ảnh chưa lưu quá hạn")
+        }
+        scope.launch { lutsJob.await() }
+        scope.launch { runGpuSelfCheck() }
+    }
+
+    fun log(line: String) = logger.log(line)
+
+    suspend fun renderer(): OffscreenRenderer = rendererJob.await()
+
+    suspend fun exporter(): PhotoExporter = exporterJob.await()
+
+    /** Truy cập [LutLibrary] (không an toàn đa luồng) sau khi đã nạp xong, dưới khóa của chính thư viện. */
+    suspend fun <T> withLuts(block: (LutLibrary) -> T): T {
+        lutsJob.await()
+        return synchronized(luts) { block(luts) }
+    }
+
+    private suspend fun runGpuSelfCheck() {
+        val line = try {
+            "GPU tự kiểm: " + GpuSelfCheck.run(renderer()).detail
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            "GPU tự kiểm: lỗi $e"
+        }
+        log(line)
+        _gpuStatus.value = line
+    }
+}

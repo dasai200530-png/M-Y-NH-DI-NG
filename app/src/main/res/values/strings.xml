@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TetherLUT</string>
-    <string name="status_label">Trạng thái: %1$s</string>
+
+    <!-- Máy ảnh -->
+    <string name="status_label">Máy ảnh: %1$s</string>
     <string name="status_disconnected">Chưa kết nối</string>
     <string name="status_connecting">Đang kết nối %1$s…</string>
     <string name="status_connected">Đã kết nối %1$s</string>
@@ -11,17 +13,59 @@
     <string name="status_error">Lỗi: %1$s</string>
     <string name="btn_retry">Thử lại</string>
     <string name="last_error">Lần lỗi gần nhất: %1$s</string>
-    <string name="no_camera">Không thấy máy ảnh. Kiểm tra: cáp OTG, bật Kết nối OTG trong Cài đặt (ColorOS tự tắt sau 10 phút), máy ảnh đặt USB Connection = PC Remote</string>
-    <string name="no_image_yet">Chưa nhận ảnh nào</string>
-    <string name="label_name_raw">Tên: %1$s  ·  RAW: %2$s</string>
-    <string name="label_size">Kích thước: %1$d×%2$d · %3$s MB · nhận trong %4$s s</string>
-    <string name="label_count">Số ảnh đã nhận: %1$d</string>
-    <string name="raw_none">—</string>
-    <string name="btn_export_log">Xuất log</string>
-    <string name="btn_guide">Hướng dẫn cài đặt máy ảnh</string>
-    <string name="share_log_title">Xuất log TetherLUT</string>
-    <string name="share_log_failed">Không xuất được log</string>
+
+    <!-- Chung -->
     <string name="dialog_close">Đóng</string>
+    <string name="dialog_cancel">Hủy</string>
+    <string name="dialog_ok">Đồng ý</string>
+    <string name="back">Quay lại</string>
+    <string name="more">Thêm</string>
+    <string name="menu_rename">Đổi tên</string>
+    <string name="menu_delete">Xóa</string>
+    <string name="action_failed">Không thực hiện được, xem log</string>
+
+    <!-- Danh sách Buổi -->
+    <string name="sessions_title">Các buổi</string>
+    <string name="btn_new_session">+ Buổi mới</string>
+    <string name="sessions_empty">Chưa có buổi nào. Bấm \"+ Buổi mới\" để bắt đầu.</string>
+    <string name="session_photo_count">%1$d ảnh</string>
+    <string name="rename_session_title">Đổi tên buổi</string>
+    <string name="delete_session_confirm">Xóa buổi này? Ảnh đã Lưu trong thư viện ảnh vẫn còn.</string>
+
+    <!-- Màn Buổi -->
+    <string name="recipe_button">Công thức: %1$s</string>
+    <string name="recipe_button_empty">Công thức</string>
+    <string name="recipe_none">Không dùng công thức</string>
+    <string name="recipe_save_current">Lưu công thức hiện tại…</string>
+    <string name="recipe_edit">Sửa công thức buổi</string>
+    <string name="recipe_name_title">Tên công thức</string>
+    <string name="recipe_saved">Đã lưu công thức \"%1$s\"</string>
+    <string name="scene_title">%1$s (%2$d)</string>
+    <string name="btn_edit_scene">Sửa cảnh</string>
+    <string name="rename_scene_title">Đổi tên cảnh</string>
+    <string name="menu_merge_up">Gộp với cảnh trên</string>
+    <string name="menu_split">Tách từ ảnh đã chọn</string>
+    <string name="btn_import">+ Nhập ảnh</string>
+    <string name="importing">Đang nhập ảnh…</string>
+    <string name="import_done">Đã nhập %1$d ảnh</string>
+    <string name="import_failed">Không nhập được: %1$s</string>
+    <string name="menu_share_raw">Chia sẻ danh sách RAW</string>
+    <string name="share_raw_title">Danh sách RAW</string>
+    <string name="share_raw_failed">Không chia sẻ được danh sách RAW</string>
+    <string name="session_empty">Chưa có ảnh. Bấm \"+ Nhập ảnh\" hoặc cắm máy ảnh.</string>
+
+    <!-- Cài đặt -->
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_scene_gap">Tách cảnh khi hai ảnh cách nhau hơn %1$d phút</string>
+    <string name="settings_storage">Dung lượng trống: %1$s GB</string>
+    <string name="settings_low_storage">Bộ nhớ trống dưới 2 GB. Hãy dọn ảnh chưa lưu hoặc xóa buổi cũ.</string>
+    <string name="btn_cleanup">Dọn ảnh chưa lưu quá 3 ngày</string>
+    <string name="cleanup_done">Đã dọn %1$d ảnh</string>
+    <string name="gpu_checking">GPU tự kiểm: đang chạy…</string>
+    <string name="btn_share_log">Chia sẻ log</string>
+    <string name="share_log_title">Chia sẻ log TetherLUT</string>
+    <string name="share_log_failed">Không chia sẻ được log</string>
+    <string name="version">Phiên bản %1$s (%2$s)</string>
     <string name="guide_title">Hướng dẫn cài đặt máy ảnh</string>
     <string name="guide_sony_title">Sony (a6400)</string>
     <string name="guide_sony_body">• USB Connection = PC Remote\n• Still Img. Save Dest. = PC+Camera\n• RAW+J PC Save Img = JPEG Only\n• File Format = RAW &amp; JPEG</string>
@@ -30,4 +74,8 @@
     <string name="guide_nikon_title">Nikon</string>
     <string name="guide_nikon_body">• USB = MTP/PTP\n• Tắt kết nối Wi-Fi/SnapBridge\n• Chất lượng ảnh: RAW+JPEG</string>
     <string name="guide_untested">Canon và Nikon chưa được thử trên máy thật</string>
+
+    <!-- Chỗ giữ cho Task 10 -->
+    <string name="editor_placeholder">Màn sửa ảnh – sắp có</string>
+    <string name="luts_placeholder">Thư viện LUT – sắp có</string>
 </resources>
