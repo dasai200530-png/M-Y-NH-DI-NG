@@ -65,7 +65,7 @@ object CubeParser {
         var data: FloatArray? = null
         var count = 0
 
-        text.lines().forEachIndexed { index, raw ->
+        text.removePrefix("\uFEFF").lines().forEachIndexed { index, raw ->
             val lineNo = index + 1
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
@@ -79,12 +79,23 @@ object CubeParser {
                     if (n !in MIN_SIZE..MAX_SIZE) {
                         throw LutFormatException("Kích thước LUT phải từ $MIN_SIZE đến $MAX_SIZE (dòng $lineNo).")
                     }
+                    if (data != null) throw LutFormatException("LUT_3D_SIZE xuất hiện hai lần (dòng $lineNo).")
                     size = n
                     data = FloatArray(n * n * n * 3)
                 }
                 "DOMAIN_MIN" -> readTriple(parts, lineNo, dMin)
                 "DOMAIN_MAX" -> readTriple(parts, lineNo, dMax)
+                "LUT_3D_INPUT_RANGE" -> {
+                    val a = parts.getOrNull(1)?.toFloatOrNull()
+                    val b = parts.getOrNull(2)?.toFloatOrNull()
+                    if (a == null || b == null || !a.isFinite() || !b.isFinite()) {
+                        throw LutFormatException("Dòng $lineNo: LUT_3D_INPUT_RANGE cần hai số hợp lệ.")
+                    }
+                    dMin.fill(a)
+                    dMax.fill(b)
+                }
                 else -> {
+                    if (parts[0][0].isLetter()) return@forEachIndexed
                     val d = data ?: throw LutFormatException("Thiếu dòng LUT_3D_SIZE trước dữ liệu (dòng $lineNo).")
                     if (count * 3 >= d.size) throw LutFormatException("Thừa dữ liệu ở dòng $lineNo.")
                     if (parts.size != 3) throw LutFormatException("Dòng $lineNo phải có đúng 3 số.")

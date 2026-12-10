@@ -16,6 +16,29 @@ class CubeLutTest {
         return sb.toString()
     }
 
+    @Test fun boUtf8BomDauTep() {
+        val lut = CubeParser.parse("﻿TITLE \"X\"\n" + identity(2))
+        assertEquals("X", lut.title)
+        assertEquals(2, lut.size)
+    }
+
+    @Test fun inputRangeDatDomain() {
+        val lut = CubeParser.parse("LUT_3D_INPUT_RANGE 0.25 0.75\n" + identity(2))
+        assertContentEquals(floatArrayOf(0.25f, 0.25f, 0.25f), lut.domainMin)
+        assertContentEquals(floatArrayOf(0.75f, 0.75f, 0.75f), lut.domainMax)
+    }
+
+    @Test fun boQuaTuKhoaLa() {
+        val lut = CubeParser.parse("LUT_IN_VIDEO_RANGE 0 1\nFOO bar\n" + identity(2))
+        assertEquals(2, lut.size)
+    }
+
+    @Test fun lut3dSizeLanHai() {
+        assertFailsWith<LutFormatException> {
+            CubeParser.parse("LUT_3D_SIZE 2\n" + identity(2))
+        }
+    }
+
     @Test fun fileHopLe() {
         val text = "# chú thích\r\nTITLE \"Ấm áp\"\r\n\r\nDOMAIN_MIN 0 0 0\r\nLUT_3D_SIZE 2\r\n" +
             (0 until 8).joinToString("\r\n") { "0.$it 0.1 0.2" } + "\r\n"
