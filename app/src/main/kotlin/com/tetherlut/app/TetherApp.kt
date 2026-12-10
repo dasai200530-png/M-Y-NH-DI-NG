@@ -58,12 +58,16 @@ class TetherApp : Application() {
     // Constructor của OffscreenRenderer chờ EGL khởi tạo: luôn tạo ngoài main thread.
     private val rendererJob by lazy { scope.async(Dispatchers.Default, CoroutineStart.LAZY) { OffscreenRenderer(::log) } }
     private val exporterJob by lazy {
-        scope.async(Dispatchers.Default, CoroutineStart.LAZY) { PhotoExporter(this@TetherApp, renderer(), luts, store, ::log) }
+        scope.async(Dispatchers.Default, CoroutineStart.LAZY) {
+            // Xuất trước khi thư viện LUT nạp xong sẽ thấy `entries` rỗng và bỏ mất LUT.
+            lutsJob.await()
+            PhotoExporter(this@TetherApp, renderer(), luts, store, ::log)
+        }
     }
     private val lutsJob by lazy {
         scope.async(Dispatchers.IO, CoroutineStart.LAZY) {
             try {
-                synchronized(luts) { luts.load() }
+                luts.load()
             } catch (e: Exception) {
                 log("Không đọc được thư viện LUT: $e")
             }
@@ -106,10 +110,10 @@ class TetherApp : Application() {
 
     suspend fun exporter(): PhotoExporter = exporterJob.await()
 
-    /** Truy cập [LutLibrary] (không an toàn đa luồng) sau khi đã nạp xong, dưới khóa của chính thư viện. */
+    /** Truy cập [LutLibrary] (tự đồng bộ bên trong) sau khi đã nạp xong. */
     suspend fun <T> withLuts(block: (LutLibrary) -> T): T {
         lutsJob.await()
-        return synchronized(luts) { block(luts) }
+        return block(luts)
     }
 
     private suspend fun runGpuSelfCheck() {

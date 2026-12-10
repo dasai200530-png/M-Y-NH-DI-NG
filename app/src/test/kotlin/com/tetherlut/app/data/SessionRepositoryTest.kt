@@ -131,6 +131,14 @@ class SessionRepositoryTest {
         assertTrue(logs.any { it.contains("không còn ảnh") })
     }
 
+    @Test fun `update khi change nem Error giu buoi cu va ghi log`() = runBlocking {
+        val r = repo()
+        val s = r.create("A")
+        r.update(s.id) { throw OutOfMemoryError("hết bộ nhớ") }
+        assertEquals("A", r.observe(s.id).value?.name)
+        assertTrue(logs.any { it.contains("hết bộ nhớ") })
+    }
+
     @Test fun `cleanupExpired xoa file goc anh chua luu qua han va giu anh da luu`() = runBlocking {
         val r = repo()
         val s = r.create(null)

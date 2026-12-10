@@ -29,16 +29,22 @@ data class ImportResult(val added: List<LutEntry>, val errors: List<String>)
 @Serializable
 private data class LutIndex(val groups: List<LutGroup>, val entries: List<LutEntry>)
 
-/** Thư viện LUT: `dir/luts.json` (nhóm + mục) và `dir/<id>.cube`. Không an toàn đa luồng. */
+/**
+ * Thư viện LUT: `dir/luts.json` (nhóm + mục) và `dir/<id>.cube`. An toàn đa luồng: mọi hàm public đồng bộ
+ * trên chính đối tượng (danh sách trả về là bản bất biến).
+ */
 class LutLibrary(private val dir: File) {
     var groups: List<LutGroup> = emptyList()
+        @Synchronized get
         private set
     var entries: List<LutEntry> = emptyList()
+        @Synchronized get
         private set
 
     private val cache = HashMap<String, CubeLut>()
     private val indexFile get() = File(dir, "luts.json")
 
+    @Synchronized
     fun load() {
         cache.clear()
         if (indexFile.isFile) {
@@ -57,6 +63,7 @@ class LutLibrary(private val dir: File) {
         save()
     }
 
+    @Synchronized
     fun importCube(fileName: String, bytes: ByteArray, groupId: String): LutEntry {
         require(groups.any { it.id == groupId }) { "Nhóm không tồn tại: $groupId" }
         val lut = CubeParser.parse(String(bytes, Charsets.UTF_8))
@@ -67,6 +74,7 @@ class LutLibrary(private val dir: File) {
         return entry
     }
 
+    @Synchronized
     fun importZip(input: InputStream, groupId: String): ImportResult {
         val added = ArrayList<LutEntry>()
         val errors = ArrayList<String>()
@@ -90,6 +98,7 @@ class LutLibrary(private val dir: File) {
         return ImportResult(added, errors)
     }
 
+    @Synchronized
     fun createGroup(name: String): LutGroup {
         val g = LutGroup(UUID.randomUUID().toString(), name.trim())
         groups = groups + g
@@ -97,11 +106,13 @@ class LutLibrary(private val dir: File) {
         return g
     }
 
+    @Synchronized
     fun renameGroup(id: String, name: String) {
         groups = groups.map { if (it.id == id) it.copy(name = name.trim()) else it }
         save()
     }
 
+    @Synchronized
     fun deleteGroup(id: String) {
         require(id != UNGROUPED_GROUP) { "Không thể xóa nhóm Chưa phân nhóm." }
         groups = groups.filter { it.id != id }
@@ -109,6 +120,7 @@ class LutLibrary(private val dir: File) {
         save()
     }
 
+    @Synchronized
     fun moveGroup(id: String, toIndex: Int) {
         val g = groups.firstOrNull { it.id == id } ?: return
         val rest = groups.filter { it.id != id }
@@ -116,15 +128,19 @@ class LutLibrary(private val dir: File) {
         save()
     }
 
+    @Synchronized
     fun rename(id: String, name: String) = updateEntry(id) { it.copy(name = name.trim()) }
 
+    @Synchronized
     fun move(id: String, groupId: String) {
         require(groups.any { it.id == groupId }) { "Nhóm không tồn tại: $groupId" }
         updateEntry(id) { it.copy(groupId = groupId) }
     }
 
+    @Synchronized
     fun setFavorite(id: String, favorite: Boolean) = updateEntry(id) { it.copy(favorite = favorite) }
 
+    @Synchronized
     fun delete(id: String) {
         if (entries.none { it.id == id }) return
         entries = entries.filter { it.id != id }
@@ -133,6 +149,7 @@ class LutLibrary(private val dir: File) {
         File(dir, "$id.cube").delete()
     }
 
+    @Synchronized
     fun get(id: String): CubeLut? {
         cache[id]?.let { return it }
         if (entries.none { it.id == id }) return null
@@ -147,9 +164,11 @@ class LutLibrary(private val dir: File) {
         return lut
     }
 
+    @Synchronized
     fun search(query: String): List<LutEntry> = entries.filter { TextSearch.matches(query, it.name) }
 
     /** Yêu thích trước, rồi theo tên (bỏ dấu). `groupId = null` lấy tất cả nhóm. */
+    @Synchronized
     fun ordered(groupId: String?): List<LutEntry> =
         entries.filter { groupId == null || it.groupId == groupId }
             .sortedWith(compareByDescending<LutEntry> { it.favorite }.thenBy { TextSearch.normalize(it.name) })

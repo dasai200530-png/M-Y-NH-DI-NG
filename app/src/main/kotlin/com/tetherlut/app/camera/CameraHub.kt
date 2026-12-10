@@ -22,6 +22,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +49,10 @@ class CameraHub(
     private val logger: FileLogger,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Lỗi không bắt được trong scope (kể cả OutOfMemoryError) chỉ ghi log, không làm sập app.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> logger.log("CameraHub: lỗi nền $e") },
+    )
 
     // CameraController gọi save() trên luồng IO của nó; Buổi đang mở được hỏi lại cho mỗi ảnh.
     private val sink = ImageSink { image ->
@@ -88,7 +93,10 @@ class CameraHub(
             controller.received.collect { r ->
                 try {
                     onReceived(r)
-                } catch (e: Exception) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // Kể cả OutOfMemoryError: ghi log, tiếp tục nhận ảnh sau.
                     logger.log("Thêm ảnh ${r.image.fileName} vào buổi lỗi: $e")
                 }
             }

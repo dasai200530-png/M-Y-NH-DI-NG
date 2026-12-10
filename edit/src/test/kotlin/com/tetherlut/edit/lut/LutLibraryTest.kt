@@ -126,4 +126,36 @@ class LutLibraryTest {
         assertEquals(LutEntry(e.id, "Tên mới", g.id, true, e.contentHash), l2.entries.first { it.id == e.id })
         assertNotNull(l2.get(e.id))
     }
+
+    @Test fun nhapVaDocSongSongKhongMatLutKhongLoi() {
+        val l = lib()
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val writers = (0 until 4).map { w ->
+            Thread {
+                try {
+                    repeat(10) { i -> l.importCube("w${w}_$i.cube", cube(), LutLibrary.UNGROUPED_GROUP) }
+                } catch (t: Throwable) {
+                    errors += t
+                }
+            }
+        }
+        val readers = (0 until 4).map {
+            Thread {
+                try {
+                    repeat(200) {
+                        for (e in l.entries) assertNotNull(l.get(e.id))
+                        l.ordered(null)
+                        l.search("w")
+                    }
+                } catch (t: Throwable) {
+                    errors += t
+                }
+            }
+        }
+        (writers + readers).forEach { it.start() }
+        (writers + readers).forEach { it.join() }
+        assertTrue(errors.isEmpty(), "lỗi: ${errors.firstOrNull()}")
+        assertEquals(45, l.entries.size)
+        assertEquals(45, LutLibrary(File(tmp, "lib")).also { it.load() }.entries.size)
+    }
 }
