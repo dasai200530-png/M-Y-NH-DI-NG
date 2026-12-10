@@ -46,7 +46,9 @@ class CameraController(
 
     private var job: Job? = null
     private var transport: PtpTransport? = null
-    private var driver: CameraDriver? = null
+
+    /** Mỗi lần start()/stop()/lỗi tăng số này; vòng lặp cũ không được ghi state hay phát ảnh nữa. */
+    private var generation = 0
 
     @Synchronized
     fun start(transport: PtpTransport, vendorId: Int) {
@@ -60,13 +62,14 @@ class CameraController(
                 val session = PtpSession(transport, logger)
                 val d = found.create(session)
                 this.transport = transport
-                this.driver = d
                 _state.value = CameraState.Connecting(d.brand)
-                job = scope.launch { run(d, transport) }
+                val gen = generation
+                job = scope.launch { run(d, transport, gen) }
             }
         }
     }
 
+    /** Không chặn: hủy job + đóng transport (làm vòng lặp đang bị chặn thoát ra); vòng lặp tự gọi driver.disconnect(). */
     @Synchronized
     fun stop() {
         teardown()
@@ -74,25 +77,33 @@ class CameraController(
     }
 
     private fun teardown() {
+        generation++
         job?.cancel()
         job = null
-        val d = driver
         val t = transport
-        driver = null
         transport = null
-        if (d != null) disconnectQuietly(d)
         if (t != null) closeQuietly(t)
     }
 
-    private suspend fun run(d: CameraDriver, t: PtpTransport) {
+    @Synchronized
+    private fun setState(gen: Int, s: CameraState): Boolean {
+        if (gen != generation) return false
+        _state.value = s
+        return true
+    }
+
+    @Synchronized
+    private fun isCurrent(gen: Int) = gen == generation
+
+    private suspend fun run(d: CameraDriver, t: PtpTransport, gen: Int) {
         try {
             d.connect()
-            _state.value = CameraState.Connected(d.brand)
+            if (!setState(gen, CameraState.Connected(d.brand))) throw CancellationException("stale")
             while (currentCoroutineContext().isActive) {
                 var found = false
                 while (d.pendingImages() > 0) {
                     found = true
-                    receiveOne(d)
+                    receiveOne(d, gen)
                     currentCoroutineContext().ensureActive()
                 }
                 val t0 = clock()
@@ -101,26 +112,31 @@ class CameraController(
                 if (!found && elapsed < POLL_MS) delay(POLL_MS - elapsed)
             }
         } catch (e: CancellationException) {
+            disconnectQuietly(d)
             throw e
         } catch (e: Exception) {
-            if (!currentCoroutineContext().isActive) return
-            fail(d, t, e)
+            if (!currentCoroutineContext().isActive || !isCurrent(gen)) {
+                disconnectQuietly(d)
+                return
+            }
+            fail(d, t, e, gen)
         }
     }
 
-    private suspend fun receiveOne(d: CameraDriver) {
+    private suspend fun receiveOne(d: CameraDriver, gen: Int) {
         val detected = clock()
-        _state.value = CameraState.Receiving(null, 0, 0)
-        val image = d.downloadNext { done, total ->
-            _state.value = CameraState.Receiving(null, done, total)
+        if (!setState(gen, CameraState.Receiving(null, 0, 0))) throw CancellationException("stale")
+        val image = d.downloadNext { done, total -> setState(gen, CameraState.Receiving(null, done, total)) }
+        if (!setState(gen, CameraState.Receiving(image.fileName, image.bytes.size.toLong(), image.bytes.size.toLong()))) {
+            throw CancellationException("stale")
         }
-        _state.value = CameraState.Receiving(image.fileName, image.bytes.size.toLong(), image.bytes.size.toLong())
         val file = sink.save(image)
+        if (!isCurrent(gen)) throw CancellationException("stale")
         _received.emit(ReceivedImage(file, image, clock() - detected))
-        _state.value = CameraState.Connected(d.brand)
+        if (!setState(gen, CameraState.Connected(d.brand))) throw CancellationException("stale")
     }
 
-    private fun fail(d: CameraDriver, t: PtpTransport, e: Exception) {
+    private fun fail(d: CameraDriver, t: PtpTransport, e: Exception, gen: Int) {
         logger.log("CameraController: lỗi ${e::class.simpleName}: ${e.message}; nguyên nhân: ${e.cause}")
         val message = when (e) {
             is TransportException -> "Mất kết nối máy ảnh – kiểm tra cáp và OTG"
@@ -128,7 +144,13 @@ class CameraController(
             is PtpException -> "Lỗi máy ảnh (mã 0x%04X) – rút cáp và cắm lại".format(e.responseCode)
             else -> "Lỗi không xác định – xem log"
         }
-        _state.value = CameraState.Error(message)
+        synchronized(this) {
+            if (gen != generation) return
+            _state.value = CameraState.Error(message)
+            generation++
+            job = null
+            transport = null
+        }
         disconnectQuietly(d)
         closeQuietly(t)
     }

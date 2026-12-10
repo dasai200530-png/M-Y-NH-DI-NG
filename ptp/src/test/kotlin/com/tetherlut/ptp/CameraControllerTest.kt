@@ -183,6 +183,7 @@ class CameraControllerTest {
         env.controller.stop()
         assertEquals(CameraState.Disconnected, env.controller.state.value)
         assertTrue(ft.closed)
+        runCurrent()
         assertTrue(d.disconnected)
         advanceTimeBy(5000)
         assertEquals(CameraState.Disconnected, env.controller.state.value)
