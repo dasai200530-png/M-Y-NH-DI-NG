@@ -67,7 +67,7 @@ class CameraControllerLifecycleTest {
 
         override fun pendingImages(): Int {
             maybeBlock("pending")
-            if (blockIn == "download" && !served) { served = true; return 1 }
+            if ((blockIn == "download" || blockIn == "wait") && !served) { served = true; return 1 }
             return 0
         }
 
@@ -76,7 +76,7 @@ class CameraControllerLifecycleTest {
             return CapturedImage("A.JPG", null, ByteArray(3), 1, 1, "")
         }
 
-        override fun waitForActivity(timeoutMs: Int) { Thread.sleep(20) }
+        override fun waitForActivity(timeoutMs: Int) { if (blockIn == "wait") maybeBlock("wait") else Thread.sleep(20) }
 
         override fun disconnect() {
             disconnectThread = Thread.currentThread()
@@ -175,5 +175,18 @@ class CameraControllerLifecycleTest {
         c.stop()
         assertEquals(1, d.disconnects.get())
         assertEquals(1, t.closes.get())
+    }
+
+    @Test
+    fun `stop trong waitForActivity khi khong co delay van disconnect dung mot lan`() {
+        val d = BlockingDriver("X", "wait")
+        val c = controllerFor(d)
+        c.start(CountingTransport(), 1)
+        assertTrue(d.entered.await(5, TimeUnit.SECONDS))
+        c.stop()
+        d.release.countDown()
+        assertTrue(d.finished.await(5, TimeUnit.SECONDS), "driver.disconnect phải được gọi")
+        Thread.sleep(200)
+        assertEquals(1, d.disconnects.get())
     }
 }

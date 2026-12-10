@@ -112,14 +112,15 @@ class CameraController(
                 if (!found && elapsed < POLL_MS) delay(POLL_MS - elapsed)
             }
         } catch (e: CancellationException) {
-            disconnectQuietly(d)
             throw e
         } catch (e: Exception) {
             if (!currentCoroutineContext().isActive || !isCurrent(gen)) {
-                disconnectQuietly(d)
                 return
             }
-            fail(d, t, e, gen)
+            fail(t, e, gen)
+        } finally {
+            // Mọi đường thoát (hủy, lỗi, state cũ, thoát bình thường): ngắt driver đúng một lần.
+            disconnectQuietly(d)
         }
     }
 
@@ -136,7 +137,7 @@ class CameraController(
         if (!setState(gen, CameraState.Connected(d.brand))) throw CancellationException("stale")
     }
 
-    private fun fail(d: CameraDriver, t: PtpTransport, e: Exception, gen: Int) {
+    private fun fail(t: PtpTransport, e: Exception, gen: Int) {
         logger.log("CameraController: lỗi ${e::class.simpleName}: ${e.message}; nguyên nhân: ${e.cause}")
         val message = when (e) {
             is TransportException -> "Mất kết nối máy ảnh – kiểm tra cáp và OTG"
@@ -151,7 +152,6 @@ class CameraController(
             job = null
             transport = null
         }
-        disconnectQuietly(d)
         closeQuietly(t)
     }
 
