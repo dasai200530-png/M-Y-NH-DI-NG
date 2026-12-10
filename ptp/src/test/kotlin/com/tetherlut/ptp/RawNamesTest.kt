@@ -49,6 +49,29 @@ class RawNamesTest {
     }
 
     @Test
+    fun `FIFO nghiem ngat JPEG dau con cho thi giu cac JPEG sau`() {
+        var now = 0L
+        val p = RawPairer({ now })
+        p.onJpeg("A", "A.JPG")
+        p.onJpeg("B", "B.JPG")
+        p.onRaw("B.CR3")
+        assertTrue(p.ready().isEmpty())
+        now = 2001
+        assertEquals(listOf<Pair<Any, String?>>("A" to null, "B" to "B.CR3"), p.ready())
+    }
+
+    @Test
+    fun `RAW cu hon 60 giay bi loai`() {
+        var now = 0L
+        val p = RawPairer({ now })
+        p.onRaw("X.CR3")
+        now = 60_001
+        p.onJpeg("X", "X.JPG")
+        now = 62_002
+        assertEquals(listOf<Pair<Any, String?>>("X" to null), p.ready())
+    }
+
+    @Test
     fun `hai JPEG giu thu tu toi`() {
         val p = RawPairer({ 0L })
         p.onJpeg(1, "A.JPG")

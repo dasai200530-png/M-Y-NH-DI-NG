@@ -23,31 +23,47 @@ class RawPairer(private val clock: () -> Long, private val waitMs: Long = 2000) 
     private class Pending(val key: Any, val name: String, val arrivedAt: Long)
 
     private val jpegs = ArrayList<Pending>()
-    private val raws = HashMap<String, String>()
+    private class RawEntry(val name: String, val arrivedAt: Long)
+
+    private val raws = HashMap<String, RawEntry>()
+
+    private fun evictOldRaws(now: Long) {
+        raws.values.removeAll { now - it.arrivedAt > RAW_TTL_MS }
+    }
 
     fun onJpeg(key: Any, name: String) {
-        jpegs.add(Pending(key, name, clock()))
+        val now = clock()
+        evictOldRaws(now)
+        jpegs.add(Pending(key, name, now))
     }
 
     fun onRaw(name: String) {
-        raws[RawNames.baseName(name).lowercase()] = name
+        val now = clock()
+        evictOldRaws(now)
+        raws[RawNames.baseName(name).lowercase()] = RawEntry(name, now)
     }
 
+    /** FIFO nghiêm ngặt: chỉ nhả JPEG từ đầu hàng; JPEG đầu còn chờ thì giữ các JPEG sau. */
     fun ready(): List<Pair<Any, String?>> {
         val now = clock()
+        evictOldRaws(now)
         val out = ArrayList<Pair<Any, String?>>()
-        val it = jpegs.iterator()
-        while (it.hasNext()) {
-            val p = it.next()
+        while (jpegs.isNotEmpty()) {
+            val p = jpegs.first()
             val raw = raws.remove(RawNames.baseName(p.name).lowercase())
             if (raw != null) {
-                out.add(p.key to raw)
-                it.remove()
+                out.add(p.key to raw.name)
             } else if (now - p.arrivedAt > waitMs) {
                 out.add(p.key to null)
-                it.remove()
+            } else {
+                break
             }
+            jpegs.removeAt(0)
         }
         return out
+    }
+
+    private companion object {
+        const val RAW_TTL_MS = 60_000L
     }
 }
