@@ -1,6 +1,7 @@
 package com.tetherlut.app.render
 
 import com.tetherlut.edit.Adjust
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,6 +16,20 @@ class ShaderSourceTest {
     fun `shader khai bao uniform cho moi muc Adjust`() {
         val missing = Adjust.entries.map(::expectedUniform).filterNot { fragment.contains("uniform float $it;") }
         assertTrue("Thiếu uniform: $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun `moi uniform Adjust duoc dung trong main`() {
+        val body = fragment.substringAfter("void main()", missingDelimiterValue = "")
+        assertTrue("Không tìm thấy void main()", body.isNotEmpty())
+        val unused = Adjust.entries.map(::expectedUniform).filterNot { Regex("\\b$it\\b").containsMatchIn(body) }
+        assertTrue("Uniform khai báo nhưng không dùng trong main(): $unused", unused.isEmpty())
+    }
+
+    @Test
+    fun `so muc Adjust khop voi shader`() {
+        // Adding a slider must come with its formula in the shader (and in ColorMath): update this count then.
+        assertEquals(11, Adjust.entries.size)
     }
 
     @Test
