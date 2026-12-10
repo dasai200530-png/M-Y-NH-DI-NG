@@ -52,9 +52,12 @@ Người dùng hay **di chuyển nhiều địa điểm** trong một buổi, á
 ## 3. Ràng buộc
 
 - Giữ nguyên ràng buộc của thiết kế gốc: Android, minSdk 28, Kotlin + Jetpack Compose, cài bằng APK, chỉ người dùng tự dùng, giao diện tiếng Việt.
-- Thiết bị: **Oppo Reno 5G** (hiện tại) phải chạy được mọi tính năng trên máy, có thể chậm hơn; **S24 Ultra** (sắp đổi) là máy chính.
+- Thiết bị: **S24 Ultra** (người dùng sắp mua) là **máy đích** để chọn mô hình AI và đặt mục tiêu hiệu năng. **Oppo Reno 5G** (hiện tại) chỉ cần mở được app và dùng các tính năng cơ bản để thử; tính năng nặng trên máy được phép chậm, hoặc tắt kèm thông báo nếu máy không đủ sức (người dùng: "không cần lo").
 - Ảnh gốc a6400 ~24MP (6000×4000). Ảnh thư viện có thể lớn hơn (điện thoại 50–200MP) → phải xử lý theo khối (tile) để không tràn bộ nhớ.
-- Cloud dùng **Google Gemini API**; người dùng tự tạo khóa API trong Google AI Studio bằng tài khoản Google của mình. Tốn tiền theo số lần gọi.
+- Cloud dùng **Google Gemini API**; người dùng tự tạo khóa API trong Google AI Studio bằng tài khoản Google của mình. Người dùng có gói Gemini cho sinh viên (gói dùng trong app Gemini); gói này **không phải** quyền gọi API từ app khác — API tính riêng. Vì chưa chắc người dùng sẽ bật thanh toán API, app phải **dùng tốt khi không có cloud**:
+  - Phần gợi ý (gửi ảnh nhỏ, nhận thông số) dùng model rẻ, có thể chạy trong hạn mức miễn phí nếu Google còn cấp.
+  - Phần sửa nặng tạo sinh chỉ bật khi khóa API gọi được model đó; gọi lỗi vì hết hạn mức/chưa bật thanh toán → báo rõ bằng tiếng Việt và gợi ý dùng bản trên máy.
+  - Xóa vật trên máy phải xử lý được cả vùng cỡ vừa trên S24 Ultra, để không phụ thuộc cloud.
 - Ảnh do AI tạo sinh trên cloud trả về **độ phân giải thấp hơn ảnh gốc** → không được thay cả ảnh bằng kết quả cloud (xem 5.8).
 - Không có máy ảnh để thử bây giờ → phần chỉnh ảnh phải dùng và kiểm thử được hoàn toàn bằng ảnh thư viện.
 
