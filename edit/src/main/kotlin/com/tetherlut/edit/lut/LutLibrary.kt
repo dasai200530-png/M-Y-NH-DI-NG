@@ -33,7 +33,10 @@ private data class LutIndex(val groups: List<LutGroup>, val entries: List<LutEnt
  * Thư viện LUT: `dir/luts.json` (nhóm + mục) và `dir/<id>.cube`. An toàn đa luồng: mọi hàm public đồng bộ
  * trên chính đối tượng (danh sách trả về là bản bất biến).
  */
-class LutLibrary(private val dir: File) {
+class LutLibrary(
+    private val dir: File,
+    private val cacheBudgetBytes: Long = DEFAULT_CACHE_BUDGET_BYTES,
+) {
     var groups: List<LutGroup> = emptyList()
         @Synchronized get
         private set
@@ -41,12 +44,20 @@ class LutLibrary(private val dir: File) {
         @Synchronized get
         private set
 
-    private val cache = HashMap<String, CubeLut>()
+    /** LRU theo thứ tự truy cập; tổng byte float (`data.size * 4`) không vượt [cacheBudgetBytes]. */
+    private val cache = LinkedHashMap<String, CubeLut>(16, 0.75f, true)
+
+    /** Tổng byte dữ liệu float của các LUT đang giữ trong cache. */
+    var cachedBytes: Long = 0
+        @Synchronized get
+        private set
+
     private val indexFile get() = File(dir, "luts.json")
 
     @Synchronized
     fun load() {
         cache.clear()
+        cachedBytes = 0
         if (indexFile.isFile) {
             val index = EditJson.decodeFromString<LutIndex>(indexFile.readText(Charsets.UTF_8))
             groups = index.groups
@@ -83,8 +94,8 @@ class LutLibrary(private val dir: File) {
                 val e = zip.nextEntry ?: break
                 if (e.isDirectory) continue
                 val path = e.name.replace('\\', '/')
-                val segments = path.split('/')
-                val file = segments.last()
+                val segments = path.split('/').filter { it.isNotEmpty() && it != "." }
+                val file = segments.lastOrNull() ?: continue
                 if (segments.any { it == "__MACOSX" || it.startsWith(".") && it != ".." }) continue
                 if (!file.endsWith(".cube", ignoreCase = true)) continue
                 try {
@@ -144,7 +155,7 @@ class LutLibrary(private val dir: File) {
     fun delete(id: String) {
         if (entries.none { it.id == id }) return
         entries = entries.filter { it.id != id }
-        cache.remove(id)
+        uncache(id)
         save()
         File(dir, "$id.cube").delete()
     }
@@ -161,8 +172,21 @@ class LutLibrary(private val dir: File) {
             return null
         }
         cache[id] = lut
+        cachedBytes += lutBytes(lut)
+        val iter = cache.entries.iterator()
+        while (cachedBytes > cacheBudgetBytes && iter.hasNext()) {
+            val eldest = iter.next()
+            cachedBytes -= lutBytes(eldest.value)
+            iter.remove()
+        }
         return lut
     }
+
+    private fun uncache(id: String) {
+        cache.remove(id)?.let { cachedBytes -= lutBytes(it) }
+    }
+
+    private fun lutBytes(lut: CubeLut): Long = lut.data.size * 4L
 
     @Synchronized
     fun search(query: String): List<LutEntry> = entries.filter { TextSearch.matches(query, it.name) }
@@ -210,5 +234,6 @@ class LutLibrary(private val dir: File) {
         const val BUILTIN_GROUP = "builtin"
         const val UNGROUPED_GROUP = "ungrouped"
         private const val MAX_CUBE_BYTES = 64 * 1024 * 1024
+        const val DEFAULT_CACHE_BUDGET_BYTES = 48L * 1024 * 1024
     }
 }

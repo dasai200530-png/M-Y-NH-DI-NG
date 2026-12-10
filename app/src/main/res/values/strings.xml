@@ -87,6 +87,7 @@
     <string name="tab_ai">AI</string>
     <string name="coming_soon">Sắp có</string>
     <string name="lut_original">Gốc</string>
+    <string name="lut_inherit">Theo bậc trên</string>
     <string name="lut_all_groups">Tất cả</string>
     <string name="lut_search">Tìm LUT</string>
     <string name="lut_deleted">LUT đã bị xóa</string>
@@ -125,6 +126,6 @@
     <string name="menu_move_group">Chuyển nhóm</string>
     <string name="move_group_title">Chuyển \"%1$s\" sang nhóm</string>
     <string name="favorite">Yêu thích</string>
-    <string name="delete_lut_confirm">Xóa LUT \"%1$s\"? Ảnh đang dùng LUT này sẽ về Gốc.</string>
+    <string name="delete_lut_confirm">Xóa LUT này? Ảnh và cảnh đang dùng LUT này sẽ theo màu của bậc trên (cảnh hoặc công thức).</string>
     <string name="lut_deleted_done">Đã xóa LUT \"%1$s\"</string>
 </resources>

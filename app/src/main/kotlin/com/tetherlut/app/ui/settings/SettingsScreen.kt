@@ -154,7 +154,8 @@ private fun GuideSection(title: Int, body: Int) {
     }
 }
 
-private fun freeSpace(app: TetherApp): Long = try {
+/** Dung lượng trống của bộ nhớ trong (byte); -1 nếu lỗi (đã ghi log). Gọi ngoài main thread. */
+internal fun freeSpace(app: TetherApp): Long = try {
     StatFs(app.filesDir.path).availableBytes
 } catch (e: Exception) {
     app.log("Không đọc được dung lượng trống: $e")

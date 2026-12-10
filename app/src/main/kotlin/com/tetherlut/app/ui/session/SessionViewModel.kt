@@ -121,7 +121,7 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
         app.log("UI: nhập ${uris.size} ảnh vào buổi $sessionId")
         app.scope.launch {
             try {
-                val outcome = PhotoImporter(app, app.store).import(sessionId, uris, System.currentTimeMillis())
+                val outcome = PhotoImporter(app, app.store, app::log).import(sessionId, uris, System.currentTimeMillis())
                 repo.addPhotos(sessionId, outcome.photos)
                 app.log("Nhập xong: ${outcome.photos.size} ảnh, lỗi ${outcome.failed.size}: ${outcome.failed}")
                 _messages.tryEmit(app.getString(R.string.import_done, outcome.photos.size))

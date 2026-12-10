@@ -81,6 +81,10 @@ object EditorLogic {
         }
     }
 
+    /** LUT hiệu lực nếu bậc đang sửa chọn "Theo bậc trên" (không tự đặt LUT). */
+    fun inheritedLutId(s: Session, target: EditTarget, photoId: String): String? =
+        params(s, target, photoId, layerOf(s, target, photoId).withLut(null)).lutId
+
     fun sliderValue(s: Session, target: EditTarget, photoId: String, a: Adjust): Float = params(s, target, photoId)[a]
 
     fun isOverridden(s: Session, target: EditTarget, photoId: String, a: Adjust): Boolean =
@@ -236,7 +240,8 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         persist(edits.reset(a))
     }
 
-    fun setLut(ref: LutRef) = edit("chọn LUT $ref") { it.withLut(ref) }
+    /** `null` = "Theo bậc trên": bỏ LUT của bậc này. */
+    fun setLut(ref: LutRef?) = edit("chọn LUT ${ref ?: "theo bậc trên"}") { it.withLut(ref) }
 
     fun undo() = change("hoàn tác") { SessionOps.undo(it, _photoId.value) }
 
@@ -280,12 +285,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
                     cur.copy(photos = cur.photos + (pid to p.copy(saved = result.saved)))
                 }
                 val mp = result.downscaledToMp
-                _messages.tryEmit(if (mp != null) app.getString(R.string.saved_downscaled, mp) else app.getString(R.string.saved))
+                app.showMessage(if (mp != null) app.getString(R.string.saved_downscaled, mp) else app.getString(R.string.saved))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 app.log("Lưu ảnh $pid thất bại: $e")
-                _messages.tryEmit(EditorLogic.saveErrorMessage(e))
+                app.showMessage(EditorLogic.saveErrorMessage(e))
             } finally {
                 savingIds.update { it - pid }
             }

@@ -36,9 +36,10 @@ import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutGroup
 
 /**
- * Dải LUT: chip nhóm, ô tìm (không dấu), rồi "Gốc" (= [LutRef.None]) và các LUT đã lọc/xếp (yêu thích trước).
+ * Dải LUT: chip nhóm, ô tìm (không dấu), rồi "Theo bậc trên" (bỏ LUT của bậc này, `null`: theo LUT của bậc trên
+ * [inheritedEntry]), "Gốc" (= [LutRef.None]) và các LUT đã lọc/xếp (yêu thích trước).
  * Mỗi ô là ảnh đang sửa qua LUT đó ([thumb], dựng nền). Ô của LUT đang hiệu lực có viền; tên đậm khi
- * bậc đang sửa tự đặt LUT ([lutOverridden]).
+ * bậc đang sửa tự đặt LUT ([lutOverridden]); "Theo bậc trên" có viền và đậm khi bậc này không đặt LUT.
  */
 @Composable
 fun LutStrip(
@@ -50,9 +51,10 @@ fun LutStrip(
     onQuery: (String) -> Unit,
     currentLutId: String?,
     lutOverridden: Boolean,
+    inheritedEntry: LutEntry?,
     image: PreviewImage?,
     thumb: suspend (PreviewImage, LutEntry?) -> Bitmap?,
-    onPick: (LutRef) -> Unit,
+    onPick: (LutRef?) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -71,6 +73,17 @@ fun LutStrip(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         )
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "inherit") {
+                LutCell(
+                    name = stringResource(R.string.lut_inherit),
+                    selected = !lutOverridden,
+                    bold = !lutOverridden,
+                    image = image,
+                    entry = inheritedEntry,
+                    thumb = thumb,
+                    onClick = { onPick(null) },
+                )
+            }
             item(key = "goc") {
                 LutCell(
                     name = stringResource(R.string.lut_original),

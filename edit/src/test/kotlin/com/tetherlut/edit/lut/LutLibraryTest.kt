@@ -11,7 +11,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class LutLibraryTest {
@@ -125,6 +127,37 @@ class LutLibraryTest {
         assertEquals("Phim cũ", l2.groups.first().name)
         assertEquals(LutEntry(e.id, "Tên mới", g.id, true, e.contentHash), l2.entries.first { it.id == e.id })
         assertNotNull(l2.get(e.id))
+    }
+
+    @Test fun zipCoTienToChamGachVanNhap() {
+        val l = lib()
+        val res = l.importZip(zip("./a.cube" to cube(), "./sub/b.cube" to cube(), "./.an.cube" to cube()), LutLibrary.UNGROUPED_GROUP)
+        assertEquals(setOf("a", "b"), res.added.map { it.name }.toSet())
+        assertTrue(res.errors.isEmpty())
+    }
+
+    @Test fun cacheLruGioiHanTheoDungLuongVaDocLaiDung() {
+        // LUT 2³: 8×3 float = 96 byte; ngân sách đủ cho đúng 2 LUT.
+        val l = LutLibrary(File(tmp, "lib"), cacheBudgetBytes = 2 * 96L).also { it.load() }
+        val a = l.importCube("a.cube", cube(), LutLibrary.UNGROUPED_GROUP).id
+        val b = l.importCube("b.cube", cube(), LutLibrary.UNGROUPED_GROUP).id
+        val c = l.importCube("c.cube", cube(), LutLibrary.UNGROUPED_GROUP).id
+        val la = l.get(a)!!
+        val lb = l.get(b)!!
+        assertSame(la, l.get(a)) // a vừa dùng gần nhất, b cũ nhất
+        assertEquals(2 * 96L, l.cachedBytes)
+        val lc = l.get(c)!! // vượt ngân sách → bỏ b
+        assertEquals(2 * 96L, l.cachedBytes)
+        assertSame(la, l.get(a))
+        assertSame(lc, l.get(c))
+        val lb2 = l.get(b)!! // đọc lại từ tệp
+        assertNotSame(lb, lb2)
+        assertEquals(lb.data.toList(), lb2.data.toList())
+        assertEquals(2, lb2.size)
+        assertEquals(2 * 96L, l.cachedBytes)
+        l.delete(b)
+        assertEquals(96L, l.cachedBytes)
+        assertNull(l.get(b))
     }
 
     @Test fun nhapVaDocSongSongKhongMatLutKhongLoi() {

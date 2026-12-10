@@ -199,6 +199,8 @@ private fun ColorTab(vm: EditorViewModel, s: Session, photoId: String, p: EditPa
         EditorLogic.stripEntries(snapshot?.entries.orEmpty(), selectedGroup, query)
     }
     val overridden = runCatching { EditorLogic.layerOf(s, vm.target, photoId).lutId != null }.getOrDefault(false)
+    val inheritedEntry = runCatching { EditorLogic.inheritedLutId(s, vm.target, photoId) }.getOrNull()
+        ?.let { id -> snapshot?.entries?.firstOrNull { it.id == id } }
     Column(Modifier.padding(top = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val missing = snapshot != null && EditorLogic.lutStatus(p) { vm.lutEntry(it) } == LutStatus.Missing
@@ -218,6 +220,7 @@ private fun ColorTab(vm: EditorViewModel, s: Session, photoId: String, p: EditPa
             onQuery = { query = it },
             currentLutId = p.lutId,
             lutOverridden = overridden,
+            inheritedEntry = inheritedEntry,
             image = preview?.takeIf { it.photoId == photoId },
             thumb = vm::lutThumb,
             onPick = vm::setLut,

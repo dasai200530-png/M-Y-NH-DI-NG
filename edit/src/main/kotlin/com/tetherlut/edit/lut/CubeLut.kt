@@ -56,6 +56,7 @@ class CubeLut(
 object CubeParser {
     private const val MIN_SIZE = 2
     private const val MAX_SIZE = 65
+    private val WHITESPACE = Regex("\\s+")
 
     fun parse(text: String): CubeLut {
         var size = 0
@@ -69,7 +70,7 @@ object CubeParser {
             val lineNo = index + 1
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
-            val parts = line.split(Regex("\\s+"))
+            val parts = line.split(WHITESPACE)
             when (parts[0]) {
                 "TITLE" -> title = line.removePrefix("TITLE").trim().removeSurrounding("\"")
                 "LUT_1D_SIZE" -> throw LutFormatException("Không hỗ trợ LUT 1D (dòng $lineNo).")

@@ -397,7 +397,8 @@ private fun LutsTab(
     deleting?.let { e ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            text = { Text(stringResource(R.string.delete_lut_confirm, e.name)) },
+            title = { Text(e.name) },
+            text = { Text(stringResource(R.string.delete_lut_confirm)) },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null

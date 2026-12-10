@@ -77,6 +77,19 @@ class EditorLogicTest {
     }
 
     @Test
+    fun `theo bac tren bo LUT cua bac nay va lay LUT cua bac tren`() {
+        val withLut = session.copy(recipeLayer = session.recipeLayer.withLut(LutRef.Use("a")))
+        val s = SessionOps.edit(withLut, EditTarget.SCENE, "p1") { it.withLut(LutRef.Use("b")) }
+        assertEquals("b", EditorLogic.params(s, EditTarget.SCENE, "p1").lutId)
+        assertEquals("a", EditorLogic.inheritedLutId(s, EditTarget.SCENE, "p1"))
+        assertEquals("b", EditorLogic.inheritedLutId(s, EditTarget.PHOTO, "p1"))
+        assertNull(EditorLogic.inheritedLutId(s, EditTarget.SESSION, "p1"))
+        val inherit = SessionOps.edit(s, EditTarget.SCENE, "p1") { it.withLut(null) }
+        assertNull(EditorLogic.layerOf(inherit, EditTarget.SCENE, "p1").lutId)
+        assertEquals("a", EditorLogic.params(inherit, EditTarget.PHOTO, "p1").lutId)
+    }
+
+    @Test
     fun `tieu de theo bac`() {
         assertEquals("Ảnh 3/3 · Cảnh 2", EditorLogic.title(session, EditTarget.PHOTO, "p3"))
         assertEquals("Sửa cảnh: Hồ Tây", EditorLogic.title(session, EditTarget.SCENE, "p2"))

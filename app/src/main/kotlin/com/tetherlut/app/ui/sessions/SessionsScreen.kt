@@ -2,6 +2,7 @@ package com.tetherlut.app.ui.sessions
 
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -47,11 +49,15 @@ import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.PhotoThumbnail
+import com.tetherlut.app.ui.settings.freeSpace
+import com.tetherlut.edit.store.Cleanup
 import com.tetherlut.edit.session.Session
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +67,10 @@ fun SessionsScreen(app: TetherApp, onOpen: (String) -> Unit, onSettings: () -> U
     val context = LocalContext.current
     var renaming by remember { mutableStateOf<Session?>(null) }
     var deleting by remember { mutableStateOf<Session?>(null) }
+    // Spec 5.2: cảnh báo khi bộ nhớ trống dưới 2 GB (đọc StatFs ngoài main thread).
+    val lowStorage by produceState(false) {
+        value = withContext(Dispatchers.IO) { freeSpace(app).let { it >= 0 && Cleanup.isLowStorage(it) } }
+    }
 
     Scaffold(
         topBar = {
@@ -88,6 +98,17 @@ fun SessionsScreen(app: TetherApp, onOpen: (String) -> Unit, onSettings: () -> U
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             CameraStatusBar(app.camera)
+            if (lowStorage) {
+                Text(
+                    stringResource(R.string.settings_low_storage),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             if (sessions.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.sessions_empty))

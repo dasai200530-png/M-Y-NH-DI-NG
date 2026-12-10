@@ -24,6 +24,8 @@ import com.tetherlut.edit.store.SessionStore
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -63,7 +65,13 @@ class PhotoExporter(
     private val store: SessionStore,
     private val log: (String) -> Unit,
 ) {
-    suspend fun save(session: Session, photo: Photo, params: EditParams): ExportResult {
+    /** Một lần xuất tại một thời điểm cho cả app: mỗi lần tính cỡ ảnh từ bộ nhớ trống lúc nó thực sự chạy. */
+    private val exportGate = Mutex()
+
+    suspend fun save(session: Session, photo: Photo, params: EditParams): ExportResult =
+        exportGate.withLock { saveLocked(session, photo, params) }
+
+    private suspend fun saveLocked(session: Session, photo: Photo, params: EditParams): ExportResult {
         val original = File(store.sessionDir(session.id), photo.file)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -98,10 +106,15 @@ class PhotoExporter(
                     log("Ảnh ${photo.displayName} quá lớn, xuất ở ${downscaled} MP (sample=$sample)")
                 }
                 withContext(Dispatchers.IO) {
-                    tmp.outputStream().use { out ->
-                        check(rendered.compress(Bitmap.CompressFormat.JPEG, 95, out)) { "Nén JPEG thất bại" }
+                    writeJpeg(rendered, tmp)
+                    try {
+                        copyExif(original, tmp)
+                    } catch (e: Exception) {
+                        // Điểm ảnh đã xoay đúng: ảnh không EXIF vẫn hiển thị đúng. Ghi lại JPEG sạch phòng khi
+                        // saveAttributes hỏng giữa chừng.
+                        log("Không chép được EXIF cho ${photo.displayName}, lưu ảnh không EXIF: $e")
+                        writeJpeg(rendered, tmp)
                     }
-                    copyExif(original, tmp)
                 }
             } finally {
                 rendered.recycle()
@@ -112,6 +125,12 @@ class PhotoExporter(
             return ExportResult(info, downscaled)
         } finally {
             tmp.delete()
+        }
+    }
+
+    private fun writeJpeg(bitmap: Bitmap, file: File) {
+        file.outputStream().use { out ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) { "Nén JPEG thất bại" }
         }
     }
 

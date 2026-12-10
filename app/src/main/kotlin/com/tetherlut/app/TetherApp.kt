@@ -22,9 +22,13 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 /** Giữ các đối tượng dùng chung của app (một bản cho cả tiến trình). */
@@ -72,6 +76,17 @@ class TetherApp : Application() {
                 log("Không đọc được thư viện LUT: $e")
             }
         }
+    }
+
+    /**
+     * Thông báo cấp app (ví dụ kết quả Lưu chạy tiếp sau khi rời màn hình), MainActivity hiện bằng Toast.
+     * Kênh có đệm: thông báo phát lúc app ở nền được giữ lại tới khi Activity hiện lại.
+     */
+    private val _messages = Channel<String>(capacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val messages: Flow<String> = _messages.receiveAsFlow()
+
+    fun showMessage(text: String) {
+        _messages.trySend(text)
     }
 
     private val _gpuStatus = MutableStateFlow<String?>(null)
