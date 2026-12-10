@@ -1,0 +1,113 @@
+package com.tetherlut.edit.session
+
+import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.LutRef
+import com.tetherlut.edit.resolve
+
+object SessionOps {
+    fun resolvedParams(s: Session, photoId: String): EditParams =
+        resolve(s.recipeLayer, sceneOf(s, photoId).layer, s.photos.getValue(photoId).layer)
+
+    fun sceneOf(s: Session, photoId: String): Scene = s.scenes.first { photoId in it.photoIds }
+
+    fun isEdited(photo: Photo): Boolean = !photo.layer.isEmpty
+
+    fun edit(s: Session, target: EditTarget, photoId: String, change: (EditLayer) -> EditLayer): Session =
+        when (target) {
+            EditTarget.SESSION -> s.copy(recipeLayer = change(s.recipeLayer))
+            EditTarget.SCENE -> {
+                val id = sceneOf(s, photoId).id
+                s.copy(scenes = s.scenes.map { if (it.id == id) it.copy(layer = change(it.layer)) else it })
+            }
+            EditTarget.PHOTO -> {
+                val p = s.photos.getValue(photoId)
+                val base = if (p.history.states.isEmpty()) p.history.push(p.layer) else p.history
+                val updated = change(p.layer)
+                s.withPhoto(p.copy(layer = updated, history = base.push(updated)))
+            }
+        }
+
+    fun undo(s: Session, photoId: String): Session {
+        val p = s.photos[photoId] ?: return s
+        val (history, layer) = p.history.undo() ?: return s
+        return s.withPhoto(p.copy(layer = layer, history = history))
+    }
+
+    fun redo(s: Session, photoId: String): Session {
+        val p = s.photos[photoId] ?: return s
+        val (history, layer) = p.history.redo() ?: return s
+        return s.withPhoto(p.copy(layer = layer, history = history))
+    }
+
+    /** Moves the photo's own edit up into its scene layer (photo layer overrides); the photo becomes unedited. */
+    fun applyPhotoToScene(s: Session, photoId: String): Session {
+        val p = s.photos.getValue(photoId)
+        val scene = sceneOf(s, photoId)
+        val merged = EditLayer(
+            lutId = p.layer.lutId ?: scene.layer.lutId,
+            values = scene.layer.values + p.layer.values,
+        )
+        return s.copy(
+            scenes = s.scenes.map { if (it.id == scene.id) it.copy(layer = merged) else it },
+            photos = s.photos + (photoId to p.copy(layer = EditLayer())),
+        )
+    }
+
+    fun applyRecipe(s: Session, name: String?, layer: EditLayer): Session =
+        s.copy(recipeName = name, recipeLayer = layer)
+
+    fun mergeScenes(s: Session, keepId: String, mergeId: String): Session {
+        if (keepId == mergeId) return s
+        val keep = s.scenes.firstOrNull { it.id == keepId } ?: return s
+        val merge = s.scenes.firstOrNull { it.id == mergeId } ?: return s
+        val ids = SceneRules.sortedIds(keep.photoIds + merge.photoIds, s.photos)
+        return s.copy(
+            scenes = s.scenes.filter { it.id != mergeId }.map { if (it.id == keepId) it.copy(photoIds = ids) else it },
+        )
+    }
+
+    fun splitScene(s: Session, sceneId: String, atPhotoId: String, newId: () -> String): Session {
+        val i = s.scenes.indexOfFirst { it.id == sceneId }
+        if (i < 0) return s
+        val scene = s.scenes[i]
+        val at = scene.photoIds.indexOf(atPhotoId)
+        if (at <= 0) return s
+        val head = scene.copy(photoIds = scene.photoIds.take(at))
+        val tail = Scene(
+            id = newId(),
+            name = "Cảnh ${s.scenes.size + 1}",
+            layer = scene.layer,
+            photoIds = scene.photoIds.drop(at),
+        )
+        return s.copy(scenes = s.scenes.take(i) + head + tail + s.scenes.drop(i + 1))
+    }
+
+    fun renameScene(s: Session, sceneId: String, name: String): Session =
+        s.copy(scenes = s.scenes.map { if (it.id == sceneId) it.copy(name = name) else it })
+
+    fun removePhotos(s: Session, ids: Set<String>): Session =
+        s.copy(
+            scenes = s.scenes
+                .map { it.copy(photoIds = it.photoIds.filter { id -> id !in ids }) }
+                .filter { it.photoIds.isNotEmpty() },
+            photos = s.photos - ids,
+        )
+
+    /** Removes every reference to a deleted LUT so those levels inherit again (history states included). */
+    fun clearLutEverywhere(s: Session, lutId: String): Session {
+        fun EditLayer.clear(): EditLayer = if (this.lutId == LutRef.Use(lutId)) withLut(null) else this
+        return s.copy(
+            recipeLayer = s.recipeLayer.clear(),
+            scenes = s.scenes.map { it.copy(layer = it.layer.clear()) },
+            photos = s.photos.mapValues { (_, p) ->
+                p.copy(
+                    layer = p.layer.clear(),
+                    history = p.history.copy(states = p.history.states.map { it.clear() }),
+                )
+            },
+        )
+    }
+
+    private fun Session.withPhoto(p: Photo): Session = copy(photos = photos + (p.id to p))
+}

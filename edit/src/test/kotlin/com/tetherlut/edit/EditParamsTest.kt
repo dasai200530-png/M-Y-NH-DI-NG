@@ -60,6 +60,21 @@ class EditParamsTest {
     }
 
     @Test
+    fun lutRefUsesStableJsonDiscriminators() {
+        val json = EditJson.encodeToString(EditLayer().withLut(LutRef.Use("x")))
+        assertTrue(json.contains("\"type\":\"use\""), json)
+        val none = EditJson.encodeToString(EditLayer().withLut(LutRef.None))
+        assertTrue(none.contains("\"type\":\"none\""), none)
+    }
+
+    @Test
+    fun withIgnoresNaN() {
+        val layer = EditLayer().with(Adjust.EXPOSURE, 10f)
+        assertEquals(layer, layer.with(Adjust.EXPOSURE, Float.NaN))
+        assertEquals(EditLayer(), EditLayer().with(Adjust.CONTRAST, Float.NaN))
+    }
+
+    @Test
     fun jsonIgnoresUnknownKeys() {
         val layer = EditJson.decodeFromString<EditLayer>("""{"values":{},"future":1}""")
         assertTrue(layer.isEmpty)

@@ -1,5 +1,6 @@
 package com.tetherlut.edit
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -20,9 +21,11 @@ enum class Adjust(val min: Float, val max: Float, val default: Float, val labelV
 @Serializable
 sealed interface LutRef {
     @Serializable
+    @SerialName("use")
     data class Use(val id: String) : LutRef
 
     @Serializable
+    @SerialName("none")
     data object None : LutRef
 }
 
@@ -33,7 +36,7 @@ data class EditLayer(
     val values: Map<Adjust, Float> = emptyMap(),
 ) {
     fun with(adjust: Adjust, value: Float): EditLayer =
-        copy(values = values + (adjust to value.coerceIn(adjust.min, adjust.max)))
+        if (value.isNaN()) this else copy(values = values + (adjust to value.coerceIn(adjust.min, adjust.max)))
 
     fun without(adjust: Adjust): EditLayer = copy(values = values - adjust)
 
