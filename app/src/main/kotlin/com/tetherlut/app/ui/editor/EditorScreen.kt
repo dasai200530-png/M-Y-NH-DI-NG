@@ -234,6 +234,8 @@ private fun SliderFor(vm: EditorViewModel, s: Session, photoId: String, p: EditP
         overridden = runCatching { EditorLogic.isOverridden(s, vm.target, photoId, a) }.getOrDefault(false),
         onChange = { vm.drag(a, it) },
         onChangeFinished = vm::commitDrag,
+        onPress = vm::sliderPressed,
+        onTap = vm::sliderTapped,
         onReset = { vm.reset(a) },
     )
 }

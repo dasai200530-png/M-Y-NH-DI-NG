@@ -24,8 +24,11 @@ import com.tetherlut.edit.session.SessionOps
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -82,6 +85,14 @@ object EditorLogic {
 
     fun isOverridden(s: Session, target: EditTarget, photoId: String, a: Adjust): Boolean =
         a in layerOf(s, target, photoId).values
+
+    /** Áp một lần ghi của thanh kéo; Reset chỉ sửa (và đẩy lịch sử) khi bậc này đang đặt mục đó. */
+    fun applyAction(s: Session, target: EditTarget, photoId: String, action: SliderEdits.Action): Session = when (action) {
+        is SliderEdits.Action.Commit -> SessionOps.edit(s, target, photoId) { it.with(action.adjust, action.value) }
+        is SliderEdits.Action.Reset ->
+            if (isOverridden(s, target, photoId, action.adjust)) SessionOps.edit(s, target, photoId) { it.without(action.adjust) } else s
+        is SliderEdits.Action.CommitLater -> s
+    }
 
     fun lutStatus(params: EditParams, lib: (String) -> LutEntry?): LutStatus {
         val id = params.lutId ?: return LutStatus.None
@@ -143,7 +154,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     /** Lớp tạm của bậc đang sửa trong lúc kéo thanh (chỉ cho xem trước, chưa ghi file). */
     private val transient = MutableStateFlow<EditLayer?>(null)
-    private var pending: Pair<Adjust, Float>? = null
+    private val edits = SliderEdits()
 
     private val _luts = MutableStateFlow<LutSnapshot?>(null)
     /** null khi thư viện LUT chưa nạp xong. */
@@ -200,43 +211,29 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     fun lutEntry(id: String): LutEntry? = _luts.value?.entries?.firstOrNull { it.id == id }
 
+    /** Ngón tay chạm xuống một thanh (detector, trước Slider). */
+    fun sliderPressed() = edits.pressed()
+
+    /** Nhả một lần chạm đứng yên trên thanh (detector, trước khi Slider báo giá trị). */
+    fun sliderTapped() = edits.tapReleased()
+
     /** Kéo thanh: chỉ cập nhật xem trước. */
     fun drag(a: Adjust, v: Float) {
+        if (!edits.change(a, v)) return
         val s = session.value ?: return
         val pid = _photoId.value
         val base = transient.value ?: runCatching { EditorLogic.layerOf(s, target, pid) }.getOrNull() ?: return
-        pending = a to v
         transient.value = base.with(a, v)
     }
 
-    /** Thả tay: ghi file và đẩy lịch sử một lần (R2). */
+    /** Thả tay: ghi file và đẩy lịch sử một lần (R2); lần chạm đơn được ghi trễ để chạm 2 lần hủy được. */
     fun commitDrag() {
-        val p = pending
-        val layer = transient.value
-        pending = null
-        if (p == null) {
-            // Không có lần kéo nào, hoặc vừa chạm 2 lần (reset đã bỏ lần kéo dở).
-            transient.value = null
-            return
-        }
-        val (a, v) = p
-        val pid = _photoId.value
-        app.log("UI: sửa ${target.name} ${a.name}=$v ảnh $pid")
-        viewModelScope.launch(safe) {
-            try {
-                repo.update(sessionId) { SessionOps.edit(it, target, pid) { l -> l.with(a, v) } }
-            } finally {
-                transient.compareAndSet(layer, null)
-            }
-        }
+        persist(edits.finish())
     }
 
-    /** Chạm 2 lần: bỏ mục ở bậc này (về giá trị bậc trên). */
+    /** Chạm 2 lần: bỏ mục ở bậc này (về giá trị bậc trên); hủy lần ghi của lần chạm đầu. */
     fun reset(a: Adjust) {
-        // Lần chạm thứ hai cũng làm Slider nhảy tới chỗ chạm: bỏ lần kéo đó để thả tay không ghi đè.
-        pending = null
-        transient.value = null
-        edit("về mặc định ${a.name}") { it.without(a) }
+        persist(edits.reset(a))
     }
 
     fun setLut(ref: LutRef) = edit("chọn LUT $ref") { it.withLut(ref) }
@@ -247,6 +244,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     fun applyToScene() {
         val pid = _photoId.value
+        persist(edits.flush())
         app.log("UI: áp cho cả cảnh từ ảnh $pid")
         viewModelScope.launch(safe) {
             repo.update(sessionId) { SessionOps.applyPhotoToScene(it, pid) }
@@ -258,7 +256,8 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun go(delta: Int) {
         val s = session.value ?: return
         val next = runCatching { EditorLogic.neighbor(s, target, _photoId.value, delta) }.getOrNull() ?: return
-        pending = null
+        persist(edits.flush()) // ghi cho ảnh hiện tại trước khi chuyển
+        edits.pressed()
         transient.value = null
         _photoId.value = next
         savedState["photoId"] = next
@@ -268,9 +267,11 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val pid = _photoId.value
         if (pid in savingIds.value) return
         savingIds.update { it + pid }
+        val write = persist(edits.flush())
         app.log("UI: lưu ảnh $pid")
         app.scope.launch {
             try {
+                write?.join()
                 val s = repo.observe(sessionId).value ?: throw IllegalStateException("Không còn buổi này")
                 val photo = s.photos[pid] ?: throw IllegalStateException("Không còn ảnh này")
                 val result = app.exporter().save(s, photo, SessionOps.resolvedParams(s, pid))
@@ -320,8 +321,39 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     private fun change(what: String, f: (Session) -> Session) {
+        persist(edits.flush()) // lần chạm đang chờ ghi trước, giữ đúng thứ tự lịch sử
         app.log("UI: $what")
         viewModelScope.launch(safe) { repo.update(sessionId, f) }
+    }
+
+    /**
+     * Ghi các lần ghi của thanh kéo theo thứ tự trong một coroutine rồi bỏ lớp tạm (nếu chưa bị thay);
+     * [SliderEdits.Action.CommitLater] được hẹn giờ quá thời gian chạm 2 lần.
+     */
+    private fun persist(actions: List<SliderEdits.Action>, scope: CoroutineScope = viewModelScope): Job? {
+        actions.filterIsInstance<SliderEdits.Action.CommitLater>().forEach { later ->
+            viewModelScope.launch(safe) {
+                delay(TAP_COMMIT_DELAY_MS)
+                persist(edits.fire(later.token))
+            }
+        }
+        val writes = actions.filter { it !is SliderEdits.Action.CommitLater }
+        if (writes.isEmpty()) return null
+        val pid = _photoId.value
+        val layer = transient.value
+        writes.forEach { app.log("UI: sửa ${target.name} $it ảnh $pid") }
+        return scope.launch(safe) {
+            try {
+                for (a in writes) repo.update(sessionId) { EditorLogic.applyAction(it, target, pid, a) }
+            } finally {
+                transient.compareAndSet(layer, null)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        // Rời màn hình trong lúc một lần chạm đang chờ ghi: vẫn ghi (viewModelScope đã bị hủy).
+        persist(edits.flush(), app.scope)
     }
 
     private suspend fun loadLut(id: String): CubeLut? = try {
@@ -362,6 +394,13 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     private companion object {
         const val PREVIEW_EDGE = 2400
         const val THUMB_EDGE = 160
+
+        /**
+         * Lần chạm thứ hai phải chạm xuống trong doubleTapTimeout và nhả trong longPressTimeout (điều kiện của
+         * detector), nên reset luôn tới trước khi hết thời gian này.
+         */
+        val TAP_COMMIT_DELAY_MS =
+            (android.view.ViewConfiguration.getDoubleTapTimeout() + android.view.ViewConfiguration.getLongPressTimeout()).toLong()
 
         /** Dùng chung giữa các lần mở màn (Lưu vẫn chạy sau khi đóng màn). */
         val savingIds = MutableStateFlow<Set<String>>(emptySet())

@@ -25,6 +25,7 @@ import kotlin.math.roundToInt
 /**
  * Một thanh chỉnh: nhãn (đậm khi bậc đang sửa đặt mục này), giá trị, thanh kéo.
  * Kéo → [onChange] (chỉ xem trước); thả tay → [onChangeFinished] (ghi một lần); chạm 2 lần → [onReset].
+ * [onPress]/[onTap] báo chạm xuống / nhả một lần chạm đứng yên (xem [detectSliderTaps]).
  */
 @Composable
 fun AdjustSlider(
@@ -33,11 +34,20 @@ fun AdjustSlider(
     overridden: Boolean,
     onChange: (Float) -> Unit,
     onChangeFinished: () -> Unit,
+    onPress: () -> Unit,
+    onTap: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val press by rememberUpdatedState(onPress)
+    val tap by rememberUpdatedState(onTap)
     val reset by rememberUpdatedState(onReset)
-    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp).pointerInput(Unit) { detectDoubleTapPassive { reset() } }) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .pointerInput(Unit) { detectSliderTaps(onPress = { press() }, onTap = { tap() }, onDoubleTap = { reset() }) },
+    ) {
         Row(Modifier.fillMaxWidth()) {
             Text(
                 adjust.labelVi,
@@ -61,13 +71,16 @@ fun AdjustSlider(
 }
 
 /**
- * Nhận chạm 2 lần mà không lấy mất sự kiện của Slider bên trong (nghe ở pass Initial, không consume).
- * Lần chạm thứ hai được nhận trước khi Slider xử lý nhả tay, nên `onDoubleTap` chạy trước `onValueChangeFinished`.
+ * Nghe ở pass Initial (trước Slider bên trong, vốn đổi giá trị khi nhả một lần chạm ở pass Main):
+ * chạm xuống → [onPress]; nhả một lần chạm đứng yên → [onTap] (trước khi Slider báo giá trị);
+ * lần nhả thứ hai của chạm 2 lần → consume lần nhả (Slider coi như bị hủy: không đổi giá trị, không
+ * `onValueChangeFinished`) rồi [onDoubleTap]. Thứ tự này là thứ tự [SliderEdits] mong đợi.
  */
-internal suspend fun PointerInputScope.detectDoubleTapPassive(onDoubleTap: () -> Unit) {
+internal suspend fun PointerInputScope.detectSliderTaps(onPress: () -> Unit, onTap: () -> Unit, onDoubleTap: () -> Unit) {
     var lastTapUp = 0L
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        onPress()
         val up = waitForUpOrCancellation(PointerEventPass.Initial)
         if (up == null || up.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis ||
             (up.position - down.position).getDistance() >= viewConfiguration.touchSlop
@@ -75,9 +88,11 @@ internal suspend fun PointerInputScope.detectDoubleTapPassive(onDoubleTap: () ->
             lastTapUp = 0L
         } else if (lastTapUp != 0L && down.uptimeMillis - lastTapUp < viewConfiguration.doubleTapTimeoutMillis) {
             lastTapUp = 0L
+            up.consume()
             onDoubleTap()
         } else {
             lastTapUp = up.uptimeMillis
+            onTap()
         }
     }
 }
