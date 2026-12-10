@@ -18,8 +18,12 @@ class SonyDriver(
 
     private var eventCount = 0
     private var loggedMissingProp = false
+    private var loggedDump = false
+    private var lastD215: Long? = null
 
     override fun connect() {
+        loggedDump = false
+        lastD215 = null
         try {
             session.open()
             session.command(PtpCodes.SONY_SDIO_CONNECT, listOf(1, 0, 0))
@@ -32,8 +36,9 @@ class SonyDriver(
             session.command(PtpCodes.SONY_SDIO_CONNECT, listOf(3, 0, 0))
         } catch (e: PtpException) {
             throw CameraSetupException(
-                "Máy Sony chưa ở chế độ PC Remote. Vào Menu → USB Connection → PC Remote, " +
-                    "Still Img. Save Dest. = PC+Camera, RAW+J PC Save Img = JPEG Only.",
+                "Máy Sony chưa ở chế độ PC Remote. Vào Menu và đặt: USB Connection = PC Remote; " +
+                    "Still Img. Save Dest. = PC+Camera; RAW+J PC Save Img = JPEG Only; " +
+                    "File Format = RAW & JPEG, rồi rút cáp ra cắm lại.",
                 e,
             )
         }
@@ -41,6 +46,12 @@ class SonyDriver(
 
     override fun pendingImages(): Int {
         val data = session.commandReadData(PtpCodes.SONY_SDIO_GET_ALL_EXT_DEVICE_PROP_INFO)
+        if (!loggedDump) {
+            loggedDump = true
+            val shown = data.copyOf(minOf(data.size, HEX_DUMP_CAP))
+            val cut = if (data.size > HEX_DUMP_CAP) " ... (cắt, tổng ${data.size} byte)" else ""
+            logger.log("0x9209 hex (${data.size} byte): " + shown.joinToString(" ") { "%02X".format(it) } + cut)
+        }
         val props = parseSonyAllProps(data)
         val v = props[PtpCodes.SONY_OBJECT_IN_MEMORY]
         if (v == null) {
@@ -52,8 +63,14 @@ class SonyDriver(
             }
             return if (eventCount > 0) 1 else 0
         }
+        if (v != lastD215) {
+            lastD215 = v
+            logger.log("0xD215 D215=0x%X".format(v))
+        }
+        // Mặc nạ 16 bit: đúng dù máy báo kiểu có dấu hay không dấu.
+        val masked = (v and 0xFFFF).toInt()
         val threshold = PtpCodes.SONY_OBJECT_IN_MEMORY_READY_THRESHOLD
-        return if (v >= threshold) (v - threshold).toInt() else 0
+        return if (masked >= threshold) masked - threshold else 0
     }
 
     override fun downloadNext(onProgress: (Long, Long) -> Unit): CapturedImage {
@@ -72,8 +89,19 @@ class SonyDriver(
     }
 
     override fun waitForActivity(timeoutMs: Int) {
-        val event = session.pollEvent(timeoutMs)
-        if (event != null && event.code == PtpCodes.SONY_EVENT_OBJECT_ADDED) eventCount++
+        var event = session.pollEvent(timeoutMs) ?: return
+        var drained = 0
+        while (true) {
+            if (event.code == PtpCodes.SONY_EVENT_OBJECT_ADDED) eventCount++
+            if (++drained >= MAX_DRAIN) return
+            event = session.pollEvent(DRAIN_POLL_MS) ?: return
+        }
+    }
+
+    private companion object {
+        const val HEX_DUMP_CAP = 4096
+        const val MAX_DRAIN = 32
+        const val DRAIN_POLL_MS = 20
     }
 
     override fun disconnect() = session.close()

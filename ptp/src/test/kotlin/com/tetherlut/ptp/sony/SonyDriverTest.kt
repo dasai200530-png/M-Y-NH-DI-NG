@@ -41,7 +41,7 @@ class SonyDriverTest {
 
     /** Descriptor uint16 với form enum (3 giá trị) hoặc không form. */
     private fun W.uint16Prop(code: Int, current: Int, enumForm: Boolean) = apply {
-        u16(code).u16(4 - 1).u8(1).u8(1).u16(0).u16(current)
+        u16(code).u16(4).u8(1).u8(1).u16(0).u16(current)
         if (enumForm) u8(2).u16(3).u16(1).u16(2).u16(3) else u8(0)
     }
 
@@ -208,6 +208,86 @@ class SonyDriverTest {
         ft.enqueueData(0x9209, 4, noD215()); ft.enqueueResponse(0x2001, 4)
         assertEquals(0, d.pendingImages())
         assertEquals(1, logs.count { it.contains("0xD215") })
+    }
+
+    private fun W.typedProp(code: Int, type: Int, writeValue: W.() -> Unit) = apply {
+        u16(code).u16(type).u8(1).u8(1)
+        writeValue()
+        writeValue()
+        u8(0)
+    }
+
+    private fun pendingWithType(type: Int, raw: Int): Int {
+        val ft = FakeTransport()
+        val data = W().u64(1).typedProp(0xD215, type) { u16(raw) }.bytes()
+        ft.enqueueData(0x9209, 1, data); ft.enqueueResponse(0x2001, 1)
+        return newDriver(ft).pendingImages()
+    }
+
+    @Test
+    fun `D215 kieu UINT16 (4) 0x8001 la 1 anh`() {
+        assertEquals(1, pendingWithType(4, 0x8001))
+    }
+
+    @Test
+    fun `D215 kieu INT16 (3) 0x8001 van la 1 anh nho mat na`() {
+        assertEquals(1, pendingWithType(3, 0x8001))
+    }
+
+    @Test
+    fun `kieu co dau INT8 va INT16 am duoc giai ma la so am, kieu khong dau thi khong`() {
+        val data = W().u64(4)
+            .typedProp(0x5001, 1) { u8(0xFF) }
+            .typedProp(0x5002, 3) { u16(0xFFFE) }
+            .typedProp(0x5003, 2) { u8(0xFF) }
+            .typedProp(0x5004, 4) { u16(0xFFFE) }
+            .bytes()
+        val r = parseSonyAllProps(data)
+        assertEquals(-1L, r[0x5001])
+        assertEquals(-2L, r[0x5002])
+        assertEquals(255L, r[0x5003])
+        assertEquals(0xFFFEL, r[0x5004])
+    }
+
+    @Test
+    fun `ghi log khi D215 doi va hex dump 0x9209 chi mot lan moi ket noi`() {
+        val ft = FakeTransport()
+        val logs = mutableListOf<String>()
+        val d = SonyDriver(PtpSession(ft, { }), { logs.add(it) })
+        listOf(0x0000, 0x0000, 0x8001).forEachIndexed { i, raw ->
+            ft.enqueueData(0x9209, i + 1, allProps(raw)); ft.enqueueResponse(0x2001, i + 1)
+            d.pendingImages()
+        }
+        assertEquals(2, logs.count { it.contains("D215=") }, logs.toString())
+        assertTrue(logs.any { it.contains("D215=0x8001") })
+        assertEquals(1, logs.count { it.contains("0x9209 hex") }, logs.toString())
+    }
+
+    @Test
+    fun `hex dump 0x9209 bi cat o 4 KiB`() {
+        val ft = FakeTransport()
+        val logs = mutableListOf<String>()
+        val d = SonyDriver(PtpSession(ft, { }), { logs.add(it) })
+        ft.enqueueData(0x9209, 1, ByteArray(10_000)); ft.enqueueResponse(0x2001, 1)
+        d.pendingImages()
+        val line = logs.single { it.contains("0x9209 hex") }
+        assertTrue(line.length < 4096 * 3 + 200, "len=${line.length}")
+        assertTrue(line.contains("cắt"))
+    }
+
+    @Test
+    fun `waitForActivity xa het cac event ngay sau event dau`() {
+        val ft = FakeTransport()
+        val d = newDriver(ft)
+        repeat(3) { ft.enqueueEvent(objectAddedEvent()) }
+        d.waitForActivity(10)
+        ft.enqueueData(0x9209, 1, noD215()); ft.enqueueResponse(0x2001, 1)
+        assertEquals(1, d.pendingImages())
+        ft.enqueueData(0x1008, 2, objectInfo("A.JPG")); ft.enqueueResponse(0x2001, 2)
+        ft.enqueueData(0x1009, 3, byteArrayOf(1)); ft.enqueueResponse(0x2001, 3)
+        d.downloadNext { _, _ -> }
+        ft.enqueueData(0x9209, 4, noD215()); ft.enqueueResponse(0x2001, 4)
+        assertEquals(1, d.pendingImages())
     }
 
     @Test

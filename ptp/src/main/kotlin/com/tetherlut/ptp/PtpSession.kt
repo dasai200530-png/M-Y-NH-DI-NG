@@ -38,8 +38,23 @@ class PtpSession(private val transport: PtpTransport, private val logger: PtpLog
         return response
     }
 
-    fun pollEvent(timeoutMs: Int): PtpContainer? =
-        transport.readEvent(timeoutMs)?.let { decodeContainer(it) }
+    /** Event hỏng (không giải mã được) chỉ được ghi log hex và bỏ qua, không làm chết phiên. */
+    fun pollEvent(timeoutMs: Int): PtpContainer? {
+        val bytes = transport.readEvent(timeoutMs) ?: return null
+        val event = try {
+            decodeContainer(bytes)
+        } catch (e: Exception) {
+            logger.log("!! event PTP hỏng bị bỏ qua (${e.message}): ${bytes.take(64).joinToString(" ") { "%02X".format(it) }}")
+            return null
+        }
+        logger.log(
+            "<- event 0x%04X params=[%s]".format(
+                event.code,
+                event.params.joinToString(" ") { "0x%08X".format(it) },
+            ),
+        )
+        return event
+    }
 
     override fun close() = transport.close()
 

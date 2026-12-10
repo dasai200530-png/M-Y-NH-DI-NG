@@ -60,11 +60,11 @@ class CameraController(
             }
             is DriverLookup.Supported -> {
                 val session = PtpSession(transport, logger)
-                val d = found.create(session)
+                val d = found.create(session, logger)
                 this.transport = transport
                 _state.value = CameraState.Connecting(d.brand)
                 val gen = generation
-                job = scope.launch { run(d, transport, gen) }
+                job = scope.launch { run(d, session, transport, gen) }
             }
         }
     }
@@ -95,19 +95,35 @@ class CameraController(
     @Synchronized
     private fun isCurrent(gen: Int) = gen == generation
 
-    private suspend fun run(d: CameraDriver, t: PtpTransport, gen: Int) {
+    /** Lỗi DeviceBusy (0x2019) là tạm thời khi đang chạy vòng nhận: chờ 200 ms rồi thử lại tối đa 5 lần. */
+    private suspend fun <T> retryBusy(what: String, block: () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (e: PtpException) {
+                if (e.responseCode != PtpCodes.RESPONSE_DEVICE_BUSY || attempt >= BUSY_RETRIES) throw e
+                attempt++
+                logger.log("CameraController: $what gặp 0x2019 DeviceBusy, thử lại $attempt/$BUSY_RETRIES sau $BUSY_DELAY_MS ms")
+                delay(BUSY_DELAY_MS)
+            }
+        }
+    }
+
+    private suspend fun run(d: CameraDriver, session: PtpSession, t: PtpTransport, gen: Int) {
         try {
             d.connect()
+            logDeviceInfo(session, logger)
             if (!setState(gen, CameraState.Connected(d.brand))) throw CancellationException("stale")
             while (currentCoroutineContext().isActive) {
                 var found = false
-                while (d.pendingImages() > 0) {
+                while (retryBusy("pendingImages") { d.pendingImages() } > 0) {
                     found = true
                     receiveOne(d, gen)
                     currentCoroutineContext().ensureActive()
                 }
                 val t0 = clock()
-                d.waitForActivity(POLL_MS)
+                retryBusy("waitForActivity") { d.waitForActivity(POLL_MS) }
                 val elapsed = clock() - t0
                 if (!found && elapsed < POLL_MS) delay(POLL_MS - elapsed)
             }
@@ -127,7 +143,9 @@ class CameraController(
     private suspend fun receiveOne(d: CameraDriver, gen: Int) {
         val detected = clock()
         if (!setState(gen, CameraState.Receiving(null, 0, 0))) throw CancellationException("stale")
-        val image = d.downloadNext { done, total -> setState(gen, CameraState.Receiving(null, done, total)) }
+        val image = retryBusy("downloadNext") {
+            d.downloadNext { done, total -> setState(gen, CameraState.Receiving(null, done, total)) }
+        }
         if (!setState(gen, CameraState.Receiving(image.fileName, image.bytes.size.toLong(), image.bytes.size.toLong()))) {
             throw CancellationException("stale")
         }
@@ -173,5 +191,7 @@ class CameraController(
 
     private companion object {
         const val POLL_MS = 500
+        const val BUSY_RETRIES = 5
+        const val BUSY_DELAY_MS = 200L
     }
 }

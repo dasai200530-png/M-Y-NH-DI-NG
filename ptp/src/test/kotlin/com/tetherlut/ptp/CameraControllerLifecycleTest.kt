@@ -92,7 +92,7 @@ class CameraControllerLifecycleTest {
             scope,
             { img -> saved.add(img.fileName); File("/tmp/${img.fileName}") },
             { logs.add(it) },
-            lookup = { val d = q.removeFirst(); DriverLookup.Supported { d } },
+            lookup = { val d = q.removeFirst(); DriverLookup.Supported { _, _ -> d } },
         )
         c.received.onEach { emitted.add(it.image.fileName) }.launchIn(scope)
         return c

@@ -18,6 +18,7 @@ object PtpCodes {
     // Response
     const val RESPONSE_OK = 0x2001
     const val RESPONSE_OPERATION_NOT_SUPPORTED = 0x2005
+    const val RESPONSE_DEVICE_BUSY = 0x2019
     const val RESPONSE_SESSION_ALREADY_OPEN = 0x201E
 
     // Event chuẩn

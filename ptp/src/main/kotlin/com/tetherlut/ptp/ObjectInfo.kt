@@ -14,7 +14,7 @@ data class ObjectInfo(
 )
 
 /** Đọc chuỗi PTP: 1 byte số ký tự (gồm null kết thúc) + UTF-16LE. Trả về chuỗi không có null. */
-private fun ByteBuffer.readPtpString(): String {
+internal fun ByteBuffer.readPtpString(): String {
     val numChars = get().toInt() and 0xFF
     if (numChars == 0) return ""
     val raw = ByteArray(numChars * 2)

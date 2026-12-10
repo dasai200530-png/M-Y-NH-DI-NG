@@ -7,7 +7,7 @@ import kotlin.test.assertIs
 class DriverRegistryTest {
     private fun brandOf(vendor: Int): String {
         val r = assertIs<DriverLookup.Supported>(DriverRegistry.lookup(vendor))
-        return r.create(PtpSession(FakeTransport(), { })).brand
+        return r.create(PtpSession(FakeTransport(), { }), { }).brand
     }
 
     @Test

@@ -40,11 +40,16 @@ class CameraControllerTest {
         .str(name).str("20261210T101500").str("").str("")
         .bytes()
 
-    private fun props(d215: Int) = W().u64(1).u16(0xD215).u16(3).u8(1).u8(1).u16(0).u16(d215).u8(0).bytes()
+    private fun props(d215: Int) = W().u64(1).u16(0xD215).u16(4).u8(1).u8(1).u16(0).u16(d215).u8(0).bytes()
 
     private fun FakeTransport.connectOk() {
         enqueueResponse(0x2001, 0)
         for (tid in 1..4) enqueueResponse(0x2001, tid)
+    }
+
+    private fun FakeTransport.deviceInfo(tid: Int) {
+        enqueueData(0x1001, tid, ByteArray(2))
+        enqueueResponse(0x2001, tid)
     }
 
     private fun FakeTransport.pending(tid: Int, raw: Int) {
@@ -86,17 +91,17 @@ class CameraControllerTest {
         override fun disconnect() { disconnected = true }
     }
 
-    private fun fakeLookup(d: CameraDriver): (Int) -> DriverLookup = { DriverLookup.Supported { d } }
+    private fun fakeLookup(d: CameraDriver): (Int) -> DriverLookup = { DriverLookup.Supported { _, _ -> d } }
 
     @Test
     fun `vong nhan anh`() = runTest {
         val env = Env(this)
         val ft = FakeTransport()
         ft.connectOk()
-        ft.pending(5, 0x8001)
-        ft.download(6, "DSC00001.JPG", ByteArray(5000) { it.toByte() })
-        ft.pending(8, 0)
+        ft.deviceInfo(5); ft.pending(6, 0x8001)
+        ft.download(7, "DSC00001.JPG", ByteArray(5000) { it.toByte() })
         ft.pending(9, 0)
+        ft.pending(10, 0)
         val states = mutableListOf<CameraState>()
         val got = mutableListOf<ReceivedImage>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { env.controller.state.collect { states.add(it) } }
@@ -122,9 +127,9 @@ class CameraControllerTest {
         val env = Env(this)
         val ft = FakeTransport()
         ft.connectOk()
-        ft.pending(5, 0x8001)
-        ft.download(6, "DSC00001.JPG", ByteArray(5000))
-        ft.throwAtRead = 12
+        ft.deviceInfo(5); ft.pending(6, 0x8001)
+        ft.download(7, "DSC00001.JPG", ByteArray(5000))
+        ft.throwAtRead = 14
         env.controller.start(ft, 0x054C)
         runCurrent()
         assertEquals(CameraState.Error("Mất kết nối máy ảnh – kiểm tra cáp và OTG"), env.controller.state.value)
@@ -148,11 +153,11 @@ class CameraControllerTest {
 
     @Test
     fun `PtpException sau connect va loi khac`() = runTest {
-        val d = FakeDriver(onPending = { throw PtpException(0x2019, 0x9209) })
+        val d = FakeDriver(onPending = { throw PtpException(0x2002, 0x9209) })
         val env = Env(this, fakeLookup(d))
         env.controller.start(FakeTransport(), 1)
         runCurrent()
-        assertEquals(CameraState.Error("Lỗi máy ảnh (mã 0x2019) – rút cáp và cắm lại"), env.controller.state.value)
+        assertEquals(CameraState.Error("Lỗi máy ảnh (mã 0x2002) – rút cáp và cắm lại"), env.controller.state.value)
 
         val d2 = FakeDriver(onPending = { throw IllegalStateException("boom") })
         val env2 = Env(this, fakeLookup(d2))
@@ -160,6 +165,75 @@ class CameraControllerTest {
         runCurrent()
         assertEquals(CameraState.Error("Lỗi không xác định – xem log"), env2.controller.state.value)
         assertTrue(env2.logs.any { it.contains("boom") })
+    }
+
+    private class BusyDriver(val busyTimes: Int, val failIn: String) : CameraDriver {
+        override val brand = "Fake"
+        var failures = 0
+        var delivered = false
+        var downloaded = 0
+        private fun maybeBusy(where: String) {
+            if (where == failIn && failures < busyTimes) { failures++; throw PtpException(0x2019, 0x9209) }
+        }
+        override fun connect() {}
+        override fun pendingImages(): Int { maybeBusy("pending"); return if (delivered) 0 else 1 }
+        override fun downloadNext(onProgress: (Long, Long) -> Unit): CapturedImage {
+            maybeBusy("download")
+            delivered = true
+            downloaded++
+            return CapturedImage("A.JPG", null, ByteArray(3), 1, 1, "")
+        }
+        override fun waitForActivity(timeoutMs: Int) { maybeBusy("wait") }
+        override fun disconnect() {}
+    }
+
+    @Test
+    fun `DeviceBusy hai lan roi thanh cong thi van nhan anh, khong Error`() = runTest {
+        listOf("pending", "download", "wait").forEach { where ->
+            val d = BusyDriver(2, where)
+            val env = Env(this, fakeLookup(d))
+            val got = mutableListOf<ReceivedImage>()
+            val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { env.controller.received.collect { got.add(it) } }
+            env.controller.start(FakeTransport(), 1)
+            advanceTimeBy(3000)
+            assertEquals(1, got.size, where)
+            assertTrue(env.controller.state.value !is CameraState.Error, "$where: ${env.controller.state.value}")
+            assertTrue(env.logs.count { it.contains("0x2019") && it.contains("thử lại") } >= 2, env.logs.toString())
+            env.controller.stop()
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun `DeviceBusy qua 5 lan thi moi la Error`() = runTest {
+        val d = BusyDriver(100, "pending")
+        val env = Env(this, fakeLookup(d))
+        env.controller.start(FakeTransport(), 1)
+        advanceTimeBy(5000)
+        assertEquals(CameraState.Error("Lỗi máy ảnh (mã 0x2019) – rút cáp và cắm lại"), env.controller.state.value)
+        assertEquals(6, d.failures)
+    }
+
+    @Test
+    fun `DeviceBusy khi connect khong thu lai`() = runTest {
+        var connects = 0
+        val d = FakeDriver(onConnect = { connects++; throw PtpException(0x2019, 0x1002) })
+        val env = Env(this, fakeLookup(d))
+        env.controller.start(FakeTransport(), 1)
+        advanceTimeBy(5000)
+        assertEquals(1, connects)
+        assertTrue(env.controller.state.value is CameraState.Error)
+    }
+
+    @Test
+    fun `sau connect goi GetDeviceInfo best-effort va ghi log`() = runTest {
+        val d = FakeDriver()
+        val env = Env(this, fakeLookup(d))
+        env.controller.start(FakeTransport(), 1)
+        runCurrent()
+        assertTrue(env.logs.any { it.contains("GetDeviceInfo") }, env.logs.toString())
+        assertEquals(CameraState.Connected("Fake"), env.controller.state.value)
+        env.controller.stop()
     }
 
     @Test

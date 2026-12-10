@@ -166,6 +166,22 @@ class PtpSessionTest {
     }
 
     @Test
+    fun `pollEvent ghi log ma va tham so event dang hex`() {
+        transport.enqueueEvent(PtpContainer(ContainerType.EVENT, 0xC201, 0, listOf(0xFFFFC001.toInt())).encode())
+        session.pollEvent(10)
+        assertTrue(logs.any { it.contains("0xC201") && it.contains("FFFFC001", ignoreCase = true) }, logs.toString())
+    }
+
+    @Test
+    fun `event hong khong lam chet phien - tra null va ghi hex`() {
+        transport.enqueueEvent(byteArrayOf(1, 2, 3))
+        assertNull(session.pollEvent(10))
+        assertTrue(logs.any { it.contains("01 02 03") }, logs.toString())
+        transport.enqueueEvent(PtpContainer(ContainerType.EVENT, 0xC204, 0, listOf(42)).encode())
+        assertEquals(0xC204, session.pollEvent(10)!!.code)
+    }
+
+    @Test
     fun `response sai transactionId bi tu choi`() {
         transport.enqueueResponse(PtpCodes.RESPONSE_OK, 99)
         assertFailsWith<TransportException> { session.command(0x1001) }

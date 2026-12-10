@@ -23,12 +23,13 @@ private fun ByteBuffer.value(type: Int): Long {
         return 0
     }
     return when (type) {
-        1 -> get().toLong() and 0xFF
-        2 -> get().toLong()
-        3 -> getShort().toLong() and 0xFFFF
-        4 -> getShort().toLong()
-        5 -> getInt().toLong() and 0xFFFFFFFFL
-        6 -> getInt().toLong()
+        // ISO 15740: 1=INT8 2=UINT8 3=INT16 4=UINT16 5=INT32 6=UINT32 7=INT64 8=UINT64.
+        1 -> get().toLong()
+        2 -> get().toLong() and 0xFF
+        3 -> getShort().toLong()
+        4 -> getShort().toLong() and 0xFFFF
+        5 -> getInt().toLong()
+        6 -> getInt().toLong() and 0xFFFFFFFFL
         7, 8 -> getLong()
         0xFFFF -> {
             val chars = get().toInt() and 0xFF
