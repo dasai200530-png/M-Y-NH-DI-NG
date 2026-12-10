@@ -1,0 +1,73 @@
+package com.tetherlut.ptp.sony
+
+import java.nio.BufferUnderflowException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+private class Stop : Exception()
+
+private fun typeSize(type: Int): Int = when (type) {
+    1, 2 -> 1
+    3, 4 -> 2
+    5, 6 -> 4
+    7, 8 -> 8
+    else -> -1
+}
+
+private fun ByteBuffer.value(type: Int): Long {
+    if (type != 0xFFFF && type and 0x4000 != 0) {
+        val n = getInt().toLong() and 0xFFFFFFFFL
+        val size = typeSize(type and 0x3FFF)
+        if (size <= 0 || n * size > remaining()) throw Stop()
+        position(position() + (n * size).toInt())
+        return 0
+    }
+    return when (type) {
+        1 -> get().toLong() and 0xFF
+        2 -> get().toLong()
+        3 -> getShort().toLong() and 0xFFFF
+        4 -> getShort().toLong()
+        5 -> getInt().toLong() and 0xFFFFFFFFL
+        6 -> getInt().toLong()
+        7, 8 -> getLong()
+        0xFFFF -> {
+            val chars = get().toInt() and 0xFF
+            if (chars * 2 > remaining()) throw Stop()
+            position(position() + chars * 2)
+            0
+        }
+        else -> throw Stop()
+    }
+}
+
+/** Giải mã kết quả 0x9209: giá trị hiện tại của từng property (uint là không dấu). Không ném lỗi. */
+fun parseSonyAllProps(data: ByteArray): Map<Int, Long> {
+    val result = LinkedHashMap<Int, Long>()
+    try {
+        val buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        val count = buf.getLong()
+        var i = 0L
+        while (i < count) {
+            val code = buf.getShort().toInt() and 0xFFFF
+            val type = buf.getShort().toInt() and 0xFFFF
+            buf.get() // getset
+            buf.get() // isenabled
+            buf.value(type) // default
+            val current = buf.value(type)
+            when (buf.get().toInt() and 0xFF) {
+                0 -> {}
+                1 -> { buf.value(type); buf.value(type); buf.value(type) }
+                2 -> {
+                    val n = buf.getShort().toInt() and 0xFFFF
+                    repeat(n) { buf.value(type) }
+                }
+                else -> throw Stop()
+            }
+            result[code] = current
+            i++
+        }
+    } catch (_: Stop) {
+    } catch (_: BufferUnderflowException) {
+    }
+    return result
+}

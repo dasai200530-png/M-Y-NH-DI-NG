@@ -1,0 +1,194 @@
+package com.tetherlut.ptp.sony
+
+import com.tetherlut.ptp.CameraSetupException
+import com.tetherlut.ptp.CapturedImage
+import com.tetherlut.ptp.FakeTransport
+import com.tetherlut.ptp.PtpCodes
+import com.tetherlut.ptp.PtpSession
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+class SonyDriverTest {
+    private class W {
+        val out = ByteArrayOutputStream()
+        fun u8(v: Int) = apply { out.write(v) }
+        fun u16(v: Int) = apply { out.write(ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN).putShort(v.toShort()).array()) }
+        fun u32(v: Long) = apply { out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v.toInt()).array()) }
+        fun u64(v: Long) = apply { out.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(v).array()) }
+        fun str(s: String) = apply {
+            if (s.isEmpty()) { out.write(0); return@apply }
+            out.write(s.length + 1)
+            out.write(s.toByteArray(Charsets.UTF_16LE))
+            out.write(byteArrayOf(0, 0))
+        }
+        fun bytes() = out.toByteArray()
+    }
+
+    private fun objectInfo(name: String) = W()
+        .u32(0x10001).u16(0x3801).u16(0).u32(1000)
+        .u16(0x3801).u32(5000).u32(160).u32(120)
+        .u32(6000).u32(4000).u32(24).u32(0).u16(0).u32(0).u32(1)
+        .str(name).str("20261210T101500").str("").str("")
+        .bytes()
+
+    /** Descriptor uint16 với form enum (3 giá trị) hoặc không form. */
+    private fun W.uint16Prop(code: Int, current: Int, enumForm: Boolean) = apply {
+        u16(code).u16(4 - 1).u8(1).u8(1).u16(0).u16(current)
+        if (enumForm) u8(2).u16(3).u16(1).u16(2).u16(3) else u8(0)
+    }
+
+    private fun allProps(d215: Int): ByteArray = W()
+        .u64(3)
+        .uint16Prop(0xD215, d215, enumForm = false)
+        .uint16Prop(0x5001, 7, enumForm = true)
+        .uint16Prop(0xD215, d215, enumForm = false)
+        .bytes()
+
+    private fun allPropsAfterEnum(d215: Int): ByteArray = W()
+        .u64(2)
+        .uint16Prop(0x5001, 7, enumForm = true)
+        .uint16Prop(0xD215, d215, enumForm = false)
+        .bytes()
+
+    private fun newDriver(ft: FakeTransport) = SonyDriver(PtpSession(ft, { }))
+
+    private fun enqueueConnectOk(ft: FakeTransport) {
+        ft.enqueueResponse(0x2001, 0)
+        for (tid in 1..4) ft.enqueueResponse(0x2001, tid)
+    }
+
+    @Test
+    fun `connect gui dung trinh tu`() {
+        val ft = FakeTransport()
+        enqueueConnectOk(ft)
+        newDriver(ft).connect()
+        val sent = ft.writtenContainers().map { it.code to it.params }
+        assertEquals(
+            listOf(
+                0x1002 to listOf(1),
+                0x9201 to listOf(1, 0, 0),
+                0x9201 to listOf(2, 0, 0),
+                0x9202 to listOf(0xC8),
+                0x9201 to listOf(3, 0, 0),
+            ),
+            sent,
+        )
+    }
+
+    @Test
+    fun `SDIO_Connect bi tu choi thi nem CameraSetupException`() {
+        val ft = FakeTransport()
+        ft.enqueueResponse(0x2001, 0)
+        ft.enqueueResponse(0x2005, 1)
+        val e = assertFailsWith<CameraSetupException> { newDriver(ft).connect() }
+        assertTrue(e.hintVi.contains("PC Remote"))
+    }
+
+    @Test
+    fun `Sony doi moi thu lai voi 0x12C`() {
+        val ft = FakeTransport()
+        ft.enqueueResponse(0x2001, 0)
+        ft.enqueueResponse(0x2001, 1)
+        ft.enqueueResponse(0x2001, 2)
+        ft.enqueueResponse(0x2002, 3)
+        ft.enqueueResponse(0x2001, 4)
+        ft.enqueueResponse(0x2001, 5)
+        newDriver(ft).connect()
+        val sent = ft.writtenContainers().map { it.code to it.params }
+        assertEquals(listOf(0x9202 to listOf(0xC8), 0x9202 to listOf(0x12C), 0x9201 to listOf(3, 0, 0)), sent.drop(3))
+    }
+
+    @Test
+    fun `pendingImages doc tu 0xD215`() {
+        val ft = FakeTransport()
+        val d = newDriver(ft)
+        val values = listOf(0x8001 to 1, 0x8003 to 3, 0x0000 to 0)
+        values.forEachIndexed { i, (raw, _) ->
+            ft.enqueueData(0x9209, i + 1, allProps(raw))
+            ft.enqueueResponse(0x2001, i + 1)
+        }
+        values.forEach { (_, expected) -> assertEquals(expected, d.pendingImages()) }
+    }
+
+    @Test
+    fun `pendingImages thieu property thi 0`() {
+        val ft = FakeTransport()
+        ft.enqueueData(0x9209, 1, W().u64(0).bytes())
+        ft.enqueueResponse(0x2001, 1)
+        assertEquals(0, newDriver(ft).pendingImages())
+    }
+
+    @Test
+    fun `parseSonyAllProps bo qua dung do dai form enum`() {
+        assertEquals(0x8002L, parseSonyAllProps(allPropsAfterEnum(0x8002))[0xD215])
+        assertEquals(0x8002L, parseSonyAllProps(allProps(0x8002))[0xD215])
+        assertEquals(7L, parseSonyAllProps(allProps(0x8002))[0x5001])
+    }
+
+    @Test
+    fun `parseSonyAllProps khong nem loi khi cat cut`() {
+        val full = allPropsAfterEnum(0x8002)
+        val cut = full.copyOfRange(0, full.size - 6)
+        val r = parseSonyAllProps(cut)
+        assertEquals(7L, r[0x5001])
+        assertEquals(null, r[0xD215])
+        assertEquals(emptyMap(), parseSonyAllProps(ByteArray(3)))
+    }
+
+    @Test
+    fun `downloadNext goi 0x1008 roi 0x1009`() {
+        val ft = FakeTransport()
+        val jpeg = ByteArray(5000) { (it * 7).toByte() }
+        ft.enqueueData(0x1008, 1, objectInfo("DSC01234.JPG"))
+        ft.enqueueResponse(0x2001, 1)
+        ft.enqueueData(0x1009, 2, jpeg, chunkSize = 1500)
+        ft.enqueueResponse(0x2001, 2)
+        val img = newDriver(ft).downloadNext { _, _ -> }
+        val handle = PtpCodes.SONY_LIVE_OBJECT_HANDLE
+        assertEquals(listOf(0x1008 to listOf(handle), 0x1009 to listOf(handle)), ft.writtenContainers().map { it.code to it.params })
+        assertEquals("DSC01234.JPG", img.fileName)
+        assertEquals("DSC01234.ARW", img.rawFileName)
+        assertContentEquals(jpeg, img.bytes)
+        assertEquals(6000, img.width)
+        assertEquals(4000, img.height)
+    }
+
+    @Test
+    fun `ba anh cho thi tai du ba`() {
+        val ft = FakeTransport()
+        val d = newDriver(ft)
+        val counts = listOf(0x8003, 0x8002, 0x8001, 0x0000)
+        var tid = 1
+        val names = mutableListOf<String>()
+        val expectedNames = listOf("DSC00001.JPG", "DSC00002.JPG", "DSC00003.JPG")
+        var next = 0
+        fun pending(raw: Int): Int {
+            ft.enqueueData(0x9209, tid, allProps(raw)); ft.enqueueResponse(0x2001, tid); tid++
+            return d.pendingImages()
+        }
+        fun download(name: String): CapturedImage {
+            ft.enqueueData(0x1008, tid, objectInfo(name)); ft.enqueueResponse(0x2001, tid); tid++
+            ft.enqueueData(0x1009, tid, byteArrayOf(1, 2, 3)); ft.enqueueResponse(0x2001, tid); tid++
+            return d.downloadNext { _, _ -> }
+        }
+        for (raw in counts) {
+            val n = pending(raw)
+            if (n > 0) names.add(download(expectedNames[next++]).fileName) else break
+        }
+        assertEquals(expectedNames, names)
+        assertEquals(3, names.toSet().size)
+        assertNotEquals(0, names.size)
+    }
+
+    @Test
+    fun `waitForActivity tra ve khi het gio`() {
+        newDriver(FakeTransport()).waitForActivity(10)
+    }
+}
