@@ -4,11 +4,8 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.os.Build
 import com.tetherlut.BuildConfig
-import androidx.exifinterface.media.ExifInterface
-import java.io.ByteArrayInputStream
 import kotlinx.coroutines.withContext
 import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
@@ -149,33 +146,9 @@ class SpikeViewModel(app: Application) : AndroidViewModel(app) {
             inPreferredConfig = Bitmap.Config.RGB_565
         }
         val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
-        return applyOrientation(bmp, bytes)
+        return com.tetherlut.app.media.ImageLoader.applyOrientation(bmp, bytes)
     }
 
-    private fun applyOrientation(bmp: Bitmap, bytes: ByteArray): Bitmap {
-        val orientation = try {
-            ExifInterface(ByteArrayInputStream(bytes))
-                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        } catch (e: Exception) {
-            ExifInterface.ORIENTATION_NORMAL
-        }
-        val m = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(270f); m.postScale(-1f, 1f) }
-            else -> return bmp
-        }
-        return try {
-            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-        } catch (e: OutOfMemoryError) {
-            bmp
-        }
-    }
 
     override fun onCleared() {
         logger.log("App: onCleared")

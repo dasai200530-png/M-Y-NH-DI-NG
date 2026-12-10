@@ -1,0 +1,175 @@
+package com.tetherlut.app.media
+
+import android.Manifest
+import android.app.ActivityManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.ContextCompat
+import androidx.exifinterface.media.ExifInterface
+import com.tetherlut.app.render.OffscreenRenderer
+import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.lut.LutLibrary
+import com.tetherlut.edit.render.ExportSizing
+import com.tetherlut.edit.render.RenderKey
+import com.tetherlut.edit.session.Photo
+import com.tetherlut.edit.session.SavedInfo
+import com.tetherlut.edit.session.Session
+import com.tetherlut.edit.store.SessionStore
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+object ExportNaming {
+    private val FORBIDDEN = Regex("[/\\\\:*?\"<>|]")
+
+    /** "DSC01234.JPG" -> "DSC01234_TL.jpg". */
+    fun fileName(displayName: String): String {
+        val dot = displayName.lastIndexOf('.')
+        val base = if (dot > 0) displayName.substring(0, dot) else displayName
+        return "${base}_TL.jpg"
+    }
+
+    fun relativePath(sessionName: String): String {
+        val clean = sessionName.replace(FORBIDDEN, "").trim().trimEnd('.')
+        return if (clean.isEmpty()) "Pictures/TetherLUT" else "Pictures/TetherLUT/$clean"
+    }
+}
+
+data class ExportResult(val saved: SavedInfo, val downscaledToMp: Int?)
+
+class PhotoExporter(
+    private val context: Context,
+    private val renderer: OffscreenRenderer,
+    private val luts: LutLibrary,
+    private val store: SessionStore,
+    private val log: (String) -> Unit,
+) {
+    suspend fun save(session: Session, photo: Photo, params: EditParams): ExportResult {
+        val original = File(store.sessionDir(session.id), photo.file)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            throw IllegalStateException("Chưa được cấp quyền ghi vào bộ nhớ để lưu ảnh")
+        }
+        val mem = ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
+        val maxPixels = ExportSizing.maxPixels(mem.availMem)
+
+        val lut = params.lutId?.let { luts.get(it) }
+        val lutHash = params.lutId?.let { id -> luts.entries.firstOrNull { it.id == id }?.contentHash }
+        val renderKey = RenderKey.of(params, lutHash)
+
+        val tmp = File(context.cacheDir, "export-${UUID.randomUUID()}.jpg")
+        var downscaled: Int? = null
+        try {
+            val (src, sample) = withContext(Dispatchers.IO) { ImageLoader.decodeForExport(original, maxPixels) }
+            val rendered: Bitmap = try {
+                renderer.render(src, params, lut)
+            } finally {
+                src.recycle()
+            }
+            try {
+                if (sample > 1) {
+                    downscaled = (rendered.width.toLong() * rendered.height / 1_000_000.0).roundToInt()
+                    log("Ảnh ${photo.displayName} quá lớn, xuất ở ${downscaled} MP (sample=$sample)")
+                }
+                withContext(Dispatchers.IO) {
+                    tmp.outputStream().use { out ->
+                        check(rendered.compress(Bitmap.CompressFormat.JPEG, 95, out)) { "Nén JPEG thất bại" }
+                    }
+                    copyExif(original, tmp)
+                }
+            } finally {
+                rendered.recycle()
+            }
+            val uri = withContext(Dispatchers.IO) { writeToMediaStore(session, photo, tmp) }
+            val info = SavedInfo(uri.toString(), renderKey, System.currentTimeMillis())
+            log("Đã lưu ${photo.displayName} -> $uri")
+            return ExportResult(info, downscaled)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun copyExif(from: File, to: File) {
+        val src = ExifInterface(from.path)
+        val dst = ExifInterface(to.path)
+        for (tag in COPIED_TAGS) src.getAttribute(tag)?.let { dst.setAttribute(tag, it) }
+        dst.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
+        dst.setAttribute(ExifInterface.TAG_SOFTWARE, "TetherLUT")
+        dst.saveAttributes()
+    }
+
+    private fun writeToMediaStore(session: Session, photo: Photo, file: File): Uri {
+        val resolver = context.contentResolver
+        photo.saved?.uri?.let { s ->
+            val existing = Uri.parse(s)
+            try {
+                resolver.openOutputStream(existing, "wt")?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    ?: throw java.io.FileNotFoundException()
+                return existing
+            } catch (e: Exception) {
+                log("Không ghi đè được $s (${e.message}), tạo mục mới")
+            }
+        }
+        val name = ExportNaming.fileName(photo.displayName)
+        val rel = ExportNaming.relativePath(session.name)
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.DATE_TAKEN, photo.captureTimeMs)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, rel)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            } else {
+                val dir = File(Environment.getExternalStorageDirectory(), rel).also { it.mkdirs() }
+                @Suppress("DEPRECATION")
+                put(MediaStore.Images.Media.DATA, File(dir, name).path)
+            }
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("Không tạo được mục ảnh trong thư viện")
+        try {
+            resolver.openOutputStream(uri, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            }
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+        return uri
+    }
+
+    private companion object {
+        val COPIED_TAGS = listOf(
+            ExifInterface.TAG_DATETIME_ORIGINAL,
+            ExifInterface.TAG_OFFSET_TIME,
+            ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+            ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+            ExifInterface.TAG_MAKE,
+            ExifInterface.TAG_MODEL,
+            ExifInterface.TAG_LENS_MODEL,
+            ExifInterface.TAG_F_NUMBER,
+            ExifInterface.TAG_EXPOSURE_TIME,
+            ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+            ExifInterface.TAG_FOCAL_LENGTH,
+            ExifInterface.TAG_GPS_LATITUDE,
+            ExifInterface.TAG_GPS_LATITUDE_REF,
+            ExifInterface.TAG_GPS_LONGITUDE,
+            ExifInterface.TAG_GPS_LONGITUDE_REF,
+            ExifInterface.TAG_GPS_ALTITUDE,
+            ExifInterface.TAG_GPS_ALTITUDE_REF,
+            ExifInterface.TAG_GPS_TIMESTAMP,
+            ExifInterface.TAG_GPS_DATESTAMP,
+        )
+    }
+}
