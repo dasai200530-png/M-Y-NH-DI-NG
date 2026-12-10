@@ -34,9 +34,9 @@ class ExifTimeTest {
 
     @Test
     fun captureTimePriority() {
-        assertEquals(7L, captureTime(7L, 50L, 99L))
-        assertEquals(50L, captureTime(null, 50L, 99L))
-        assertEquals(99L, captureTime(null, 0L, 99L))
-        assertEquals(99L, captureTime(null, null, 99L))
+        assertEquals(7L, ExifTime.captureTime(7L, 50L, 99L))
+        assertEquals(50L, ExifTime.captureTime(null, 50L, 99L))
+        assertEquals(99L, ExifTime.captureTime(null, 0L, 99L))
+        assertEquals(99L, ExifTime.captureTime(null, null, 99L))
     }
 }

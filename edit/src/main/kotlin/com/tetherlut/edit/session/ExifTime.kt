@@ -28,8 +28,8 @@ object ExifTime {
         }
         return (if (off != null) local.toInstant(off) else local.atZone(zone).toInstant()).toEpochMilli()
     }
-}
 
-/** Capture time priority: EXIF, then file modified time (when > 0), then the time the photo was added. */
-fun captureTime(exifMs: Long?, fileModifiedMs: Long?, addedAtMs: Long): Long =
-    exifMs ?: fileModifiedMs?.takeIf { it > 0 } ?: addedAtMs
+    /** Capture time priority: EXIF, then file modified time (when > 0), then the time the photo was added. */
+    fun captureTime(exifMs: Long?, fileModifiedMs: Long?, addedAtMs: Long): Long =
+        exifMs ?: fileModifiedMs?.takeIf { it > 0 } ?: addedAtMs
+}

@@ -72,6 +72,15 @@ class SessionOpsTest {
     }
 
     @Test
+    fun undoAfterApplyToSceneThenEditRestoresEmptyLayer() {
+        var s = SessionOps.edit(base(), EditTarget.PHOTO, "a") { it.with(Adjust.EXPOSURE, 30f) }
+        s = SessionOps.applyPhotoToScene(s, "a")
+        s = SessionOps.edit(s, EditTarget.PHOTO, "a") { it.with(Adjust.CONTRAST, 5f) }
+        s = SessionOps.undo(s, "a")
+        assertTrue(s.photos.getValue("a").layer.isEmpty)
+    }
+
+    @Test
     fun undoRedoReturnSameWhenImpossible() {
         val s = base()
         assertSame(s, SessionOps.undo(s, "a"))

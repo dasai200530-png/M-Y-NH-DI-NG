@@ -22,7 +22,8 @@ object SessionOps {
             }
             EditTarget.PHOTO -> {
                 val p = s.photos.getValue(photoId)
-                val base = if (p.history.states.isEmpty()) p.history.push(p.layer) else p.history
+                val h = p.history
+                val base = if (h.states.isEmpty() || h.states.getOrNull(h.index) != p.layer) h.push(p.layer) else h
                 val updated = change(p.layer)
                 s.withPhoto(p.copy(layer = updated, history = base.push(updated)))
             }
