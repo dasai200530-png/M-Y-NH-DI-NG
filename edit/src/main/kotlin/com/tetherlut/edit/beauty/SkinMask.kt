@@ -16,6 +16,7 @@ object SkinMask {
     private const val BLUR_PASSES = 2
 
     fun build(cat: CategoryMask, faces: List<FaceData>, imageW: Int, imageH: Int): SkinMasks {
+        require(faces.size <= 255) { "too many faces" }
         val scale = LONG_EDGE.toFloat() / max(imageW, imageH)
         val w = if (imageW >= imageH) LONG_EDGE else max(1, (imageW * scale).roundToInt())
         val h = if (imageH >= imageW) LONG_EDGE else max(1, (imageH * scale).roundToInt())
@@ -31,6 +32,7 @@ object SkinMask {
             }
         }
 
+        val excl = FloatArray(w * h)
         val faceId = ByteArray(w * h)
         faces.forEachIndexed { k, face ->
             fun pts(ids: IntArray) = ids.map { face.point(it, w, h) }
@@ -42,11 +44,12 @@ object SkinMask {
                 convexHull(pts(FaceMesh.LEFT_BROW)),
                 pts(FaceMesh.LIPS_OUTER),
             )
-            for (poly in holes) fillPolygon(enlarge(poly), w, h) { m[it] = 0f }
+            for (poly in holes) fillPolygon(enlarge(poly), w, h) { excl[it] = 1f }
         }
 
         repeat(BLUR_PASSES) { boxBlur(m, w, h, BLUR_RADIUS) }
-        val skin = ByteArray(w * h) { (m[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
+        boxBlur(excl, w, h, 1)
+        val skin = ByteArray(w * h) { ((m[it] * (1f - excl[it])).coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
         return SkinMasks(w, h, skin, faceId)
     }
 

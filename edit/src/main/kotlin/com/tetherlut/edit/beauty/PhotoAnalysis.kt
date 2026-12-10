@@ -26,6 +26,6 @@ data class PhotoAnalysis(
 /** Mỗi byte là một lớp 0..5 (0 nền, 1 tóc, 2 da cơ thể, 3 da mặt, 4 quần áo, 5 khác). */
 class CategoryMask(val w: Int, val h: Int, val data: ByteArray) {
     init {
-        require(data.size == w * h) { "mask size mismatch" }
+        require(data.size.toLong() == w.toLong() * h) { "mask size mismatch" }
     }
 }

@@ -9,7 +9,7 @@ class SkinMaskTest {
         CategoryMask(w, h, ByteArray(w * h) { cls.toByte() })
 
     /** Synthetic face with eyes, brows and lips filled in around the known anchor points. */
-    private fun fullFace(cx: Float = 0.5f, cy: Float = 0.5f, scale: Float = 1f): FaceData {
+    private fun fullFace(cx: Float = 0.5f, cy: Float = 0.5f, scale: Float = 1f, browRy: Float = 0.02f): FaceData {
         val base = SyntheticFace.frontal(cx, cy, scale)
         val a = base.landmarks.copyOf()
         fun set(i: Int, x: Float, y: Float) {
@@ -24,8 +24,8 @@ class SkinMaskTest {
         }
         ring(FaceMesh.RIGHT_EYE, 0.405f, 0.42f, 0.045f, 0.02f)
         ring(FaceMesh.LEFT_EYE, 0.595f, 0.42f, 0.045f, 0.02f)
-        ring(FaceMesh.RIGHT_BROW, 0.405f, 0.35f, 0.05f, 0.02f)
-        ring(FaceMesh.LEFT_BROW, 0.595f, 0.35f, 0.05f, 0.02f)
+        ring(FaceMesh.RIGHT_BROW, 0.405f, 0.35f, 0.05f, browRy)
+        ring(FaceMesh.LEFT_BROW, 0.595f, 0.35f, 0.05f, browRy)
         ring(FaceMesh.LIPS_OUTER, 0.5f, 0.66f, 0.07f, 0.03f)
         return FaceData(a)
     }
@@ -45,6 +45,20 @@ class SkinMaskTest {
         assertEquals(0, m.skinAt(0.5f, 0.66f))
         assertEquals(0, m.skinAt(0.405f, 0.35f))
         assertEquals(0, m.skinAt(0.595f, 0.35f))
+    }
+
+    @Test
+    fun thinBrowAndSmallFaceStayFullyProtected() {
+        val thin = SkinMask.build(uniform(3), listOf(fullFace(browRy = 0.008f)), 1000, 1000)
+        assertEquals(255, thin.skinAt(0.38f, 0.56f))
+        assertEquals(0, thin.skinAt(0.405f, 0.35f))
+        assertEquals(0, thin.skinAt(0.595f, 0.35f))
+        val small = SkinMask.build(uniform(3), listOf(fullFace(scale = 0.25f)), 1000, 1000)
+        fun at(x: Float, y: Float) = small.skinAt(0.5f + (x - 0.5f) * 0.25f, 0.5f + (y - 0.5f) * 0.25f)
+        assertEquals(0, at(0.405f, 0.42f))
+        assertEquals(0, at(0.595f, 0.42f))
+        assertEquals(0, at(0.5f, 0.66f))
+        assertEquals(0, at(0.405f, 0.35f))
     }
 
     @Test

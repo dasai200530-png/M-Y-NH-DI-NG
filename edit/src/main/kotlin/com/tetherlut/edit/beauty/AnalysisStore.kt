@@ -35,6 +35,7 @@ class AnalysisStore(sessionDir: File, private val log: (String) -> Unit) {
             val h = bb.getInt(8)
             require(w > 0 && h > 0 && w.toLong() * h <= MAX_PIXELS) { "bad mask size ${w}x$h" }
             require(bytes.size.toLong() == HEADER + w.toLong() * h) { "mask size mismatch" }
+            require(w == a.maskW && h == a.maskH) { "mask ${w}x$h differs from analysis ${a.maskW}x${a.maskH}" }
             a to CategoryMask(w, h, bytes.copyOfRange(HEADER, bytes.size))
         } catch (e: CancellationException) {
             throw e
