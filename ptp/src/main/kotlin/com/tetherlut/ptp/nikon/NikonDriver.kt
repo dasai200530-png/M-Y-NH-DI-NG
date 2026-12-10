@@ -14,7 +14,7 @@ import com.tetherlut.ptp.parseObjectInfo
 
 class NikonDriver(
     private val session: PtpSession,
-    clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = System::currentTimeMillis,
     private val logger: PtpLogger = PtpLogger { },
     private val sleeper: (Long) -> Unit = { Thread.sleep(it) },
 ) : CameraDriver {
@@ -75,10 +75,13 @@ class NikonDriver(
     override fun waitForActivity(timeoutMs: Int) {
         var waited = 0L
         while (true) {
-            if (pollEvents(minOf(100L, maxOf(0L, timeoutMs - waited)).toInt())) return
+            val step = minOf(100L, maxOf(0L, timeoutMs - waited))
+            val started = clock()
+            if (pollEvents(step.toInt())) return
             if (waited >= timeoutMs) return
-            val step = minOf(100L, timeoutMs - waited)
-            if (source != EventSource.STANDARD) sleeper(step)
+            // pollEvent có thể trả null ngay (transport lỗi nhanh): ngủ nốt phần còn lại của bước.
+            val remaining = if (source == EventSource.STANDARD) step - (clock() - started) else step
+            if (remaining > 0) sleeper(remaining)
             waited += step
         }
     }

@@ -193,6 +193,19 @@ class NikonDriverTest {
     }
 
     @Test
+    fun `che do event chuan pollEvent tra null ngay thi van ngu du thoi gian`() {
+        val ft = FakeTransport()
+        val d = connected(ft)
+        ft.enqueueResponse(0x2005, 2) // 0x90C7
+        ft.enqueueResponse(0x2005, 3) // 0x941C
+        d.waitForActivity(250)
+        assertEquals(listOf(100L, 100L, 50L), sleeps)
+        sleeps.clear()
+        d.waitForActivity(100)
+        assertEquals(100L, sleeps.sum())
+    }
+
+    @Test
     fun `loi PTP khac 0x2005 lan truyen`() {
         val ft = FakeTransport()
         val d = connected(ft)
