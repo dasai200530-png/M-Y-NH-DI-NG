@@ -166,6 +166,42 @@ class PtpSessionTest {
     }
 
     @Test
+    fun `response sai transactionId bi tu choi`() {
+        transport.enqueueResponse(PtpCodes.RESPONSE_OK, 99)
+        assertFailsWith<TransportException> { session.command(0x1001) }
+    }
+
+    @Test
+    fun `open kiem tra transactionId 0`() {
+        transport.enqueueResponse(PtpCodes.RESPONSE_OK, 5)
+        assertFailsWith<TransportException> { session.open() }
+    }
+
+    @Test
+    fun `data sai transactionId bi tu choi`() {
+        transport.enqueueData(0x1009, 42, ByteArray(10))
+        transport.enqueueResponse(PtpCodes.RESPONSE_OK, 1)
+        assertFailsWith<TransportException> { session.commandReadData(0x1009) }
+    }
+
+    @Test
+    fun `byte du bi bo duoc ghi log`() {
+        val data = PtpContainer(ContainerType.DATA, 0x1009, 1, payload = ByteArray(4)).encode()
+        val resp = PtpContainer(ContainerType.RESPONSE, PtpCodes.RESPONSE_OK, 1).encode()
+        transport.enqueueRead(data + resp + byteArrayOf(1, 2, 3))
+        session.commandReadData(0x1009)
+        transport.enqueueResponse(PtpCodes.RESPONSE_OK, 2)
+        session.command(0x1001)
+        assertTrue(logs.any { it.contains("3 byte dư") }, logs.toString())
+    }
+
+    @Test
+    fun `manh rong bi coi la loi transport`() {
+        transport.enqueueRead(ByteArray(0))
+        assertFailsWith<TransportException> { session.command(0x1001) }
+    }
+
+    @Test
     fun `close dong transport`() {
         session.close()
         assertTrue(transport.closed)

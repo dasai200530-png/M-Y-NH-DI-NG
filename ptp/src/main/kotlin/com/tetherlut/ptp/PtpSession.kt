@@ -58,7 +58,10 @@ class PtpSession(private val transport: PtpTransport, private val logger: PtpLog
         data: ByteArray?,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Result {
-        leftover = ByteArray(0)
+        if (leftover.isNotEmpty()) {
+            logger.log("!! bỏ ${leftover.size} byte dư từ lệnh trước (lệch đồng bộ giao thức)")
+            leftover = ByteArray(0)
+        }
         logger.log("-> op=0x%04X tid=%d params=%s".format(code, transactionId, params))
         transport.write(PtpContainer(ContainerType.COMMAND, code, transactionId, params).encode())
         if (data != null) {
@@ -67,6 +70,14 @@ class PtpSession(private val transport: PtpTransport, private val logger: PtpLog
         var received: ByteArray? = null
         while (true) {
             val container = readContainer(if (received == null) onProgress else { _, _ -> })
+            if ((container.type == ContainerType.DATA || container.type == ContainerType.RESPONSE) &&
+                container.transactionId != transactionId
+            ) {
+                throw TransportException(
+                    "transactionId không khớp cho 0x%04X: mong đợi %d, nhận %d (%s)"
+                        .format(code, transactionId, container.transactionId, container.type),
+                )
+            }
             when (container.type) {
                 ContainerType.DATA -> {
                     received = container.payload
@@ -120,5 +131,9 @@ class PtpSession(private val transport: PtpTransport, private val logger: PtpLog
         return l
     }
 
-    private fun readChunk(): ByteArray = transport.read(READ_CHUNK, READ_TIMEOUT_MS)
+    private fun readChunk(): ByteArray {
+        val chunk = transport.read(READ_CHUNK, READ_TIMEOUT_MS)
+        if (chunk.isEmpty()) throw TransportException("Transport trả về mảnh rỗng (hết thời gian chờ?)")
+        return chunk
+    }
 }

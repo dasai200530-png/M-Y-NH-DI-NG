@@ -7,7 +7,10 @@ import java.io.IOException
 interface PtpTransport : Closeable {
     fun write(bytes: ByteArray)
 
-    /** Trả về một mảnh dữ liệu, tối đa [maxBytes] byte. */
+    /**
+     * Trả về một mảnh dữ liệu không rỗng, tối đa [maxBytes] byte.
+     * Khi hết thời gian chờ hoặc lỗi, PHẢI ném [TransportException]; không được trả về mảng rỗng.
+     */
     fun read(maxBytes: Int, timeoutMs: Int): ByteArray
 
     /** Trả về `null` khi hết thời gian chờ mà không có event. */
