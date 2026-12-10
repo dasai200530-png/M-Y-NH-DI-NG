@@ -21,15 +21,17 @@ object WarpPlanner {
         val perFace = faces.mapIndexed { k, f -> planFace(f, k, p, w, h) }
         var total = perFace.sumOf { it.size }
         if (total <= MAX_OPS) return perFace.flatten()
-        val keep = perFace.map { it.toMutableList() }
+        val before = total
+        val keep = perFace.toMutableList()
+        var dropped = 0
         for (k in faces.indices.sortedBy { faces[it].widthPx(w, h) }) {
-            while (total > MAX_OPS && keep[k].isNotEmpty()) {
-                keep[k].removeAt(keep[k].lastIndex)
-                total--
-            }
             if (total <= MAX_OPS) break
+            if (keep[k].isEmpty()) continue
+            total -= keep[k].size
+            keep[k] = emptyList()
+            dropped++
         }
-        log("Warp: more than $MAX_OPS ops, dropped ops of the smallest faces")
+        log("Warp: $before ops exceed $MAX_OPS, dropped $dropped smallest face(s), $total ops left")
         return keep.flatten()
     }
 
@@ -39,7 +41,7 @@ object WarpPlanner {
 
         fun pt(i: Int) = f.point(i, w, h)
 
-        val eye = p.forFace(k, Adjust.EYE_ENLARGE) / 100f
+        val eye = (p.forFace(k, Adjust.EYE_ENLARGE) / 100f).coerceIn(0f, 1f)
         if (eye > 0f) {
             val lenR = (pt(FaceMesh.EYE_CORNER_R_OUTER) - pt(FaceMesh.EYE_CORNER_R_INNER)).length()
             val lenL = (pt(FaceMesh.EYE_CORNER_L_OUTER) - pt(FaceMesh.EYE_CORNER_L_INNER)).length()
@@ -62,16 +64,16 @@ object WarpPlanner {
             ops += WarpOp.Move(l, r, to * (len / d))
         }
 
-        val slim = p.forFace(k, Adjust.FACE_SLIM) / 100f
+        val slim = (p.forFace(k, Adjust.FACE_SLIM) / 100f).coerceIn(0f, 1f)
         if (slim > 0f) {
             for (i in FaceMesh.JAW_R + FaceMesh.JAW_L) inward(i, 0.06f * slim * wf, 0.35f * wf)
         }
-        val chin = p.forFace(k, Adjust.CHIN_V) / 100f
+        val chin = (p.forFace(k, Adjust.CHIN_V) / 100f).coerceIn(0f, 1f)
         if (chin > 0f) {
             inward(FaceMesh.NEAR_CHIN_R, 0.05f * chin * wf, 0.25f * wf)
             inward(FaceMesh.NEAR_CHIN_L, 0.05f * chin * wf, 0.25f * wf)
         }
-        val nose = p.forFace(k, Adjust.NOSE_SLIM) / 100f
+        val nose = (p.forFace(k, Adjust.NOSE_SLIM) / 100f).coerceIn(0f, 1f)
         if (nose > 0f) {
             inward(FaceMesh.NOSE_WING_R, 0.03f * nose * wf, 0.12f * wf)
             inward(FaceMesh.NOSE_WING_L, 0.03f * nose * wf, 0.12f * wf)

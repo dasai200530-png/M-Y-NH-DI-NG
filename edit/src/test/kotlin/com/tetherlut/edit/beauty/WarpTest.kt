@@ -104,11 +104,12 @@ class WarpTest {
         )
         val logs = mutableListOf<String>()
         val ops = WarpPlanner.plan(faces, p, w, h) { logs += it }
-        assertEquals(64, ops.size)
+        assertEquals(60, ops.size)
         assertTrue(logs.isNotEmpty())
-        // faces 0 (smallest, loses 12) and 1 (loses 8) are the ones reduced; 2..6 keep all 12
+        // whole faces are dropped, smallest first
         val counts = faces.map { f -> WarpPlanner.plan(listOf(f), p, w, h).count { it in ops } }
-        assertEquals(listOf(0, 4, 12, 12, 12, 12, 12), counts)
+        assertEquals(listOf(0, 0, 12, 12, 12, 12, 12), counts)
+        assertTrue(counts.all { it == 0 || it == 12 })
     }
 
     @Test
