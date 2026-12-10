@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(app: TetherApp, onBack: () -> Unit) {
+fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit) {
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
     val gpu by app.gpuStatus.collectAsState()
@@ -87,6 +87,9 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Button(onClick = onLuts) { Text(stringResource(R.string.btn_lut_library)) }
+            HorizontalDivider()
+
             if (gap > 0) {
                 Text(stringResource(R.string.settings_scene_gap, gap))
                 Slider(

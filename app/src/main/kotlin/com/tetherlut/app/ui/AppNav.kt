@@ -1,27 +1,14 @@
 package com.tetherlut.app.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.ui.editor.EditorScreen
+import com.tetherlut.app.ui.luts.LutLibraryScreen
 import com.tetherlut.app.ui.session.SessionScreen
 import com.tetherlut.app.ui.sessions.SessionsScreen
 import com.tetherlut.app.ui.settings.SettingsScreen
@@ -67,33 +54,13 @@ fun AppNav(app: TetherApp) {
                 },
             ),
         ) {
-            Placeholder(stringResource(R.string.editor_placeholder)) { nav.popBackStack() }
+            EditorScreen(app = app, onBack = { nav.popBackStack() }, onOpenLuts = { nav.navigate(Routes.LUTS) })
         }
         composable(Routes.LUTS) {
-            Placeholder(stringResource(R.string.luts_placeholder)) { nav.popBackStack() }
+            LutLibraryScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(app = app, onBack = { nav.popBackStack() })
+            SettingsScreen(app = app, onBack = { nav.popBackStack() }, onLuts = { nav.navigate(Routes.LUTS) })
         }
-    }
-}
-
-/** Màn tạm cho các route Task 10 sẽ thay (màn sửa ảnh, thư viện LUT). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Placeholder(text: String, onBack: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(text) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { Text(text) }
     }
 }
