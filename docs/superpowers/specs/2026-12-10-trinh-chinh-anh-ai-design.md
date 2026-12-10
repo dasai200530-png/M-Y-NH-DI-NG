@@ -1,6 +1,6 @@
 # Thiết kế: Trình chỉnh ảnh, làm đẹp, mẫu trend và AI cho TetherLUT
 
-Ngày: 2026-12-10 · Trạng thái: bản nháp, chờ người dùng duyệt
+Ngày: 2026-12-10 · Trạng thái: đã duyệt (2026-12-10)
 
 Tài liệu này **mở rộng** thiết kế gốc `2026-12-10-app-tether-lut-qr-design.md` (nhận ảnh từ máy ảnh qua cáp, LUT, Lưu, QR, màn khách trên máy tính bảng). Những gì thiết kế gốc đã chốt vẫn giữ nguyên, trừ chỗ ghi rõ "thay đổi" ở dưới.
 
