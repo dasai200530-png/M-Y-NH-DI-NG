@@ -10,3 +10,4 @@ captures/
 # APK files are ignored except inside a release directory
 *.apk
 !release/**/*.apk
+*.bundle
