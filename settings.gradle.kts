@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "tetherlut"
-include(":ptp", ":app")
+include(":ptp", ":edit", ":app")
