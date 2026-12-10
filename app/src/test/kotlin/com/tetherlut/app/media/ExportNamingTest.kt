@@ -21,6 +21,14 @@ class ExportNamingTest {
     }
 
     @Test
+    fun uniqueName() {
+        assertEquals("A_TL.jpg", ExportNaming.uniqueName("A_TL.jpg") { false })
+        assertEquals("A_TL (2).jpg", ExportNaming.uniqueName("A_TL.jpg") { it == "A_TL.jpg" })
+        val taken = setOf("A_TL.jpg", "A_TL (2).jpg")
+        assertEquals("A_TL (3).jpg", ExportNaming.uniqueName("A_TL.jpg") { it in taken })
+    }
+
+    @Test
     fun relativePath() {
         assertEquals("Pictures/TetherLUT/LanMinh 10", ExportNaming.relativePath("Lan/Minh: 10?"))
         assertEquals("Pictures/TetherLUT", ExportNaming.relativePath("///"))

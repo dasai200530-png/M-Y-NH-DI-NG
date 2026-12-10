@@ -37,6 +37,17 @@ object ExportNaming {
         return "${base}_TL.jpg"
     }
 
+    /** "X_TL.jpg" -> "X_TL.jpg" if free, else "X_TL (2).jpg", "X_TL (3).jpg", ... */
+    fun uniqueName(fileName: String, exists: (String) -> Boolean): String {
+        if (!exists(fileName)) return fileName
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        var n = 2
+        while (exists("$base ($n)$ext")) n++
+        return "$base ($n)$ext"
+    }
+
     fun relativePath(sessionName: String): String {
         val clean = sessionName.replace(FORBIDDEN, "").trim().trimEnd('.')
         return if (clean.isEmpty()) "Pictures/TetherLUT" else "Pictures/TetherLUT/$clean"
@@ -70,7 +81,12 @@ class PhotoExporter(
         val tmp = File(context.cacheDir, "export-${UUID.randomUUID()}.jpg")
         var downscaled: Int? = null
         try {
-            val (src, sample) = withContext(Dispatchers.IO) { ImageLoader.decodeForExport(original, maxPixels) }
+            val (src, sample) = try {
+                withContext(Dispatchers.IO) { ImageLoader.decodeForExport(original, maxPixels) }
+            } catch (e: IllegalStateException) {
+                log("Lưu ${photo.displayName} thất bại: ${e.message}")
+                throw e
+            }
             val rendered: Bitmap = try {
                 renderer.render(src, params, lut)
             } finally {
@@ -120,8 +136,15 @@ class PhotoExporter(
                 log("Không ghi đè được $s (${e.message}), tạo mục mới")
             }
         }
-        val name = ExportNaming.fileName(photo.displayName)
+        var name = ExportNaming.fileName(photo.displayName)
         val rel = ExportNaming.relativePath(session.name)
+        var dir: File? = null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            // API 28 MediaProvider does not auto-rename on a clashing DATA path.
+            val d = File(Environment.getExternalStorageDirectory(), rel).also { it.mkdirs() }
+            dir = d
+            name = ExportNaming.uniqueName(name) { File(d, it).exists() }
+        }
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -130,9 +153,8 @@ class PhotoExporter(
                 put(MediaStore.Images.Media.RELATIVE_PATH, rel)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             } else {
-                val dir = File(Environment.getExternalStorageDirectory(), rel).also { it.mkdirs() }
                 @Suppress("DEPRECATION")
-                put(MediaStore.Images.Media.DATA, File(dir, name).path)
+                put(MediaStore.Images.Media.DATA, File(dir!!, name).path)
             }
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)

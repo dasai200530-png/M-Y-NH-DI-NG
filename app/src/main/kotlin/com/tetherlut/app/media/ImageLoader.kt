@@ -14,14 +14,14 @@ object ImageLoader {
         val (w, h) = bounds(file)
         var sample = 1
         while (maxOf(w, h) / (sample * 2) >= maxLongEdge) sample *= 2
-        return decode(file, sample)
+        return decode(file, sample, false)
     }
 
     /** Decodes with the sample size from [com.tetherlut.edit.render.ExportSizing]; returns the bitmap and the sample size used. */
     fun decodeForExport(file: File, maxPixels: Long): Pair<Bitmap, Int> {
         val (w, h) = bounds(file)
         val sample = com.tetherlut.edit.render.ExportSizing.sampleSize(w, h, maxPixels)
-        return decode(file, sample) to sample
+        return decode(file, sample, true) to sample
     }
 
     private fun bounds(file: File): Pair<Int, Int> {
@@ -31,7 +31,7 @@ object ImageLoader {
         return o.outWidth to o.outHeight
     }
 
-    private fun decode(file: File, sample: Int): Bitmap {
+    private fun decode(file: File, sample: Int, strict: Boolean): Bitmap {
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -46,7 +46,7 @@ object ImageLoader {
         } catch (e: Exception) {
             ExifInterface.ORIENTATION_NORMAL
         }
-        return applyOrientation(bmp, orientation)
+        return applyOrientation(bmp, orientation, strict)
     }
 
     fun applyOrientation(bmp: Bitmap, bytes: ByteArray): Bitmap {
@@ -60,7 +60,7 @@ object ImageLoader {
     }
 
     /** Returns [bmp] itself when no change is needed; otherwise a new bitmap and [bmp] is recycled. */
-    fun applyOrientation(bmp: Bitmap, orientation: Int): Bitmap {
+    fun applyOrientation(bmp: Bitmap, orientation: Int, strict: Boolean = false): Bitmap {
         val m = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
@@ -77,6 +77,10 @@ object ImageLoader {
             if (out !== bmp) bmp.recycle()
             out
         } catch (e: OutOfMemoryError) {
+            if (strict) {
+                bmp.recycle()
+                throw IllegalStateException("Không đủ bộ nhớ để xoay ảnh – thử lại sau khi đóng bớt ứng dụng", e)
+            }
             bmp
         }
     }
