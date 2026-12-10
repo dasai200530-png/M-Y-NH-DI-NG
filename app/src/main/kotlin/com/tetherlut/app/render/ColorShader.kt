@@ -49,7 +49,7 @@ object ShaderSource {
         uniform vec3 uLutDomainMin;
         uniform vec3 uLutDomainMax;
 
-        ${Adjust.entries.joinToString("\n        ") { "uniform float ${uniformName(it)};" }}
+        ${Adjust.color.joinToString("\n        ") { "uniform float ${uniformName(it)};" }}
 
         float luma(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
 
@@ -169,7 +169,7 @@ internal fun createSourceTexture(bitmap: Bitmap): Int {
 class ColorShader {
     private val program: Int = linkProgram(ShaderSource.VERTEX, ShaderSource.FRAGMENT)
     private val adjustLocations: Map<Adjust, Int> =
-        Adjust.entries.associateWith { GLES30.glGetUniformLocation(program, ShaderSource.uniformName(it)) }
+        Adjust.color.associateWith { GLES30.glGetUniformLocation(program, ShaderSource.uniformName(it)) }
     private val locPosRect = GLES30.glGetUniformLocation(program, "uPosRect")
     private val locTexRect = GLES30.glGetUniformLocation(program, "uTexRect")
     private val locSrc = GLES30.glGetUniformLocation(program, "uSrc")

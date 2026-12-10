@@ -166,7 +166,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
             when (tab) {
                 0 -> ColorTab(vm, s, photoId, p, preview, onOpenLuts)
                 else -> Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Adjust.entries.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
+                    Adjust.color.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
                 }
             }
             if (vm.target == EditTarget.PHOTO) {
