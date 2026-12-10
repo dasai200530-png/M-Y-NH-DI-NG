@@ -54,6 +54,7 @@ kotlin {
 
 dependencies {
     implementation(project(":ptp"))
+    implementation(project(":edit"))
 
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.material3:material3")
