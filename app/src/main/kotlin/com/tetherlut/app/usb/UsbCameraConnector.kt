@@ -9,8 +9,8 @@ import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
-import android.os.Build
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.tetherlut.ptp.PtpLogger
 import com.tetherlut.ptp.PtpTransport
 
@@ -31,6 +31,7 @@ class UsbCameraConnector(
     private var registered = false
     private var connectedDeviceName: String? = null
     private var pendingPermissionDeviceName: String? = null
+    private var deniedDeviceName: String? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -44,6 +45,7 @@ class UsbCameraConnector(
                         onDetached()
                     }
                     if (device?.deviceName == pendingPermissionDeviceName) pendingPermissionDeviceName = null
+                    if (device?.deviceName == deniedDeviceName) deniedDeviceName = null
                 }
                 ACTION_USB_PERMISSION -> {
                     val device = deviceExtra(intent)
@@ -52,7 +54,10 @@ class UsbCameraConnector(
                     pendingPermissionDeviceName = null
                     if (device == null) return
                     if (granted) open(device)
-                    else onProblem("Chưa được cấp quyền USB. Rút cáp, cắm lại và bấm Cho phép.")
+                    else {
+                        deniedDeviceName = device.deviceName
+                        onProblem(DENIED_VI)
+                    }
                 }
             }
         }
@@ -86,9 +91,10 @@ class UsbCameraConnector(
         val devices = usbManager.deviceList.values
         logger.log("USB: quét ${devices.size} thiết bị")
         for (device in devices) describe(device)
-        val candidate = devices.firstOrNull { findPtpInterface(device = it) != null }
+        val candidate = devices.firstOrNull { findPtpInterface(device = it) != null && it.deviceName != deniedDeviceName }
         if (candidate == null) {
-            if (connectedDeviceName == null) onProblem(NOT_FOUND_VI)
+            val onlyDenied = deniedDeviceName != null && devices.any { it.deviceName == deniedDeviceName }
+            if (connectedDeviceName == null && pendingPermissionDeviceName == null && !onlyDenied) onProblem(NOT_FOUND_VI)
             return
         }
         connect(candidate)
@@ -100,6 +106,7 @@ class UsbCameraConnector(
         val device = deviceExtra(intent) ?: return
         logger.log("USB: ATTACHED ${device.deviceName} vid=${device.vendorId.hex()} pid=${device.productId.hex()}")
         describe(device)
+        deniedDeviceName = null
         if (findPtpInterface(device) != null) connect(device)
     }
 
@@ -117,6 +124,7 @@ class UsbCameraConnector(
         if (device.deviceName == pendingPermissionDeviceName) return
         pendingPermissionDeviceName = device.deviceName
         logger.log("USB: xin quyền cho ${device.deviceName}")
+        onProblem(PENDING_VI)
         val intent = Intent(ACTION_USB_PERMISSION).setPackage(appContext.packageName)
         val pi = PendingIntent.getBroadcast(appContext, 0, intent, PendingIntent.FLAG_MUTABLE)
         usbManager.requestPermission(device, pi)
@@ -142,7 +150,7 @@ class UsbCameraConnector(
             return
         }
         val transport = try {
-            UsbPtpTransport(connection, iface)
+            UsbPtpTransport(connection, iface, logger)
         } catch (e: Exception) {
             logger.log("USB: tạo transport lỗi: $e")
             connection.releaseInterface(iface)
@@ -187,14 +195,14 @@ class UsbCameraConnector(
         return null
     }
 
-    @Suppress("DEPRECATION")
     private fun deviceExtra(intent: Intent): UsbDevice? =
-        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-        else intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+        IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
 
     private fun Int.hex() = "0x%04X".format(this)
 
     companion object {
+        const val PENDING_VI = "Đang chờ cấp quyền USB…"
+        const val DENIED_VI = "Chưa được cấp quyền USB. Rút cáp và cắm lại để được hỏi lại, rồi bấm Cho phép."
         const val ACTION_USB_PERMISSION = "com.tetherlut.USB_PERMISSION"
         const val NOT_FOUND_VI = "Không thấy máy ảnh. Kiểm tra: cáp OTG, bật Kết nối OTG trong Cài đặt " +
             "(ColorOS tự tắt sau 10 phút), máy ảnh đặt USB Connection = PC Remote"

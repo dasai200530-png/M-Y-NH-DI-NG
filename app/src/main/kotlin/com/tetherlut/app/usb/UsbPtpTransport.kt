@@ -4,6 +4,7 @@ import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
+import com.tetherlut.ptp.PtpLogger
 import com.tetherlut.ptp.PtpTransport
 import com.tetherlut.ptp.TransportException
 
@@ -11,6 +12,7 @@ import com.tetherlut.ptp.TransportException
 class UsbPtpTransport(
     private val connection: UsbDeviceConnection,
     private val iface: UsbInterface,
+    private val logger: PtpLogger? = null,
 ) : PtpTransport {
     val bulkIn: UsbEndpoint
     val bulkOut: UsbEndpoint
@@ -49,7 +51,12 @@ class UsbPtpTransport(
     override fun read(maxBytes: Int, timeoutMs: Int): ByteArray {
         if (closed) throw TransportException("Transport đã đóng")
         val buf = ByteArray(maxBytes)
-        val n = connection.bulkTransfer(bulkIn, buf, 0, maxBytes, timeoutMs)
+        var n = connection.bulkTransfer(bulkIn, buf, 0, maxBytes, timeoutMs)
+        if (n == 0) {
+            // Gói rỗng (ZLP) sau container có độ dài chia hết cho kích thước gói: đọc lại một lần.
+            logger?.log("USB: nhận gói rỗng (ZLP), đọc lại")
+            n = connection.bulkTransfer(bulkIn, buf, 0, maxBytes, timeoutMs)
+        }
         if (n <= 0) throw TransportException("Đọc USB thất bại hoặc hết thời gian chờ (bulkTransfer=$n)")
         return if (n == maxBytes) buf else buf.copyOf(n)
     }

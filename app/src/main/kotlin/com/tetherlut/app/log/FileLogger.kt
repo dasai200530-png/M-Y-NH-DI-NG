@@ -18,9 +18,9 @@ class FileLogger(
         synchronized(lock) {
             try {
                 file.parentFile?.mkdirs()
-                val text = format.format(Date()) + " " + line + "\n"
-                if (file.length() + text.length > maxBytes) rotate()
-                file.appendText(text, Charsets.UTF_8)
+                val bytes = (format.format(Date()) + " " + line + "\n").toByteArray(Charsets.UTF_8)
+                if (file.length() + bytes.size > maxBytes) rotate()
+                file.appendBytes(bytes)
             } catch (_: Exception) {
                 // log không bao giờ được làm hỏng luồng chính
             }

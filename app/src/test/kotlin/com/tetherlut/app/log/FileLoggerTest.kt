@@ -31,6 +31,15 @@ class FileLoggerTest {
         assertTrue(f.length() < 5L * 1024 * 1024)
     }
 
+    @Test fun `FileLogger tinh kich thuoc theo byte UTF-8`() {
+        val f = File(dir, "log.txt")
+        val logger = FileLogger(f, maxBytes = 1000)
+        val line = "ế".repeat(100) // 300 byte UTF-8, 100 ký tự
+        repeat(20) { logger.log(line) }
+        assertTrue(File(dir, "log.1").exists())
+        assertTrue(f.length() <= 1000)
+    }
+
     @Test fun `FileLogger an toan khi nhieu luong`() {
         val f = File(dir, "log.txt")
         val logger = FileLogger(f)

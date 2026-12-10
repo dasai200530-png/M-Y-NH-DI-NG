@@ -38,6 +38,7 @@ import androidx.core.content.FileProvider
 import com.tetherlut.R
 import com.tetherlut.app.usb.UsbCameraConnector
 import com.tetherlut.ptp.CameraState
+import java.io.File
 import java.util.Locale
 
 private val VI = Locale.forLanguageTag("vi-VN")
@@ -131,8 +132,11 @@ private fun statusText(state: CameraState): String = when (state) {
     is CameraState.Connecting -> stringResource(R.string.status_label, stringResource(R.string.status_connecting, state.brand))
     is CameraState.Connected -> stringResource(R.string.status_label, stringResource(R.string.status_connected, state.brand))
     is CameraState.Receiving -> {
-        val detail = if (state.fileName != null && state.total > 0) {
-            stringResource(R.string.status_receiving_named, state.fileName!!, (state.done * 100 / state.total).toInt())
+        val name = state.fileName
+        val detail = if (state.total > 0) {
+            val pct = (state.done * 100 / state.total).toInt().coerceIn(0, 100)
+            if (name != null) stringResource(R.string.status_receiving_named, name, pct)
+            else stringResource(R.string.status_receiving_pct, pct)
         } else {
             stringResource(R.string.status_receiving)
         }
@@ -169,10 +173,11 @@ private fun GuideSection(title: Int, body: Int) {
 private fun shareLog(context: Context, vm: SpikeViewModel) {
     vm.log("UI: xuất log")
     try {
-        val uri = FileProvider.getUriForFile(context, "com.tetherlut.fileprovider", vm.logFile)
-        val send = Intent(Intent.ACTION_SEND).apply {
+        val files = listOf(vm.logFile, File(vm.logFile.parentFile, "log.1")).filter { it.exists() }
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "com.tetherlut.fileprovider", it) })
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_STREAM, uri)
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(
