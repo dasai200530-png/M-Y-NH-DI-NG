@@ -64,13 +64,17 @@ class BeautyShaderSourceTest {
 
     @Test
     fun `khai bao du uniform`() {
-        for (d in listOf("uniform vec4 uOps[128];", "uniform int uOpCount;", "uniform sampler2D uSrc;")) {
+        for (d in listOf(
+            "uniform vec4 uOps[128];", "uniform int uOpCount;", "uniform sampler2D uSrc;",
+            "uniform sampler2D uPerson;", "uniform int uHasPerson;",
+        )) {
             assertTrue("Thiếu khai báo (bóp lưới): $d", warp.contains(d))
         }
         for (d in listOf(
             "uniform sampler2D uSkin;", "uniform sampler2D uFaceId;", "uniform float uSmoothAll;",
             "uniform float uWhitenAll;", "uniform float uSmoothFace[6];", "uniform float uWhitenFace[6];",
-            "uniform float uRadius;", "uniform sampler2D uWarp;",
+            "uniform float uRadius;", "uniform sampler2D uWarp;", "uniform vec4 uOps[128];", "uniform int uOpCount;",
+            "uniform sampler2D uPerson;", "uniform sampler2D uFaceWeight;",
         )) {
             assertTrue("Thiếu khai báo (da): $d", skin.contains(d))
         }
@@ -78,12 +82,12 @@ class BeautyShaderSourceTest {
 
     @Test
     fun `moi uniform duoc dung trong main hoac ham main goi`() {
-        assertUsedFromMain(warp, listOf("uSrc", "uSrcOrigin", "uImageSize", "uOps", "uOpCount"))
+        assertUsedFromMain(warp, listOf("uSrc", "uSrcOrigin", "uImageSize", "uOps", "uOpCount", "uPerson", "uHasPerson"))
         assertUsedFromMain(
             skin,
             listOf(
                 "uWarp", "uWarpOrigin", "uImageSize", "uSkin", "uFaceId", "uSmoothAll", "uWhitenAll",
-                "uSmoothFace", "uWhitenFace", "uRadius",
+                "uSmoothFace", "uWhitenFace", "uRadius", "uOps", "uOpCount", "uPerson", "uFaceWeight",
             ),
         )
     }
@@ -125,12 +129,42 @@ class BeautyShaderSourceTest {
     }
 
     @Test
-    fun `luot bop luoi khong lam min, luot da khong bop luoi`() {
+    fun `luot bop luoi khong lam min, luot da khong lay mau nguon o vi tri bop`() {
         assertFalse(warp.contains("uSkin"))
-        assertFalse(skin.contains("uOps"))
-        assertFalse(Regex("""\bdisplacement\s*\(""").containsMatchIn(skin))
+        assertFalse(warp.contains("uFaceWeight"))
+        // B reads the warped colour at its own pixel; the displacement only moves its mask lookups.
+        assertFalse(skin.contains("uSrc"))
+        val main = functions(code(skin)).getValue("main")
+        assertTrue(Regex("""vec3\s+c\s*=\s*warpTexel\s*\(\s*g\s*\)""").containsMatchIn(main))
     }
 
+    @Test
+    fun `hai luot dung cung mot ham displacement`() {
+        val a = functions(code(warp)).getValue("displacement")
+        val b = functions(code(skin)).getValue("displacement")
+        assertEquals(a, b)
+    }
+
+    @Test
+    fun `chi nguoi bi bop luoi`() {
+        val main = functions(code(warp)).getValue("main")
+        assertTrue(Regex("""texture\s*\(\s*uPerson\s*,\s*\(\s*p\s*\+\s*0\.5\s*\)""").containsMatchIn(main))
+        assertTrue(Regex("""displacement\s*\(\s*p\s*\+\s*0\.5\s*\)\s*\*\s*person""").containsMatchIn(main))
+    }
+
+    @Test
+    fun `mat na da doc o vi tri nguon q = p + d`() {
+        val main = functions(code(skin)).getValue("main")
+        assertTrue(Regex("""displacement\s*\(\s*p\s*\+\s*0\.5\s*\)\s*\*\s*texture\s*\(\s*uPerson""").containsMatchIn(main))
+        assertTrue(Regex("""vec2\s+uv\s*=\s*\(\s*p\s*\+\s*d\s*\+\s*0\.5\s*\)""").containsMatchIn(main))
+        for (s in listOf("uSkin", "uFaceWeight")) {
+            assertTrue("$s phải đọc tại uv", Regex("""texture\s*\(\s*$s\s*,\s*uv\s*\)""").containsMatchIn(main))
+        }
+        assertTrue(Regex("""floor\s*\(\s*uv\s*\*""").containsMatchIn(main))
+        // Per-face value feathered by the weight.
+        assertTrue(main.contains("uSmoothAll + (uSmoothFace[id - 1] - uSmoothAll) * fw"))
+        assertTrue(main.contains("uWhitenAll + (uWhitenFace[id - 1] - uWhitenAll) * fw"))
+    }
     @Test
     fun `dong goi phep bop luoi thanh hai vec4`() {
         val ops = listOf(

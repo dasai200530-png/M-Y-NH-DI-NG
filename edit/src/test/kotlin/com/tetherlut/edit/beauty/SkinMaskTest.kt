@@ -67,7 +67,53 @@ class SkinMaskTest {
         assertEquals(1, m.idAt(0.5f, 0.5f))
         assertEquals(1, m.idAt(0.38f, 0.56f))
         assertEquals(0, m.idAt(0.05f, 0.05f))
-        assertEquals(0, m.idAt(0.5f, 0.9f))
+        assertEquals(0, m.idAt(0.9f, 0.9f))
+        assertEquals(0, m.weightAt(0.9f, 0.9f))
+        assertEquals(255, m.weightAt(0.5f, 0.5f))
+    }
+
+    private fun SkinMasks.weightAt(nx: Float, ny: Float) = faceWeight[(ny * h).toInt() * w + (nx * w).toInt()].toInt() and 0xFF
+    private fun SkinMasks.personAt(nx: Float, ny: Float) = person[(ny * h).toInt() * w + (nx * w).toInt()].toInt() and 0xFF
+
+    @Test
+    fun faceWeightFallsOffSmoothlyAndCoversTheNeck() {
+        val m = SkinMask.build(uniform(3), listOf(fullFace()), 1000, 1000)
+        assertEquals(m.w * m.h, m.faceWeight.size)
+        // Neck under the chin (chin at y 0.77): face 1 with a substantial weight.
+        assertEquals(1, m.idAt(0.5f, 0.85f))
+        assertTrue(m.weightAt(0.5f, 0.85f) >= 128, "neck weight ${m.weightAt(0.5f, 0.85f)}")
+        // Per-face share = weight where id is face 1: no step over 30% between adjacent cells, across the jaw
+        // (horizontal, y 0.7) and below the neck (vertical, x 0.5) and beside it (horizontal, y 0.9).
+        fun share(x: Int, y: Int): Int {
+            val i = y * m.w + x
+            return if (m.faceId[i].toInt() == 1) m.faceWeight[i].toInt() and 0xFF else 0
+        }
+        var maxStep = 0
+        for (x in 1 until m.w) {
+            for (y in intArrayOf((0.7f * m.h).toInt(), (0.9f * m.h).toInt())) {
+                maxStep = maxOf(maxStep, kotlin.math.abs(share(x, y) - share(x - 1, y)))
+            }
+        }
+        for (y in 1 until m.h) maxStep = maxOf(maxStep, kotlin.math.abs(share(m.w / 2, y) - share(m.w / 2, y - 1)))
+        assertTrue(maxStep <= (0.3f * 255).toInt(), "max step $maxStep")
+        // It does fall off: zero well away from the face.
+        assertEquals(0, share((0.1f * m.w).toInt(), (0.7f * m.h).toInt()))
+    }
+
+    @Test
+    fun personMaskIsEveryNonBackgroundClassSoftlyFeathered() {
+        val w = 64
+        // Left half background, right half clothes; a hair block at the top left.
+        val data = ByteArray(w * w) { i -> if (i % w >= w / 2) 4 else if (i / w < 8 && i % w < 8) 1 else 0 }
+        val m = SkinMask.build(CategoryMask(w, w, data), emptyList(), 1000, 1000)
+        assertEquals(m.w * m.h, m.person.size)
+        assertEquals(0, m.personAt(0.25f, 0.5f))
+        assertEquals(255, m.personAt(0.75f, 0.5f))
+        assertEquals(255, m.personAt(0.02f, 0.02f))
+        val edge = m.personAt(0.5f, 0.5f)
+        assertTrue(edge in 1..254, "feathered edge, was $edge")
+        for (cls in intArrayOf(1, 2, 3, 4, 5)) assertTrue(SkinMask.build(uniform(cls), emptyList(), 800, 600).person.all { it.toInt() == -1 })
+        assertTrue(SkinMask.build(uniform(0), emptyList(), 800, 600).person.all { it.toInt() == 0 })
     }
 
     @Test

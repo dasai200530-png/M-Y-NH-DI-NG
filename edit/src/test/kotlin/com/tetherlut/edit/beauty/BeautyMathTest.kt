@@ -15,11 +15,15 @@ class BeautyMathTest {
     private fun ch(c: Int, s: Int) = (c shr s) and 0xFF
     private fun luma(c: Int) = 0.299f * ch(c, 16) + 0.587f * ch(c, 8) + 0.114f * ch(c, 0)
 
-    private fun masks(skin: Int, w: Int = 32, h: Int = 32, faceFn: ((Int, Int) -> Int)? = null) =
-        SkinMasks(
-            w, h, ByteArray(w * h) { skin.toByte() },
-            ByteArray(w * h) { (faceFn?.invoke(it % w, it / w) ?: 0).toByte() },
+    /** Uniform skin, face id from [faceFn] with full weight where it is set, whole image marked as person. */
+    private fun masks(skin: Int, w: Int = 32, h: Int = 32, faceFn: ((Int, Int) -> Int)? = null): SkinMasks {
+        val ids = ByteArray(w * h) { (faceFn?.invoke(it % w, it / w) ?: 0).toByte() }
+        return SkinMasks(
+            w, h, ByteArray(w * h) { skin.toByte() }, ids,
+            ByteArray(w * h) { if (ids[it].toInt() != 0) 255.toByte() else 0 },
+            ByteArray(w * h) { 255.toByte() },
         )
+    }
 
     private fun plan(
         ops: List<WarpOp> = emptyList(), m: SkinMasks? = null, sAll: Float = 0f, wAll: Float = 0f,
@@ -182,6 +186,142 @@ class BeautyMathTest {
         for (i in a.indices) for (s in intArrayOf(0, 8, 16)) sum += abs(ch(a[i], s) - ch(b[i], s))
         val mean = sum / (a.size * 3)
         assertTrue(mean <= 3.0, "mean diff $mean")
+    }
+
+    private val skinColor = rgb(200, 150, 120)
+
+    /** Inside the synthetic face's oval (ellipse centre 0.5, radii 0.2 x 0.27), normalized coordinates. */
+    private fun inFace(x: Float, y: Float): Boolean {
+        val dx = (x - 0.5f) / 0.2f
+        val dy = (y - 0.5f) / 0.27f
+        return dx * dx + dy * dy <= 1f
+    }
+
+    /** n x n image: [inside] in the face oval, [outside] elsewhere; class mask 3 (face skin) in the oval, 0 elsewhere. */
+    private fun faceScene(n: Int, outside: (Int, Int) -> Int): Pair<IntArray, CategoryMask> {
+        val src = IntArray(n * n) { i ->
+            val x = i % n
+            val y = i / n
+            if (inFace((x + 0.5f) / n, (y + 0.5f) / n)) skinColor else outside(x, y)
+        }
+        val cat = CategoryMask(n, n, ByteArray(n * n) { i -> if (inFace((i % n + 0.5f) / n, (i / n + 0.5f) / n)) 3 else 0 })
+        return src to cat
+    }
+
+    private fun analysis(n: Int, vararg faces: FaceData) =
+        PhotoAnalysis(imageW = n, imageH = n, faces = faces.toList(), maskW = n, maskH = n)
+
+    @Test
+    fun slimmedJawDoesNotWhitenTheBackgroundThatSlidesIn() {
+        val n = 400
+        val bg = rgb(30, 30, 30)
+        val (src, cat) = faceScene(n) { _, _ -> bg }
+        val a = analysis(n, SyntheticFace.frontal())
+        val slim = BeautyMath.render(src, n, n, BeautyPlanner.plan(a, cat, EditParams(null, mapOf(Adjust.FACE_SLIM to 100f))))
+        val whitenOnly = BeautyMath.render(src, n, n, BeautyPlanner.plan(a, cat, EditParams(null, mapOf(Adjust.SKIN_WHITEN to 100f))))
+        val both = BeautyMath.render(
+            src, n, n,
+            BeautyPlanner.plan(a, cat, EditParams(null, mapOf(Adjust.FACE_SLIM to 100f, Adjust.SKIN_WHITEN to 100f))),
+        )
+        // The soft mask edge already tints the background next to the face a little; sliding background into the
+        // old jaw strip must not tint it more than that.
+        val edgeTint = src.indices.filter { src[it] == bg }.maxOf { ch(whitenOnly[it], 8) }
+        var strip = 0
+        var stripTint = 0
+        for (i in src.indices) {
+            if (slim[i] != bg) continue
+            assertTrue(ch(both[i], 8) <= edgeTint + 1, "(${i % n},${i / n}) ${ch(both[i], 8)} > $edgeTint")
+            if (src[i] != bg) {
+                strip++ // vacated jaw strip: was face, now background
+                stripTint += ch(both[i], 8) - 30
+            }
+        }
+        assertTrue(strip > 200, "vacated strip $strip px")
+        // Whitening as skin (mask 1) would add (255 - 30) * 0.18 = 40.5; the strip gets at most the soft-edge spill.
+        val mean = stripTint.toFloat() / strip
+        assertTrue(mean <= 0.35f * 40.5f, "mean tint in the vacated strip $mean")
+    }
+
+    @Test
+    fun backgroundBesideTheJawIsNotBent() {
+        val n = 500
+        val face = SyntheticFace.frontal()
+        val door = (0.3f * n - 0.1f * face.widthPx(n, n)).toInt() // a vertical edge 0.1 Wf left of the face
+        val (src, cat) = faceScene(n) { x, _ -> if (x < door) rgb(40, 40, 40) else rgb(160, 160, 160) }
+        val a = analysis(n, face)
+        val p = EditParams(null, mapOf(Adjust.FACE_SLIM to 100f))
+
+        /** Largest horizontal shift of the door edge (green crossing 100) over the jaw rows. */
+        fun maxShift(out: IntArray): Float {
+            var worst = 0f
+            for (y in (0.35f * n).toInt()..(0.8f * n).toInt()) {
+                var x = door - 15
+                while (x < door + 15 && ch(out[y * n + x + 1], 8) < 100) x++
+                val g0 = ch(out[y * n + x], 8)
+                val g1 = ch(out[y * n + x + 1], 8)
+                val at = x + (100f - g0) / (g1 - g0).coerceAtLeast(1)
+                worst = maxOf(worst, abs(at - (door - 1 + 0.5f)))
+            }
+            return worst
+        }
+        val masked = maxShift(BeautyMath.render(src, n, n, BeautyPlanner.plan(a, cat, p)))
+        assertTrue(masked <= 0.5f, "door edge moved $masked px with the person mask")
+        // Without a class mask the person factor is 1 and the same warp bends it (the test can tell).
+        val unmasked = maxShift(BeautyMath.render(src, n, n, BeautyPlanner.plan(a, null, p)))
+        assertTrue(unmasked > 1f, "door edge moved $unmasked px without the person mask")
+    }
+
+    @Test
+    fun perFaceWhitenFadesSmoothlyAndReachesTheNeck() {
+        val n = 512
+        val src = IntArray(n * n) { rgb(120, 100, 80) }
+        val cat = CategoryMask(n, n, ByteArray(n * n) { 3 })
+        val a = analysis(n, SyntheticFace.frontal())
+        // "Tất cả" 0, "Mặt 1" 100.
+        val p = EditParams(null, emptyMap(), mapOf(0 to mapOf(Adjust.SKIN_WHITEN to 100f)))
+        val out = BeautyMath.render(src, n, n, BeautyPlanner.plan(a, cat, p))
+        fun gain(x: Int, y: Int) = ch(out[y * n + x], 0) - 80 // blue gains the most
+        val full = gain(n / 2, (0.55f * n).toInt())
+        assertTrue(full > 30, "full whitening $full")
+        var maxStep = 0
+        for (y in (0.6f * n).toInt() until n) maxStep = maxOf(maxStep, abs(gain(n / 2, y) - gain(n / 2, y - 1)))
+        for (x in 1 until n) {
+            for (y in intArrayOf((0.7f * n).toInt(), (0.9f * n).toInt())) maxStep = maxOf(maxStep, abs(gain(x, y) - gain(x - 1, y)))
+        }
+        assertTrue(maxStep <= 0.3f * full, "step $maxStep of $full")
+        assertTrue(gain(n / 2, (0.85f * n).toInt()) >= full / 2, "neck ${gain(n / 2, (0.85f * n).toInt())} of $full")
+        assertEquals(0, gain(n / 10, (0.7f * n).toInt()))
+    }
+
+    @Test
+    fun weightBlendsPerFaceAndAllValues() {
+        val n = 16
+        val src = IntArray(n * n) { rgb(120, 100, 80) }
+        fun withWeight(wt: Int) = SkinMasks(
+            4, 4, ByteArray(16) { 255.toByte() }, ByteArray(16) { 1 }, ByteArray(16) { wt.toByte() },
+            ByteArray(16) { 255.toByte() },
+        )
+        fun gain(m: SkinMasks) = ch(BeautyMath.render(src, n, n, plan(m = m, wAll = 0f, wFace = floatArrayOf(100f)))[0], 0) - 80
+        val half = gain(withWeight(128))
+        assertEquals(0, gain(withWeight(0)))
+        assertTrue(abs(half - gain(withWeight(255)) / 2) <= 1, "half weight $half vs ${gain(withWeight(255))}")
+    }
+
+    @Test
+    fun marginCountsOnlyOverlappingOpsNotEveryFace() {
+        val n = 1000
+        val big = SyntheticFace.frontal(cx = 0.3f, scale = 0.5f)
+        val small = SyntheticFace.frontal(cx = 0.8f, scale = 0.25f)
+        val p = EditParams(
+            null,
+            mapOf(Adjust.EYE_ENLARGE to 100f, Adjust.FACE_SLIM to 100f, Adjust.CHIN_V to 100f, Adjust.NOSE_SLIM to 100f),
+        )
+        val one = BeautyPlanner.planWithMasks(analysis(n, big), null, p)
+        val two = BeautyPlanner.planWithMasks(analysis(n, big, small), null, p)
+        fun warpPart(b: BeautyPlan) = b.marginPx(n, n) - kotlin.math.ceil(b.radiusPx(n, n)).toInt() - 3
+        assertEquals(warpPart(one), warpPart(two))
+        assertTrue(warpPart(two) < kotlin.math.ceil(WarpField.bound(two.pixelOps(n, n))).toInt())
+        assertTrue(warpPart(one) >= kotlin.math.ceil(WarpField.reach(one.pixelOps(n, n))).toInt())
     }
 
     @Test

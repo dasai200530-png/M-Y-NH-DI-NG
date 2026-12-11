@@ -41,9 +41,12 @@ class BeautyPlan(
     /** Smoothing radius rho in pixels of a w x h image. */
     fun radiusPx(w: Int, h: Int): Float = radiusNorm * max(w, h)
 
-    /** Tile margin: ceil(bound) + 2 + ceil(rho) + 1 pixels. */
+    /**
+     * Tile margin: ceil(reach) + 2 + ceil(rho) + 1 pixels, reach = `WarpField.reach` (largest summed bound of the
+     * ops whose discs overlap one op's disc), not the sum over every face.
+     */
     fun marginPx(w: Int, h: Int): Int =
-        ceil(WarpField.bound(pixelOps(w, h))).toInt() + 2 + ceil(radiusPx(w, h)).toInt() + 1
+        ceil(WarpField.reach(pixelOps(w, h))).toInt() + 2 + ceil(radiusPx(w, h)).toInt() + 1
 }
 
 object BeautyPlanner {

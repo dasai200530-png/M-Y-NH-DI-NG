@@ -18,8 +18,9 @@ import kotlin.random.Random
 /**
  * Compares the GPU pipeline with the CPU reference on test images. Color: [ColorMath] on a 32x32 image, 4 parameter
  * sets plus one run with 16-pixel tiles to catch seams (tolerance 3). Beauty: [BeautyMath] then [ColorMath] on a
- * 64x64 image with a hand-made plan (1 Scale + 1 Move, skin mask on the left half, one face-id cell, smooth 80,
- * whiten 60), once whole and once with 24-pixel tiles (tolerance 6). [Result.detail] is ready to log after
+ * 64x64 image with a hand-made plan (1 Scale + 1 Move, skin mask on the left half, a feathered face-id square,
+ * a person mask that fades out under the Move, smooth 80, whiten 60), once whole and once with 24-pixel tiles
+ * (tolerance 6). [Result.detail] is ready to log after
  * "GPU tự kiểm: ": "OK (sai số tối đa N)" or "LỆCH …" with the failing case, pixel and both colors.
  * [Result.maxDiff] is -1 when the GPU could not render at all.
  */
@@ -125,21 +126,42 @@ object GpuSelfCheck {
     private fun params(vararg v: Pair<Adjust, Float>) = EditParams(null, mapOf(*v))
 
     /**
-     * Hand-made plan for a 64x64 image (coordinates normalized as in ruling R1). Warp reach about 3 px and rho 1.5 px
-     * keep `marginPx` at 8, so 24-pixel tiles still have 6-pixel steps. Skin mask 32x32: left half skin; face id 1
-     * on mask cells 4..11 (image pixels 8..23), which uses the face values instead of the "Tất cả" values.
+     * Hand-made plan for a 64x64 image (coordinates normalized as in ruling R1). The two ops' discs do not overlap,
+     * so the warp reach is the Move's 2.3 px; with rho 1.5 px `marginPx` is 8 and 24-pixel tiles still have 6-pixel
+     * steps. Masks 32x32 (2 image px per cell):
+     * - skin: left half; the Move straddles its edge (x = 32), so reading the masks at the source position matters;
+     * - face id 1 on cells 4..11 (image pixels 8..23, under the Scale) with a feathered weight (40, 128, 255 inward),
+     *   blending the face values with the "Tất cả" values;
+     * - person: a band of 100 on cell rows 12..13 through the Scale's centre and a fade to 0 from cell column 20
+     *   (under the Move's right part), so the warp is scaled by the person factor.
      */
     private fun beautyPlan(): BeautyPlan {
         val s = BEAUTY_SIZE.toFloat()
         val ops = listOf(
             WarpOp.Scale(Vec2(20.3f / s, 24.7f / s), 9.5f / s, 0.15f),
-            WarpOp.Move(Vec2(34.2f / s, 40.6f / s), 11f / s, Vec2(1.1f / s, -0.9f / s)),
+            WarpOp.Move(Vec2(34.2f / s, 40.6f / s), 11f / s, Vec2(2.0f / s, -1.2f / s)),
         )
         val mw = BEAUTY_SIZE / 2
         val skin = ByteArray(mw * mw) { if (it % mw < mw / 2) 255.toByte() else 0 }
         val faceId = ByteArray(mw * mw) { if (it % mw in 4..11 && it / mw in 4..11) 1 else 0 }
+        val ramp = intArrayOf(40, 128, 255, 255, 255, 255, 128, 40)
+        val faceWeight = ByteArray(mw * mw) {
+            val x = it % mw
+            val y = it / mw
+            if (x in 4..11 && y in 4..11) minOf(ramp[x - 4], ramp[y - 4]).toByte() else 0
+        }
+        val person = ByteArray(mw * mw) {
+            val x = it % mw
+            when {
+                x >= 22 -> 0
+                x == 21 -> 85
+                x == 20 -> 170
+                it / mw in 12..13 -> 100
+                else -> 255
+            }.toByte()
+        }
         return BeautyPlan(
-            ops, SkinMasks(mw, mw, skin, faceId),
+            ops, SkinMasks(mw, mw, skin, faceId, faceWeight, person),
             smoothAll = 80f, whitenAll = 60f,
             smoothFace = floatArrayOf(40f), whitenFace = floatArrayOf(20f),
             radiusNorm = 1.5f / s,

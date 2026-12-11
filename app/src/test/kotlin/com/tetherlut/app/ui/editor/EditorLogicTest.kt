@@ -135,6 +135,17 @@ class EditorLogicTest {
     }
 
     @Test
+    fun `thong bao sau luu tach loi phan tich va loi GPU lam dep`() {
+        assertEquals(SaveNotice.SAVED, EditorLogic.saveNotice(wantedBeauty = false, hadPlan = false, beautyDropped = false, downscaledMp = null))
+        assertEquals(SaveNotice.SAVED, EditorLogic.saveNotice(wantedBeauty = true, hadPlan = true, beautyDropped = false, downscaledMp = null))
+        assertEquals(SaveNotice.DOWNSCALED, EditorLogic.saveNotice(wantedBeauty = false, hadPlan = false, beautyDropped = false, downscaledMp = 50))
+        // Không phân tích được ảnh: không có kế hoạch làm đẹp.
+        assertEquals(SaveNotice.NO_BEAUTY_ANALYSIS, EditorLogic.saveNotice(wantedBeauty = true, hadPlan = false, beautyDropped = false, downscaledMp = null))
+        // Có kế hoạch nhưng GPU làm đẹp lỗi, Lưu lại không làm đẹp.
+        assertEquals(SaveNotice.NO_BEAUTY_GPU, EditorLogic.saveNotice(wantedBeauty = true, hadPlan = true, beautyDropped = true, downscaledMp = 50))
+    }
+
+    @Test
     fun `thong bao loi luu`() {
         val vi = IllegalStateException("Không đủ bộ nhớ để xoay ảnh")
         assertEquals("Không đủ bộ nhớ để xoay ảnh", EditorLogic.saveErrorMessage(vi))

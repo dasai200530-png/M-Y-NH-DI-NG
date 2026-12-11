@@ -22,13 +22,15 @@ import javax.microedition.khronos.opengles.GL10
  * With a beauty plan that is not identity, [BeautyPasses] first renders the image (in pixels of the preview bitmap,
  * ruling R1) plus a 1 px edge into a texture, which the color pass then draws to the screen. That texture is kept
  * until the image or the plan instance changes, so color-only changes skip the beauty passes. If the beauty passes
- * fail (shader, framebuffer, ...), the failure is logged once through [log] and, until the next GL context, the
- * preview shows the color pass on the source image: color editing keeps working. Other errors are thrown on the GL
- * thread (the editor's SafeRenderer catches them).
+ * fail (shader, framebuffer, ...), the GL error flags are cleared (at most 16 reads), the failure is logged once
+ * through [log], [onBeautyFailed] is called (once per renderer, on the GL thread, so the editor can tell the user)
+ * and, until the next GL context, the preview shows the color pass on the source image: color editing keeps
+ * working. Other errors are thrown on the GL thread (the editor's SafeRenderer catches them).
  */
 class PreviewRenderer(
     private val requestRender: () -> Unit,
     private val log: (String) -> Unit = {},
+    private val onBeautyFailed: () -> Unit = {},
 ) : GLSurfaceView.Renderer {
     private val lock = Any()
 
@@ -49,6 +51,7 @@ class PreviewRenderer(
     private var viewH = 0
     private var beautyPasses: BeautyPasses? = null
     private var beautyFailed = false // for the current GL context
+    private var beautyFailureReported = false // onBeautyFailed called (once per renderer)
     private var masks: GlSkinMasks? = null
     private var masksSource: SkinMasks? = null
     private var beautyTexture = 0 // last beauty output, valid while beautyDrawn is set
@@ -164,15 +167,16 @@ class PreviewRenderer(
         return try {
             val bp = beautyPasses ?: BeautyPasses(BeautyShader(), halfFloatRenderable(), log).also { beautyPasses = it }
             val u = BeautyUniforms(plan, imageW, imageH)
-            if (u.hasSkin && (masks == null || masksSource !== plan.masks)) {
+            if (u.hasMasks && (masks == null || masksSource !== plan.masks)) {
                 masks?.delete()
                 masks = null
                 masks = GlSkinMasks.upload(plan.masks!!)
                 masksSource = plan.masks
             }
-            while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit // drop stale errors so the check below is ours
+            drainGlErrors() // drop stale errors so the check below is ours
             // Quad corner (0,0) = framebuffer row 0 = texel row 0 = image top row, as in a source texture.
-            val t = bp.run(u, masks, srcTexture, 0, 0, -1, -1, imageW + 2, imageH + 2)
+            // Masks kept from an earlier plan must not be used by a plan without masks (person factor 1).
+            val t = bp.run(u, if (u.hasMasks) masks else null, srcTexture, 0, 0, -1, -1, imageW + 2, imageH + 2)
             val err = GLES30.glGetError()
             check(err == GLES30.GL_NO_ERROR) {
                 "Lỗi GL 0x${Integer.toHexString(err)} ở lượt làm đẹp xem trước (${imageW}x$imageH)"
@@ -183,7 +187,16 @@ class PreviewRenderer(
         } catch (e: Exception) {
             beautyFailed = true
             beautyDrawn = null
-            log("Xem trước: lượt làm đẹp lỗi, chỉ hiện chỉnh màu: ${e.javaClass.simpleName}: ${e.message}")
+            // Clear the error flags the failure left, so the color pass and later checks start clean.
+            val stale = drainGlErrors()
+            log(
+                "Xem trước: lượt làm đẹp lỗi, chỉ hiện chỉnh màu: ${e.javaClass.simpleName}: ${e.message}" +
+                    if (stale > 0) " ($stale cờ lỗi GL đã xóa)" else "",
+            )
+            if (!beautyFailureReported) {
+                beautyFailureReported = true
+                onBeautyFailed()
+            }
             0
         }
     }

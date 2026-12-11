@@ -282,7 +282,11 @@ private fun PreviewSurface(
     val (view, renderer) = remember {
         val v = GLSurfaceView(context)
         v.setEGLContextClientVersion(3)
-        val r = PreviewRenderer(v::requestRender, log = app::log)
+        val r = PreviewRenderer(
+            v::requestRender,
+            log = app::log,
+            onBeautyFailed = { app.showMessage(app.getString(R.string.preview_beauty_failed)) },
+        )
         v.setRenderer(
             SafeRenderer(r) { e ->
                 app.log("Xem trước GPU lỗi: $e")

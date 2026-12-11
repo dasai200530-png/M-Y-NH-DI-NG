@@ -1,6 +1,8 @@
 package com.tetherlut.edit.beauty
 
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.serialization.Serializable
 
 data class Vec2(val x: Float, val y: Float) {
@@ -43,6 +45,9 @@ object FaceMesh {
     const val NEAR_CHIN_L = 378
     const val FACE_EDGE_R = 234
     const val FACE_EDGE_L = 454
+
+    /** Below this [FaceData.yawRatio] the face is turned (yaw): no warp ops for it. */
+    const val FRONTAL_MIN_RATIO = 0.4f
 }
 
 /** 478 landmarks, x,y normalized 0..1, interleaved. */
@@ -56,6 +61,21 @@ class FaceData(val landmarks: FloatArray) {
 
     fun widthPx(w: Int, h: Int): Float =
         (point(FaceMesh.FACE_EDGE_R, w, h) - point(FaceMesh.FACE_EDGE_L, w, h)).length()
+
+    /**
+     * Pose check in pixels of a w x h image: min / max of the distances from the nose tip (4) to the face edges
+     * (234, 454); 1 for a frontal face, small when the head is turned to one side.
+     */
+    fun yawRatio(w: Int, h: Int): Float {
+        val nose = point(FaceMesh.NOSE_TIP, w, h)
+        val a = (point(FaceMesh.FACE_EDGE_R, w, h) - nose).length()
+        val b = (point(FaceMesh.FACE_EDGE_L, w, h) - nose).length()
+        val hi = max(a, b)
+        return if (hi <= 0f) 0f else min(a, b) / hi
+    }
+
+    /** False when the face is turned ([yawRatio] < [FaceMesh.FRONTAL_MIN_RATIO]): it gets no warp. */
+    fun isFrontal(w: Int, h: Int): Boolean = yawRatio(w, h) >= FaceMesh.FRONTAL_MIN_RATIO
 
     val centerX: Float
         get() = FaceMesh.OVAL.sumOf { landmarks[2 * it].toDouble() }.toFloat() / FaceMesh.OVAL.size

@@ -17,18 +17,19 @@ import kotlin.math.sin
  * programs (controller ruling R7), plus the pure-Kotlin uniform packing. Plain strings only: no GL class is
  * touched, so JVM unit tests can read it.
  *
- * - [WARP_FRAGMENT] (sub-pass A): the warped image, one displacement + a manual 4-texel bilinear source sample per
- *   pixel, written to an intermediate texture (RGBA16F when renderable, else RGBA8).
+ * - [WARP_FRAGMENT] (sub-pass A): the warped image, one displacement (times the person mask at p) + a manual
+ *   4-texel bilinear source sample per pixel, written to an intermediate texture (RGBA16F when renderable, else RGBA8).
  * - [SKIN_FRAGMENT] (sub-pass B): smoothing + whitening, reading the warped image with manual `texelFetch` bilinear
- *   (or the source itself when there is no warp), M / F lookups; written to the RGBA8 output, which rounds to 8 bits.
+ *   (or the source itself when there is no warp); it recomputes A's displacement to read M, F and the face weight at
+ *   the pixel's SOURCE position q = p + d(p); written to the RGBA8 output, which rounds to 8 bits.
  *
  * Coordinates: the quad corner (0,0)..(1,1) is mapped to uPosRect (NDC) and to uTexRect, here in pixels of the
  * FULL image being rendered (uImageSize). A fragment is full-image pixel `floor(vTex)` clamped to the image, so an
  * output region larger than the image repeats the edge pixels. An input texture holds a region of the image whose
  * texel (0,0) is the full-image pixel uSrcOrigin / uWarpOrigin; every coordinate (warp centres, mask lookups, the
  * clamp to [0,W-1] x [0,H-1]) is computed in full-image pixels as in `BeautyMath`: displacement at the pixel centre
- * (x+0.5, y+0.5), bilinear in index coordinates, M bilinear at u*mw-0.5 (hardware GL_LINEAR on the R8 mask),
- * F nearest at floor(u*mw), 16 taps on the warped image, whitening after smoothing.
+ * (x+0.5, y+0.5), bilinear in index coordinates, M / face weight / person bilinear at u*mw-0.5 (hardware GL_LINEAR
+ * on the R8 masks), F nearest at floor(u*mw), 16 taps on the warped image, whitening after smoothing.
  */
 object BeautyShaderSource {
     /** Warp ops per image (= `WarpPlanner.MAX_OPS`); each takes two vec4 in uOps. */
@@ -53,6 +54,34 @@ object BeautyShaderSource {
 
     val VERTEX: String = ShaderSource.VERTEX
 
+    /**
+     * Formula 1 in GLSL, shared by both programs so sub-pass B recomputes exactly sub-pass A's displacement (for the
+     * source-position mask lookups) instead of storing it in a second render target.
+     */
+    private val DISPLACEMENT_GLSL: String = """
+        // Formula 1: total displacement at continuous point p (pixels), before the person factor. Op i = uOps[2i]
+        // (c.x, c.y, R, kind) and uOps[2i+1] (a or V.x, V.y, 0, 0); kind 0 = Scale, 1 = Move.
+        vec2 displacement(vec2 p) {
+            vec2 d = vec2(0.0);
+            for (int i = 0; i < uOpCount; i++) {
+                vec4 head = uOps[2 * i];
+                vec4 tail = uOps[2 * i + 1];
+                vec2 rel = p - head.xy;
+                float r = length(rel);
+                if (r >= head.z) continue;
+                float q = r / head.z;
+                float t = 1.0 - q * q;
+                float wt = t * t;
+                if (head.w < 0.5) {
+                    d -= rel * tail.x * wt;
+                } else {
+                    d -= tail.xy * wt;
+                }
+            }
+            return d;
+        }
+    """.trimIndent().prependIndent("        ")
+
     val WARP_FRAGMENT: String = """
         #version 300 es
         precision highp float;
@@ -67,6 +96,8 @@ object BeautyShaderSource {
         uniform ivec2 uImageSize;
         uniform vec4 uOps[${2 * MAX_OPS}];
         uniform int uOpCount;
+        uniform sampler2D uPerson;
+        uniform int uHasPerson;
 
         // Source texel at full-image index g (g already inside the image).
         vec3 srcTexel(ivec2 g) {
@@ -89,33 +120,16 @@ object BeautyShaderSource {
             return (a + (b - a) * t.x) * (1.0 - t.y) + (cc + (d - cc) * t.x) * t.y;
         }
 
-        // Formula 1: total displacement at continuous point p (pixels). Op i = uOps[2i] (c.x, c.y, R, kind)
-        // and uOps[2i+1] (a or V.x, V.y, 0, 0); kind 0 = Scale, 1 = Move.
-        vec2 displacement(vec2 p) {
-            vec2 d = vec2(0.0);
-            for (int i = 0; i < uOpCount; i++) {
-                vec4 head = uOps[2 * i];
-                vec4 tail = uOps[2 * i + 1];
-                vec2 rel = p - head.xy;
-                float r = length(rel);
-                if (r >= head.z) continue;
-                float q = r / head.z;
-                float t = 1.0 - q * q;
-                float wt = t * t;
-                if (head.w < 0.5) {
-                    d -= rel * tail.x * wt;
-                } else {
-                    d -= tail.xy * wt;
-                }
-            }
-            return d;
-        }
+$DISPLACEMENT_GLSL
 
         void main() {
             ivec2 g = clamp(ivec2(floor(vTex)), ivec2(0), uImageSize - 1);
             vec2 p = vec2(g);
+            // Only the person is warped: d(p) scaled by the person mask at p (1 without masks).
+            float person = 1.0;
+            if (uHasPerson != 0) person = texture(uPerson, (p + 0.5) / vec2(uImageSize)).r;
             // Source sampled at p + d(p), d evaluated at the pixel centre.
-            fragColor = vec4(bilinearSrc(p + displacement(p + 0.5)), 1.0);
+            fragColor = vec4(bilinearSrc(p + displacement(p + 0.5) * person), 1.0);
         }
     """.trimIndent() + "\n"
 
@@ -131,8 +145,12 @@ object BeautyShaderSource {
         uniform sampler2D uWarp;
         uniform ivec2 uWarpOrigin;
         uniform ivec2 uImageSize;
+        uniform vec4 uOps[${2 * MAX_OPS}];
+        uniform int uOpCount;
+        uniform sampler2D uPerson;
         uniform sampler2D uSkin;
         uniform sampler2D uFaceId;
+        uniform sampler2D uFaceWeight;
         uniform float uSmoothAll;
         uniform float uWhitenAll;
         uniform float uSmoothFace[$MAX_FACES];
@@ -169,6 +187,8 @@ object BeautyShaderSource {
             return (a + (b - a) * t.x) * (1.0 - t.y) + (cc + (d - cc) * t.x) * t.y;
         }
 
+$DISPLACEMENT_GLSL
+
         // Formula 3: 16 taps weighted by color distance.
         vec3 smoothSkin(ivec2 g, vec3 c, float amount, float m) {
             vec2 p = vec2(g);
@@ -196,8 +216,13 @@ object BeautyShaderSource {
         void main() {
             ivec2 g = clamp(ivec2(floor(vTex)), ivec2(0), uImageSize - 1);
             vec3 c = warpTexel(g);
-            vec2 uv = (vec2(g) + 0.5) / vec2(uImageSize);
+            vec2 p = vec2(g);
+            // The masks belong to the source pixel shown here, q = p + d(p) (sub-pass A's displacement).
+            vec2 d = vec2(0.0);
+            if (uOpCount > 0) d = displacement(p + 0.5) * texture(uPerson, (p + 0.5) / vec2(uImageSize)).r;
+            vec2 uv = (p + d + 0.5) / vec2(uImageSize);
             float m = texture(uSkin, uv).r;
+            float fw = texture(uFaceWeight, uv).r; // read in uniform control flow
             if (m > 0.0) {
                 ivec2 ms = textureSize(uFaceId, 0);
                 ivec2 cell = clamp(ivec2(floor(uv * vec2(ms))), ivec2(0), ms - 1);
@@ -205,8 +230,9 @@ object BeautyShaderSource {
                 float smoothAmt = uSmoothAll;
                 float whitenAmt = uWhitenAll;
                 if (id >= 1 && id <= $MAX_FACES) {
-                    smoothAmt = uSmoothFace[id - 1];
-                    whitenAmt = uWhitenFace[id - 1];
+                    // Feathered per-face value: all + (face - all) * weight.
+                    smoothAmt = uSmoothAll + (uSmoothFace[id - 1] - uSmoothAll) * fw;
+                    whitenAmt = uWhitenAll + (uWhitenFace[id - 1] - uWhitenAll) * fw;
                 }
                 if (smoothAmt != 0.0) c = smoothSkin(g, c, smoothAmt, m);
                 if (whitenAmt != 0.0) c = whitenSkin(c, whitenAmt, m);
@@ -247,6 +273,9 @@ object BeautyShaderSource {
 class BeautyUniforms(plan: BeautyPlan, val imageW: Int, val imageH: Int) {
     val ops: FloatArray = BeautyShaderSource.packOps(plan.pixelOps(imageW, imageH))
     val opCount: Int = ops.size / 8
+
+    /** The plan has masks: they must be uploaded ([GlSkinMasks]) for the person factor of the warp, too. */
+    val hasMasks: Boolean = plan.masks != null
     val hasSkin: Boolean = plan.masks != null && (
         plan.smoothAll != 0f || plan.whitenAll != 0f ||
             plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f }
@@ -264,29 +293,41 @@ class BeautyUniforms(plan: BeautyPlan, val imageW: Int, val imageH: Int) {
     val warpPad: Int = ceil(radius).toInt() + 1
 }
 
-/** [SkinMasks] uploaded as two R8 textures: skin (GL_LINEAR) and face id (GL_NEAREST). GL thread only. */
-class GlSkinMasks private constructor(val skinTexture: Int, val faceIdTexture: Int) {
+/**
+ * [SkinMasks] uploaded as four R8 textures: skin, face weight and person (GL_LINEAR) and face id (GL_NEAREST).
+ * GL thread only.
+ */
+class GlSkinMasks private constructor(
+    val skinTexture: Int,
+    val faceIdTexture: Int,
+    val faceWeightTexture: Int,
+    val personTexture: Int,
+) {
     fun delete() {
-        GLES30.glDeleteTextures(2, intArrayOf(skinTexture, faceIdTexture), 0)
+        GLES30.glDeleteTextures(4, intArrayOf(skinTexture, faceIdTexture, faceWeightTexture, personTexture), 0)
     }
 
     companion object {
         fun upload(m: SkinMasks): GlSkinMasks {
-            require(m.w > 0 && m.h > 0 && m.skin.size == m.w * m.h && m.faceId.size == m.w * m.h) {
-                "mặt nạ da sai kích thước"
-            }
-            while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit // drop stale errors so the check below is ours
-            val ids = IntArray(2)
-            GLES30.glGenTextures(2, ids, 0)
+            val n = m.w * m.h
+            require(
+                m.w > 0 && m.h > 0 && m.skin.size == n && m.faceId.size == n && m.faceWeight.size == n &&
+                    m.person.size == n,
+            ) { "mặt nạ da sai kích thước" }
+            drainGlErrors() // drop stale errors so the check below is ours
+            val ids = IntArray(4)
+            GLES30.glGenTextures(4, ids, 0)
             GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
             uploadR8(ids[0], m.w, m.h, m.skin, GLES30.GL_LINEAR)
             uploadR8(ids[1], m.w, m.h, m.faceId, GLES30.GL_NEAREST)
+            uploadR8(ids[2], m.w, m.h, m.faceWeight, GLES30.GL_LINEAR)
+            uploadR8(ids[3], m.w, m.h, m.person, GLES30.GL_LINEAR)
             val err = GLES30.glGetError()
             if (err != GLES30.GL_NO_ERROR) {
-                GLES30.glDeleteTextures(2, ids, 0)
+                GLES30.glDeleteTextures(4, ids, 0)
                 throw IllegalStateException("Tải mặt nạ da ${m.w}x${m.h} lên GPU lỗi (GL 0x${Integer.toHexString(err)})")
             }
-            return GlSkinMasks(ids[0], ids[1])
+            return GlSkinMasks(ids[0], ids[1], ids[2], ids[3])
         }
 
         private fun uploadR8(id: Int, w: Int, h: Int, data: ByteArray, filter: Int) {
@@ -321,14 +362,20 @@ class BeautyShader {
     private val wImageSize = GLES30.glGetUniformLocation(warpProgram, "uImageSize")
     private val wOps = GLES30.glGetUniformLocation(warpProgram, "uOps")
     private val wOpCount = GLES30.glGetUniformLocation(warpProgram, "uOpCount")
+    private val wPerson = GLES30.glGetUniformLocation(warpProgram, "uPerson")
+    private val wHasPerson = GLES30.glGetUniformLocation(warpProgram, "uHasPerson")
 
     private val sPosRect = GLES30.glGetUniformLocation(skinProgram, "uPosRect")
     private val sTexRect = GLES30.glGetUniformLocation(skinProgram, "uTexRect")
     private val sWarp = GLES30.glGetUniformLocation(skinProgram, "uWarp")
     private val sWarpOrigin = GLES30.glGetUniformLocation(skinProgram, "uWarpOrigin")
     private val sImageSize = GLES30.glGetUniformLocation(skinProgram, "uImageSize")
+    private val sOps = GLES30.glGetUniformLocation(skinProgram, "uOps")
+    private val sOpCount = GLES30.glGetUniformLocation(skinProgram, "uOpCount")
+    private val sPerson = GLES30.glGetUniformLocation(skinProgram, "uPerson")
     private val sSkin = GLES30.glGetUniformLocation(skinProgram, "uSkin")
     private val sFaceId = GLES30.glGetUniformLocation(skinProgram, "uFaceId")
+    private val sFaceWeight = GLES30.glGetUniformLocation(skinProgram, "uFaceWeight")
     private val sSmoothAll = GLES30.glGetUniformLocation(skinProgram, "uSmoothAll")
     private val sWhitenAll = GLES30.glGetUniformLocation(skinProgram, "uWhitenAll")
     private val sSmoothFace = GLES30.glGetUniformLocation(skinProgram, "uSmoothFace")
@@ -344,8 +391,17 @@ class BeautyShader {
     /**
      * Sub-pass A into the bound framebuffer/viewport: the warped image. [srcTexture] texel (0,0) is full-image pixel
      * ([srcOriginX], [srcOriginY]). [posRect] = NDC of quad corners (0,0) and (1,1); [texRect] = same in full-image px.
+     * [masks] (required when the plan has masks) gives the person factor; null = 1 everywhere.
      */
-    fun drawWarp(srcTexture: Int, srcOriginX: Int, srcOriginY: Int, u: BeautyUniforms, posRect: FloatArray, texRect: FloatArray) {
+    fun drawWarp(
+        srcTexture: Int,
+        srcOriginX: Int,
+        srcOriginY: Int,
+        u: BeautyUniforms,
+        masks: GlSkinMasks?,
+        posRect: FloatArray,
+        texRect: FloatArray,
+    ) {
         GLES30.glUseProgram(warpProgram)
         GLES30.glUniform4fv(wPosRect, 1, posRect, 0)
         GLES30.glUniform4fv(wTexRect, 1, texRect, 0)
@@ -353,15 +409,23 @@ class BeautyShader {
         GLES30.glUniform2i(wImageSize, u.imageW, u.imageH)
         if (u.opCount > 0) GLES30.glUniform4fv(wOps, u.opCount * 2, u.ops, 0)
         GLES30.glUniform1i(wOpCount, u.opCount)
+        GLES30.glUniform1i(wHasPerson, if (masks != null) 1 else 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, masks?.personTexture ?: 0)
+        GLES30.glUniform1i(wPerson, 1)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, srcTexture)
         GLES30.glUniform1i(wSrc, 0)
         drawQuad()
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
     }
 
     /**
      * Sub-pass B into the bound framebuffer/viewport: smoothing + whitening of [warpTexture] (the warped image, or the
-     * source when there is no warp), whose texel (0,0) is full-image pixel ([warpOriginX], [warpOriginY]).
+     * source when there is no warp), whose texel (0,0) is full-image pixel ([warpOriginX], [warpOriginY]). The masks
+     * are read at each pixel's source position (the warp ops are recomputed here).
      */
     fun drawSkin(
         warpTexture: Int,
@@ -377,25 +441,26 @@ class BeautyShader {
         GLES30.glUniform4fv(sTexRect, 1, texRect, 0)
         GLES30.glUniform2i(sWarpOrigin, warpOriginX, warpOriginY)
         GLES30.glUniform2i(sImageSize, u.imageW, u.imageH)
+        if (u.opCount > 0) GLES30.glUniform4fv(sOps, u.opCount * 2, u.ops, 0)
+        GLES30.glUniform1i(sOpCount, u.opCount)
         GLES30.glUniform1f(sSmoothAll, u.smoothAll)
         GLES30.glUniform1f(sWhitenAll, u.whitenAll)
         GLES30.glUniform1fv(sSmoothFace, BeautyShaderSource.MAX_FACES, u.smoothFace, 0)
         GLES30.glUniform1fv(sWhitenFace, BeautyShaderSource.MAX_FACES, u.whitenFace, 0)
         GLES30.glUniform1f(sRadius, u.radius)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, warpTexture)
-        GLES30.glUniform1i(sWarp, 0)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, masks.skinTexture)
-        GLES30.glUniform1i(sSkin, 1)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, masks.faceIdTexture)
-        GLES30.glUniform1i(sFaceId, 2)
+        val units = intArrayOf(warpTexture, masks.skinTexture, masks.faceIdTexture, masks.faceWeightTexture, masks.personTexture)
+        val locations = intArrayOf(sWarp, sSkin, sFaceId, sFaceWeight, sPerson)
+        for (i in units.indices) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + i)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, units[i])
+            GLES30.glUniform1i(locations[i], i)
+        }
         drawQuad()
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        for (i in units.indices.reversed()) {
+            if (i == 0) continue
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + i)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
     }
 
@@ -454,7 +519,8 @@ class BeautyPasses(private val shader: BeautyShader, halfFloat: Boolean, private
      * Renders full-image pixels [x, x+w) x [y, y+h) of [u] (outside the image the edge pixels repeat) into output
      * texels (0,0)..(w,h) and returns the output texture. [srcTexture] texel (0,0) is full-image pixel
      * ([srcOriginX], [srcOriginY]) and must cover the region grown by `BeautyPlan.marginPx` (clamped to the image).
-     * [masks] is required when [u] has skin. Leaves the output framebuffer bound.
+     * [masks] is required when the plan has masks ([BeautyUniforms.hasMasks]: skin values and the warp's person
+     * factor). Leaves the output framebuffer bound.
      */
     fun run(
         u: BeautyUniforms,
@@ -467,7 +533,7 @@ class BeautyPasses(private val shader: BeautyShader, halfFloat: Boolean, private
         w: Int,
         h: Int,
     ): Int {
-        require(!u.hasSkin || masks != null) { "thiếu mặt nạ da" }
+        require(!u.hasMasks || masks != null) { "thiếu mặt nạ da" }
         ensureOutput(w, h)
         val pos = floatArrayOf(-1f, -1f, 1f, 1f)
         val outRect = floatArrayOf(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat())
@@ -478,7 +544,7 @@ class BeautyPasses(private val shader: BeautyShader, halfFloat: Boolean, private
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, warpFbo[0])
             GLES30.glViewport(0, 0, w + 2 * p, h + 2 * p)
             val warpRect = floatArrayOf((x - p).toFloat(), (y - p).toFloat(), (x + w + p).toFloat(), (y + h + p).toFloat())
-            shader.drawWarp(srcTexture, srcOriginX, srcOriginY, u, pos, warpRect)
+            shader.drawWarp(srcTexture, srcOriginX, srcOriginY, u, masks, pos, warpRect)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, outFbo[0])
             GLES30.glViewport(0, 0, w, h)
             shader.drawSkin(warpTex[0], x - p, y - p, u, masks, pos, outRect)
@@ -488,7 +554,7 @@ class BeautyPasses(private val shader: BeautyShader, halfFloat: Boolean, private
             if (masks != null && u.hasSkin) {
                 shader.drawSkin(srcTexture, srcOriginX, srcOriginY, u, masks, pos, outRect) // no warp: B reads the source
             } else {
-                shader.drawWarp(srcTexture, srcOriginX, srcOriginY, u, pos, outRect) // warp only: A writes the output
+                shader.drawWarp(srcTexture, srcOriginX, srcOriginY, u, masks, pos, outRect) // warp only: A writes the output
             }
         }
         return outTex[0]
@@ -529,7 +595,7 @@ class BeautyPasses(private val shader: BeautyShader, halfFloat: Boolean, private
         } catch (e: IllegalStateException) {
             if (warpFormat == GLES30.GL_RGBA8) throw e
             deleteTarget(warpTex, warpFbo)
-            while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit
+            drainGlErrors()
             log("GPU làm đẹp: RGBA16F không dựng được (${e.message}), dùng RGBA8")
             warpFormat = GLES30.GL_RGBA8
             createRenderTarget(nw, nh, warpTex, warpFbo, warpFormat)

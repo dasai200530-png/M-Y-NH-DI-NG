@@ -1,10 +1,13 @@
 package com.tetherlut.app.ui.editor
 
+import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditJson
 import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.beauty.CategoryMask
 import com.tetherlut.edit.beauty.FaceData
 import com.tetherlut.edit.beauty.FaceMesh
+import com.tetherlut.edit.beauty.PhotoAnalysis
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.PhotoSource
@@ -138,5 +141,32 @@ class BeautyLogicTest {
         val view = FaceMarkerLayout.toView(anchor, imageW = 2000, imageH = 1000, viewW = 1000f, viewH = 1000f)
         assertEquals(400f, view.x, 1e-3f)
         assertEquals(350f, view.y, 1e-3f)
+    }
+
+    /** Mặt có mũi (4) cách hai mép (234, 454) theo tỉ lệ [left] : [right] (chuẩn hóa, ảnh vuông). */
+    private fun faceWithNose(left: Float, right: Float): FaceData {
+        val lm = FloatArray(FaceMesh.COUNT * 2) { 0.5f }
+        lm[2 * FaceMesh.FACE_EDGE_R] = 0.5f - left
+        lm[2 * FaceMesh.FACE_EDGE_L] = 0.5f + right
+        return FaceData(lm)
+    }
+
+    @Test
+    fun `mat nghieng - bao khi mat dang chon nghieng hoac moi mat deu nghieng`() {
+        val frontal = faceWithNose(0.2f, 0.2f)
+        val turned = faceWithNose(0.05f, 0.2f)
+        val scan = FaceScan(
+            "p1", AnalysisStatus.DONE,
+            PhotoAnalysis(imageW = 100, imageH = 100, faces = listOf(frontal, turned), maskW = 4, maskH = 4) to
+                CategoryMask(4, 4, ByteArray(16)),
+        )
+        assertEquals(listOf(false, true), scan.turnedFaces)
+        assertTrue(BeautyLogic.showTurnedNotice(scan.turnedFaces, 1))
+        assertFalse(BeautyLogic.showTurnedNotice(scan.turnedFaces, 0))
+        // "Tất cả": chỉ báo khi mọi mặt đều nghiêng.
+        assertFalse(BeautyLogic.showTurnedNotice(scan.turnedFaces, null))
+        assertTrue(BeautyLogic.showTurnedNotice(listOf(true, true), null))
+        assertFalse(BeautyLogic.showTurnedNotice(emptyList(), null))
+        assertEquals(emptyList<Boolean>(), FaceScan("p1", AnalysisStatus.RUNNING).turnedFaces)
     }
 }

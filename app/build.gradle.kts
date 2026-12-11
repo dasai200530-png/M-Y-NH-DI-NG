@@ -108,6 +108,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
+        // Cả hai máy đích (S24 Ultra, Oppo Reno 5G) là arm64: bỏ thư viện native của các ABI khác (MediaPipe).
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {

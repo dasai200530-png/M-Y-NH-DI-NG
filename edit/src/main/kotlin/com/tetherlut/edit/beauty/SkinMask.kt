@@ -6,14 +6,29 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** [skin] 0..255; [faceId] 0 hoặc k+1 (k = chỉ số khuôn mặt, trái→phải). */
-class SkinMasks(val w: Int, val h: Int, val skin: ByteArray, val faceId: ByteArray)
+/**
+ * Mặt nạ cùng lưới (cạnh dài 512): [skin] 0..255 (da, trừ mắt/mày/môi); [faceId] 0 hoặc k+1 (k = chỉ số khuôn mặt,
+ * trái→phải) = mặt có trọng số lớn nhất tại ô đó, [faceWeight] 0..255 = trọng số đó (viền mặt nới xuống cổ, làm
+ * mềm); [person] 0..255 = người (mọi lớp khác nền, làm mềm nhẹ).
+ */
+class SkinMasks(
+    val w: Int,
+    val h: Int,
+    val skin: ByteArray,
+    val faceId: ByteArray,
+    val faceWeight: ByteArray,
+    val person: ByteArray,
+)
 
 object SkinMask {
     const val LONG_EDGE = 512
     private const val ENLARGE = 1.15f
     private const val BLUR_RADIUS = 4
     private const val BLUR_PASSES = 2
+    private const val PERSON_BLUR_RADIUS = 2
+
+    /** The face region reaches below the chin by this fraction of the nose-bridge (168) to chin (152) distance. */
+    private const val NECK_EXTENSION = 0.6f
 
     fun build(cat: CategoryMask, faces: List<FaceData>, imageW: Int, imageH: Int): SkinMasks {
         require(faces.size <= 255) { "too many faces" }
@@ -21,22 +36,37 @@ object SkinMask {
         val w = if (imageW >= imageH) LONG_EDGE else max(1, (imageW * scale).roundToInt())
         val h = if (imageH >= imageW) LONG_EDGE else max(1, (imageH * scale).roundToInt())
 
-        // Nearest-neighbour resample of classes 2 and 3 onto the grid.
+        // Nearest-neighbour resample onto the grid: classes 2 and 3 (skin), every class but 0 (person).
         val m = FloatArray(w * h)
+        val pm = FloatArray(w * h)
         for (y in 0 until h) {
             val sy = min(cat.h - 1, ((y + 0.5f) * cat.h / h).toInt())
             for (x in 0 until w) {
                 val sx = min(cat.w - 1, ((x + 0.5f) * cat.w / w).toInt())
                 val c = cat.data[sy * cat.w + sx].toInt()
                 m[y * w + x] = if (c == 2 || c == 3) 1f else 0f
+                pm[y * w + x] = if (c != 0) 1f else 0f
             }
         }
 
         val excl = FloatArray(w * h)
         val faceId = ByteArray(w * h)
+        val best = FloatArray(w * h)
+        val region = FloatArray(w * h)
         faces.forEachIndexed { k, face ->
             fun pts(ids: IntArray) = ids.map { face.point(it, w, h) }
-            fillPolygon(pts(FaceMesh.OVAL), w, h) { faceId[it] = (k + 1).toByte() }
+            // Per-face weight: oval extended down over the neck, feathered like the skin; the largest weight wins
+            // (a later face on ties). Weights that round to 0 of 255 (incl. the running-sum blur's float residue)
+            // do not count.
+            region.fill(0f)
+            fillPolygon(neckExtended(face, w, h), w, h) { region[it] = 1f }
+            repeat(BLUR_PASSES) { boxBlur(region, w, h, BLUR_RADIUS) }
+            for (i in region.indices) {
+                if (region[i] * 255f >= 0.5f && region[i] >= best[i]) {
+                    best[i] = region[i]
+                    faceId[i] = (k + 1).toByte()
+                }
+            }
             val holes = listOf(
                 pts(FaceMesh.RIGHT_EYE),
                 pts(FaceMesh.LEFT_EYE),
@@ -50,7 +80,22 @@ object SkinMask {
         repeat(BLUR_PASSES) { boxBlur(m, w, h, BLUR_RADIUS) }
         boxBlur(excl, w, h, 1)
         val skin = ByteArray(w * h) { ((m[it] * (1f - excl[it])).coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
-        return SkinMasks(w, h, skin, faceId)
+        val faceWeight = ByteArray(w * h) { (best[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
+        boxBlur(pm, w, h, PERSON_BLUR_RADIUS)
+        val person = ByteArray(w * h) { (pm[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
+        return SkinMasks(w, h, skin, faceId, faceWeight, person)
+    }
+
+    /**
+     * The face oval extended downward over the neck: convex hull of the oval and of the oval moved along the
+     * nose-bridge (168) to chin (152) direction by [NECK_EXTENSION] of that distance. Grid pixels.
+     */
+    private fun neckExtended(face: FaceData, w: Int, h: Int): List<Vec2> {
+        val oval = FaceMesh.OVAL.map { face.point(it, w, h) }
+        val down = face.point(FaceMesh.CHIN, w, h) - face.point(FaceMesh.AXIS_TOP, w, h)
+        if (down.length() < 1e-6f) return oval
+        val shift = down * NECK_EXTENSION
+        return convexHull(oval + oval.map { it + shift })
     }
 
     private fun enlarge(poly: List<Vec2>): List<Vec2> {

@@ -136,7 +136,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
             if (beauty != null) {
                 bp = beautyPasses ?: BeautyPasses(BeautyShader(), halfFloatRenderable(), log).also { beautyPasses = it }
                 u = BeautyUniforms(beauty, src.width, src.height)
-                if (u.hasSkin) masks = GlSkinMasks.upload(beauty.masks!!)
+                if (u.hasMasks) masks = GlSkinMasks.upload(beauty.masks!!)
             }
             createRenderTarget(tileW, tileH, target, fbo)
             GLES30.glDisable(GLES30.GL_DITHER)

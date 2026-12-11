@@ -112,6 +112,9 @@
     <string name="face_all">Tất cả</string>
     <string name="face_n">Mặt %1$d</string>
     <string name="saved_without_beauty">Không phân tích được ảnh – đã lưu không làm đẹp</string>
+    <string name="saved_without_beauty_gpu">Lỗi GPU khi làm đẹp – đã lưu không làm đẹp</string>
+    <string name="preview_beauty_failed">Không dựng được làm đẹp trên màn hình – ảnh Lưu vẫn có làm đẹp</string>
+    <string name="face_turned">Mặt nghiêng – không bóp mặt</string>
 
     <!-- Thư viện LUT -->
     <string name="luts_title">Thư viện LUT</string>

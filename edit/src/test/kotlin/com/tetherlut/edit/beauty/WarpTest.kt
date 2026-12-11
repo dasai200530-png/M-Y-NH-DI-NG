@@ -32,7 +32,7 @@ class WarpTest {
         val ops = WarpPlanner.plan(listOf(face), params(Adjust.EYE_ENLARGE to 100f), w, h)
         assertEquals(2, ops.size)
         val scales = ops.map { it as WarpOp.Scale }
-        scales.forEach { assertEquals(0.25f, it.a, 1e-6f) }
+        scales.forEach { assertEquals(0.18f, it.a, 1e-6f) }
         assertEquals(1.6f * 90f, scales[0].r, 1e-2f)
         assertEquals(1.6f * 90f, scales[1].r, 1e-2f)
         val s = scales[0]
@@ -46,8 +46,13 @@ class WarpTest {
         assertEquals(0f, o[0]); assertEquals(0f, o[1])
     }
 
-    private fun assertInward(f: FaceData, op: WarpOp.Move, len: Float, r: Float) {
-        assertEquals(len, op.v.length(), 1e-3f)
+    /** Inward Move of length [len] (or at most [len] and more than half of it when [normalized]) and radius [r]. */
+    private fun assertInward(f: FaceData, op: WarpOp.Move, len: Float, r: Float, normalized: Boolean = false) {
+        if (normalized) {
+            assertTrue(op.v.length() <= len + 1e-3f && op.v.length() > 0.5f * len, "|V| ${op.v.length()} vs $len")
+        } else {
+            assertEquals(len, op.v.length(), 1e-3f)
+        }
         assertEquals(r, op.r, 1e-3f)
         val top = f.point(168, w, h)
         val axis = f.point(152, w, h) - top
@@ -62,9 +67,11 @@ class WarpTest {
         val wf = face.widthPx(w, h)
         val ops = WarpPlanner.plan(listOf(face), params(Adjust.FACE_SLIM to 100f), w, h)
         assertEquals(6, ops.size)
-        ops.forEach { assertInward(face, it as WarpOp.Move, 0.06f * wf, 0.35f * wf) }
+        ops.forEach { assertInward(face, it as WarpOp.Move, 0.06f * wf, 0.22f * wf, normalized = true) }
         val half = WarpPlanner.plan(listOf(face), params(Adjust.FACE_SLIM to 50f), w, h)
-        assertEquals(0.03f * wf, (half[0] as WarpOp.Move).v.length(), 1e-3f)
+        for (i in ops.indices) {
+            assertEquals((ops[i] as WarpOp.Move).v.length() / 2f, (half[i] as WarpOp.Move).v.length(), 1e-3f)
+        }
     }
 
     @Test
@@ -73,7 +80,84 @@ class WarpTest {
         val wf = tilted.widthPx(w, h)
         val ops = WarpPlanner.plan(listOf(tilted), params(Adjust.FACE_SLIM to 100f), w, h)
         assertEquals(6, ops.size)
-        ops.forEach { assertInward(tilted, it as WarpOp.Move, 0.06f * wf, 0.35f * wf) }
+        ops.forEach { assertInward(tilted, it as WarpOp.Move, 0.06f * wf, 0.22f * wf, normalized = true) }
+    }
+
+    /** Largest |d| on a 2 px grid over the face oval's box grown by [pad] px. */
+    private fun maxDisplacement(ops: List<WarpOp>, pad: Float): Float {
+        val xs = FaceMesh.OVAL.map { face.point(it, w, h).x }
+        val ys = FaceMesh.OVAL.map { face.point(it, w, h).y }
+        val out = FloatArray(2)
+        var best = 0f
+        var y = ys.min() - pad
+        while (y <= ys.max() + pad) {
+            var x = xs.min() - pad
+            while (x <= xs.max() + pad) {
+                WarpField.displacement(x, y, ops, out)
+                best = maxOf(best, Math.hypot(out[0].toDouble(), out[1].toDouble()).toFloat())
+                x += 2f
+            }
+            y += 2f
+        }
+        return best
+    }
+
+    @Test
+    fun overlappingMovesStayWithinTheirMagnitude() {
+        val wf = face.widthPx(w, h)
+        val slim = WarpPlanner.plan(listOf(face), params(Adjust.FACE_SLIM to 100f), w, h)
+        val slimMax = maxDisplacement(slim, 0.3f * wf)
+        assertTrue(slimMax <= 0.065f * wf, "face slim max |d| ${slimMax / wf} Wf")
+        assertTrue(slimMax >= 0.05f * wf, "face slim still slims: ${slimMax / wf} Wf")
+        val chin = WarpPlanner.plan(listOf(face), params(Adjust.CHIN_V to 100f), w, h)
+        val chinMax = maxDisplacement(chin, 0.3f * wf)
+        assertTrue(chinMax <= 0.055f * wf, "chin V max |d| ${chinMax / wf} Wf")
+    }
+
+    @Test
+    fun eyeMagnificationAtIrisCentreIsCapped() {
+        val ops = WarpPlanner.plan(listOf(face), params(Adjust.EYE_ENLARGE to 100f), w, h)
+        val c = face.point(FaceMesh.IRIS_R, w, h)
+        // Output step of 1 px around the iris centre maps to a source step of (1 + dd); magnification = 1 / that.
+        val a = FloatArray(2).also { WarpField.displacement(c.x - 0.5f, c.y, ops, it) }
+        val b = FloatArray(2).also { WarpField.displacement(c.x + 0.5f, c.y, ops, it) }
+        val magnification = 1f / (1f + (b[0] - a[0]))
+        assertTrue(magnification > 1.15f, "magnification $magnification")
+        // a = 0.18 gives 1 / (1 - 0.18) = 1.2195 at the exact centre.
+        assertTrue(magnification <= 1f / (1f - 0.18f) + 1e-3f, "magnification $magnification")
+    }
+
+    @Test
+    fun turnedFaceGetsNoWarpButFrontalDoes() {
+        assertTrue(face.isFrontal(w, h))
+        val yawed = face.landmarks.copyOf()
+        // Squash the right side: face edge 234 moves next to the nose tip (head turned).
+        yawed[2 * FaceMesh.FACE_EDGE_R] = 0.45f
+        val turned = FaceData(yawed)
+        assertTrue(turned.yawRatio(w, h) < 0.4f)
+        assertTrue(!turned.isFrontal(w, h))
+        val p = params(
+            Adjust.EYE_ENLARGE to 100f, Adjust.FACE_SLIM to 100f, Adjust.CHIN_V to 100f, Adjust.NOSE_SLIM to 100f,
+        )
+        assertTrue(WarpPlanner.plan(listOf(turned), p, w, h).isEmpty())
+        assertEquals(12, WarpPlanner.plan(listOf(face), p, w, h).size)
+        // Only the turned face is skipped.
+        val two = WarpPlanner.plan(listOf(turned, SyntheticFace.frontal(cx = 0.8f, scale = 0.3f)), p, w, h)
+        assertEquals(12, two.size)
+        assertTrue(two.all { it.c.x > 700f })
+    }
+
+    @Test
+    fun reachCountsOnlyOverlappingOps() {
+        val a = WarpOp.Move(Vec2(100f, 100f), 50f, Vec2(3f, 0f))
+        val b = WarpOp.Move(Vec2(160f, 100f), 50f, Vec2(4f, 0f)) // overlaps a
+        val c = WarpOp.Move(Vec2(400f, 100f), 50f, Vec2(5f, 0f)) // alone
+        assertEquals(7f, WarpField.reach(listOf(a, b)), 1e-5f)
+        assertEquals(7f, WarpField.reach(listOf(a, b, c)), 1e-5f)
+        assertEquals(12f, WarpField.bound(listOf(a, b, c)), 1e-5f)
+        val big = WarpOp.Move(Vec2(400f, 100f), 50f, Vec2(9f, 0f))
+        assertEquals(9f, WarpField.reach(listOf(a, b, big)), 1e-5f)
+        assertEquals(0f, WarpField.reach(emptyList()), 0f)
     }
 
     @Test
@@ -81,7 +165,7 @@ class WarpTest {
         val wf = face.widthPx(w, h)
         val chin = WarpPlanner.plan(listOf(face), params(Adjust.CHIN_V to 100f), w, h)
         assertEquals(2, chin.size)
-        chin.forEach { assertInward(face, it as WarpOp.Move, 0.05f * wf, 0.25f * wf) }
+        chin.forEach { assertInward(face, it as WarpOp.Move, 0.05f * wf, 0.25f * wf, normalized = true) }
         val nose = WarpPlanner.plan(listOf(face), params(Adjust.NOSE_SLIM to 100f), w, h)
         assertEquals(2, nose.size)
         nose.forEach { assertInward(face, it as WarpOp.Move, 0.03f * wf, 0.12f * wf) }

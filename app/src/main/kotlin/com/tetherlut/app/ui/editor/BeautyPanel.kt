@@ -37,7 +37,8 @@ fun faceStatusText(scan: FaceScan?): String? = when {
 /**
  * Tab Làm đẹp: trạng thái phân tích, hàng chọn "Tất cả" · "Mặt 1" · … (chỉ khi sửa ảnh) và 6 thanh làm đẹp
  * (kéo/thả/chạm 2 lần như tab Chỉnh). Khi chọn một mặt, thanh hiện giá trị hiệu lực của mặt đó, nhãn đậm nếu mặt
- * đó đè. Phân tích lỗi → khóa cả 6 thanh; ảnh không có mặt → khóa 4 thanh tác động lên mặt.
+ * đó đè. Phân tích lỗi → khóa cả 6 thanh; ảnh không có mặt → khóa 4 thanh tác động lên mặt. Mặt đang chọn nghiêng
+ * (hoặc ở "Tất cả" mọi mặt nghiêng) → báo "Mặt nghiêng – không bóp mặt", các thanh vẫn mở.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +52,15 @@ fun BeautyPanel(vm: EditorViewModel, s: Session, photoId: String, p: EditParams,
             Text(
                 text,
                 color = if (current?.status == AnalysisStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+        // Mặt nghiêng không bị bóp: 4 thanh dáng mặt vẫn kéo được (giá trị vẫn lưu) nhưng không áp cho mặt đó.
+        if (current != null && BeautyLogic.showTurnedNotice(current.turnedFaces, selected)) {
+            Text(
+                stringResource(R.string.face_turned),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )

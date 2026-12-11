@@ -14,9 +14,14 @@ import kotlin.math.sin
  *
  * Pixel convention: pixel i covers [i, i+1), its centre is at continuous coordinate i + 0.5, i.e. at index
  * coordinate i. Continuous coordinate q maps to index coordinate q - 0.5. Bilinear sampling works in index
- * coordinates, clamped to [0, W-1] x [0, H-1]. Mask lookups use the normalized coordinate u = (x + 0.5) / W
- * of the pixel centre: M bilinear (mask grid index u * mw - 0.5, clamped), F nearest (floor(u * mw), clamped).
- * Smoothing taps sample the warped image (kept as a float buffer). Output is 8-bit, rounded.
+ * coordinates, clamped to [0, W-1] x [0, H-1]. Mask planes are 0..255 bytes read bilinear (mask grid index
+ * u * mw - 0.5, clamped) except the face id, read nearest (floor(u * mw), clamped).
+ * - Warp: d(p) = person(p) * sum of the ops at the pixel centre p = (x + 0.5, y + 0.5); person is read at
+ *   u = (x + 0.5) / W (1 without masks).
+ * - Skin steps: M, F and the face weight are read at the SOURCE position of the pixel, u = (x + d.x + 0.5) / W,
+ *   so warped background never takes the skin mask of the face it replaced. Smoothing taps sample the warped
+ *   image (kept as a float buffer) around the output pixel. smooth / whiten = all + (face[F-1] - all) * weight.
+ * Output is 8-bit, rounded.
  */
 object BeautyMath {
     private const val SIGMA2 = 2f * 0.08f * 0.08f
@@ -48,20 +53,25 @@ object BeautyMath {
             planar[3 * i + 2] = (c and 0xFF) / 255f
         }
         val tmp = FloatArray(3)
+        val masks = plan.masks
+        // Displacement of every output pixel (person factor included), kept for the mask lookups of steps 3-4.
+        val disp = if (ops.isEmpty()) null else FloatArray(2 * n)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val o = 3 * (y * w + x)
-                if (ops.isEmpty()) {
+                if (disp == null) {
                     buf[o] = planar[o]; buf[o + 1] = planar[o + 1]; buf[o + 2] = planar[o + 2]
                     continue
                 }
-                WarpField.displacement(x + 0.5f, y + 0.5f, ops, d)
+                val person = if (masks == null) 1f else samplePlane(masks, masks.person, (x + 0.5f) / w, (y + 0.5f) / h)
+                WarpField.displacement(x + 0.5f, y + 0.5f, ops, d, person)
+                disp[2 * (y * w + x)] = d[0]
+                disp[2 * (y * w + x) + 1] = d[1]
                 // q = p + d (continuous); index coordinate = q - 0.5 = x + d.
                 sample(planar, w, h, x + d[0], y + d[1], tmp)
                 buf[o] = tmp[0]; buf[o + 1] = tmp[1]; buf[o + 2] = tmp[2]
             }
         }
-        val masks = plan.masks
         val doSkin = masks != null &&
             (plan.smoothAll != 0f || plan.whitenAll != 0f || plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f })
         val out = IntArray(n)
@@ -74,13 +84,26 @@ object BeautyMath {
                 var g = buf[o + 1]
                 var b = buf[o + 2]
                 if (doSkin && masks != null) {
-                    val u = (x + 0.5f) / w
-                    val v = (y + 0.5f) / h
-                    val m = sampleSkin(masks, u, v)
+                    // Masks belong to the source pixel shown here: q = p + d(p).
+                    val dx = disp?.get(2 * (y * w + x)) ?: 0f
+                    val dy = disp?.get(2 * (y * w + x) + 1) ?: 0f
+                    val u = (x + dx + 0.5f) / w
+                    val v = (y + dy + 0.5f) / h
+                    val m = samplePlane(masks, masks.skin, u, v)
                     if (m > 0f) {
                         val id = sampleFaceId(masks, u, v)
-                        val smooth = if (id >= 1 && id - 1 < plan.smoothFace.size) plan.smoothFace[id - 1] else plan.smoothAll
-                        val whiten = if (id >= 1 && id - 1 < plan.whitenFace.size) plan.whitenFace[id - 1] else plan.whitenAll
+                        var smooth = plan.smoothAll
+                        var whiten = plan.whitenAll
+                        if (id >= 1) {
+                            // Feathered per-face value: all + (face - all) * weight (a face without a value: all).
+                            val fw = samplePlane(masks, masks.faceWeight, u, v)
+                            if (id - 1 < plan.smoothFace.size) {
+                                smooth = plan.smoothAll + (plan.smoothFace[id - 1] - plan.smoothAll) * fw
+                            }
+                            if (id - 1 < plan.whitenFace.size) {
+                                whiten = plan.whitenAll + (plan.whitenFace[id - 1] - plan.whitenAll) * fw
+                            }
+                        }
                         if (smooth != 0f) {
                             var sr = r
                             var sg = g
@@ -136,8 +159,8 @@ object BeautyMath {
         }
     }
 
-    /** M in 0..1: bilinear lookup at normalized (u, v). */
-    private fun sampleSkin(m: SkinMasks, u: Float, v: Float): Float {
+    /** A 0..255 mask plane of [m] (skin, face weight, person) as 0..1: bilinear lookup at normalized (u, v). */
+    private fun samplePlane(m: SkinMasks, plane: ByteArray, u: Float, v: Float): Float {
         val x = (u * m.w - 0.5f).coerceIn(0f, (m.w - 1).toFloat())
         val y = (v * m.h - 0.5f).coerceIn(0f, (m.h - 1).toFloat())
         val x0 = floor(x).toInt()
@@ -146,7 +169,7 @@ object BeautyMath {
         val y1 = min(y0 + 1, m.h - 1)
         val tx = x - x0
         val ty = y - y0
-        fun at(xx: Int, yy: Int) = (m.skin[yy * m.w + xx].toInt() and 0xFF) / 255f
+        fun at(xx: Int, yy: Int) = (plane[yy * m.w + xx].toInt() and 0xFF) / 255f
         val top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * tx
         val bot = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * tx
         return top + (bot - top) * ty

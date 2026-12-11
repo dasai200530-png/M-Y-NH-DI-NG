@@ -186,6 +186,16 @@ internal fun createRenderTarget(w: Int, h: Int, tex: IntArray, fbo: IntArray, fo
     }
 }
 
+/**
+ * Clears the GL error flags: reads glGetError until GL_NO_ERROR, at most [max] times (a lost context can keep
+ * reporting an error). Returns the number of errors read. GL thread only.
+ */
+internal fun drainGlErrors(max: Int = 16): Int {
+    var n = 0
+    while (n < max && GLES30.glGetError() != GLES30.GL_NO_ERROR) n++
+    return n
+}
+
 /** Compiled color program. Create, use and [release] only on the thread that owns the GL context. */
 class ColorShader {
     private val program: Int = linkProgram(ShaderSource.VERTEX, ShaderSource.FRAGMENT)

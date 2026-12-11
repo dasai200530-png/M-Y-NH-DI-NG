@@ -147,6 +147,17 @@ object EditorLogic {
         }
     }
 
+    /**
+     * Câu báo sau khi Lưu xong: cần làm đẹp ([wantedBeauty]) mà không có kế hoạch ([hadPlan] false) = không phân tích
+     * được ảnh; có kế hoạch mà bộ xuất bỏ làm đẹp ([beautyDropped]) = lỗi GPU khi làm đẹp.
+     */
+    fun saveNotice(wantedBeauty: Boolean, hadPlan: Boolean, beautyDropped: Boolean, downscaledMp: Int?): SaveNotice = when {
+        wantedBeauty && !hadPlan -> SaveNotice.NO_BEAUTY_ANALYSIS
+        beautyDropped -> SaveNotice.NO_BEAUTY_GPU
+        downscaledMp != null -> SaveNotice.DOWNSCALED
+        else -> SaveNotice.SAVED
+    }
+
     /** Thông báo lỗi Lưu: lời của [IllegalStateException] nếu là tiếng Việt, còn lại câu chung. */
     fun saveErrorMessage(e: Throwable): String {
         val msg = e.message
@@ -159,8 +170,18 @@ object EditorLogic {
             .sortedWith(compareByDescending<LutEntry> { it.favorite }.thenBy { TextSearch.normalize(it.name) })
 }
 
+/** Loại câu báo sau khi Lưu xong (xem [EditorLogic.saveNotice]). */
+enum class SaveNotice { SAVED, DOWNSCALED, NO_BEAUTY_ANALYSIS, NO_BEAUTY_GPU }
+
 /** Logic thuần của tab Làm đẹp: thanh chung ("Tất cả", `face == null`) hoặc theo khuôn mặt (0-based). */
 object BeautyLogic {
+    /**
+     * Báo "Mặt nghiêng – không bóp mặt" khi mặt đang chọn nghiêng, hoặc ở "Tất cả" ([selected] null) khi mọi mặt
+     * đều nghiêng. [turned] = mặt k nghiêng ([FaceScan.turnedFaces]).
+     */
+    fun showTurnedNotice(turned: List<Boolean>, selected: Int?): Boolean =
+        if (selected != null) turned.getOrElse(selected) { false } else turned.isNotEmpty() && turned.all { it }
+
     /** Giá trị thanh tới bậc đang sửa; khi chọn một mặt là giá trị hiệu lực của mặt đó (`forFace`). */
     fun sliderValue(s: Session, target: EditTarget, photoId: String, face: Int?, a: Adjust): Float {
         val p = EditorLogic.params(s, target, photoId)
@@ -195,6 +216,10 @@ data class FaceScan(
     val result: Pair<PhotoAnalysis, CategoryMask>? = null,
 ) {
     val faceCount: Int get() = result?.first?.faces?.size ?: 0
+
+    /** Mặt k nghiêng (không bóp mặt, `FaceData.isFrontal` sai) theo thứ tự trái→phải; rỗng khi chưa có kết quả. */
+    val turnedFaces: List<Boolean>
+        get() = result?.first?.let { a -> a.faces.map { !it.isFrontal(a.imageW, a.imageH) } }.orEmpty()
 }
 
 /** Kế hoạch làm đẹp đã dựng cho ảnh [photoId] (null = không làm đẹp). */
@@ -425,12 +450,13 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
                     cur.copy(photos = cur.photos + (pid to p.copy(saved = result.saved)))
                 }
                 val mp = result.downscaledToMp
+                val notice = EditorLogic.saveNotice(BeautyLogic.hasBeauty(params), beauty != null, result.beautyDropped, mp)
                 app.showMessage(
-                    when {
-                        (BeautyLogic.hasBeauty(params) && beauty == null) || result.beautyDropped ->
-                            app.getString(R.string.saved_without_beauty)
-                        mp != null -> app.getString(R.string.saved_downscaled, mp)
-                        else -> app.getString(R.string.saved)
+                    when (notice) {
+                        SaveNotice.NO_BEAUTY_ANALYSIS -> app.getString(R.string.saved_without_beauty)
+                        SaveNotice.NO_BEAUTY_GPU -> app.getString(R.string.saved_without_beauty_gpu)
+                        SaveNotice.DOWNSCALED -> app.getString(R.string.saved_downscaled, mp)
+                        SaveNotice.SAVED -> app.getString(R.string.saved)
                     },
                 )
             } catch (e: CancellationException) {
