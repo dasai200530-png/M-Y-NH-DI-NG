@@ -389,7 +389,7 @@ class BeautyMathTest {
         // y >= y1: source ya + (y - y1) (H - ya) / (H - y1); row 90 -> 80 + 7.5 * 20 / 17.
         assertEquals(2f * (80f + 7.5f * 20f / 17f - 0.5f), red(out[90 * n]).toFloat(), 1f)
         // The ankle row of the source (y = 80) lands at y1 = 83.
-        assertEquals(2f * 79.5f, red(out[83 * n]).toFloat(), 2.5f)
+        assertEquals(2f * (80f + 0.5f * 20f / 17f - 0.5f), red(out[83 * n]).toFloat(), 1f)
     }
 
     @Test
@@ -406,6 +406,52 @@ class BeautyMathTest {
         // Room limits f below the 10% cap: f = 1 + 0.5 (1 - ya) / (ya - y0).
         val tight = BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.95f), null, p).legs!!
         assertEquals(1f + 0.5f * 0.05f / 0.45f, tight.f, 1e-5f)
+    }
+
+    @Test
+    fun legHintAlsoShowsWhenAnkleGapIsTooSmallOrLegStartIsBelowAnkles() {
+        val n = 100
+        val p = EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 100f))
+        val close = BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.53f), null, p)
+        assertEquals(null, close.legs)
+        assertEquals("Không đủ khoảng trống dưới chân để kéo", BeautyPlanner.legHint(close))
+        val late = BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.8f), null, p.copy(legStart = 0.85f))
+        assertEquals(null, late.legs)
+        assertEquals("Không đủ khoảng trống dưới chân để kéo", BeautyPlanner.legHint(late))
+        assertEquals(null, BeautyPlanner.legHint(BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.53f), null, EditParams.DEFAULT)))
+        // A NaN legStart counts as absent: hips decide.
+        assertEquals(0.5f, BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.8f), null, p.copy(legStart = Float.NaN)).legs!!.y0, 1e-6f)
+    }
+
+    @Test
+    fun restoreAndPersonZeroDoNotUndoTheLegShift() {
+        val n = 100
+        val src = IntArray(n * n) { rgb(2 * (it / n), 0, 0) }
+        val legs = LegRemap(0.5f, 0.8f, 1.1f)
+        val ref = BeautyMath.render(src, n, n, BeautyPlan(emptyList(), null, 0f, 0f, FloatArray(0), FloatArray(0), 0.01f, legs = legs))
+        assertTrue(ref.indices.any { ref[it] != src[it] })
+        val mw = 8
+        val noPerson = SkinMasks(mw, mw, ByteArray(mw * mw), ByteArray(mw * mw), ByteArray(mw * mw), ByteArray(mw * mw))
+        val dots = (0..4).flatMap { gy -> (0..4).map { gx -> RestoreDot(gx / 4f, gy / 4f, 0.6f) } }
+        val ops = listOf(WarpOp.Move(Vec2(0.5f, 0.7f), 0.5f, Vec2(0.05f, 0f)))
+        val out = BeautyMath.render(
+            src, n, n,
+            BeautyPlan(ops, noPerson, 0f, 0f, FloatArray(0), FloatArray(0), 0.01f, legs = legs, restores = dots),
+        )
+        assertContentEquals(ref, out)
+    }
+
+    @Test
+    fun opBudgetsFollowR2() {
+        val n = 1000
+        assertEquals(64, WarpPlanner.MAX_OPS)
+        assertEquals(128, BodyWarpPlanner.MAX_OPS)
+        assertEquals(64, BeautyPlanner.MAX_PUSH)
+        assertTrue(WarpPlanner.MAX_OPS + BodyWarpPlanner.MAX_OPS + BeautyPlanner.MAX_PUSH <= 256)
+        val many = List(200) { PushStroke(0.5f, 0.5f, 0.1f, 0.01f, 0f) }
+        val a = analysis(n, SyntheticFace.frontal())
+        val p = EditParams(null, mapOf(Adjust.EYE_ENLARGE to 100f, Adjust.FACE_SLIM to 100f), pushes = many)
+        assertTrue(BeautyPlanner.plan(a, null, p).ops.size <= 256)
     }
 
     @Test

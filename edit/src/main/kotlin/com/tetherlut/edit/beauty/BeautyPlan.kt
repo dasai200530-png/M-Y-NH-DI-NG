@@ -5,6 +5,7 @@ import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
 import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -44,8 +45,9 @@ class BeautyPlan(
             (smoothAll != 0f || whitenAll != 0f || smoothFace.any { it != 0f } || whitenFace.any { it != 0f })
 
     /** Clothes smoothing is active: s > 0 and a clothes mask exists. */
-    val hasClothes: Boolean
-        get() = masks != null && clothes > 0f && masks.clothes.size == masks.w * masks.h && masks.clothes.any { it.toInt() != 0 }
+    val hasClothes: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        masks != null && clothes > 0f && masks.clothes.size == masks.w * masks.h && masks.clothes.any { it.toInt() != 0 }
+    }
 
     val isIdentity: Boolean get() = ops.isEmpty() && legs == null && !hasSkin && !hasClothes
 
@@ -175,7 +177,7 @@ object BeautyPlanner {
             if (!(st.cx.isFinite() && st.cy.isFinite() && st.r.isFinite() && st.vx.isFinite() && st.vy.isFinite()) || st.r <= 0f) continue
             var vx = st.vx
             var vy = st.vy
-            val len = kotlin.math.hypot(vx, vy)
+            val len = hypot(vx, vy)
             val cap = PUSH_CLAMP * st.r
             if (len > cap) {
                 vx *= cap / len
@@ -187,8 +189,8 @@ object BeautyPlanner {
     }
 
     /**
-     * Formula 4. Returns (remap or null, blocked): blocked is true when the stretch was dropped because the room below
-     * the ankles gives f < 1.005 (an ankle gap of at most 0.05 H is not "blocked", just nothing to stretch).
+     * Formula 4. Returns (remap or null, blocked): blocked is true whenever no stretch is applied for lack of room: ya <= y0 + 0.05 H (also legStart >= ya) or
+     * the room below the ankles gives f < 1.005. The caller only reports it when LEG_LENGTHEN > 0.
      */
     private fun legRemap(analysis: PhotoAnalysis, p: EditParams, s: Float): Pair<LegRemap?, Boolean> {
         var hipY = -1f
@@ -201,9 +203,9 @@ object BeautyPlanner {
                 if (b.visible(i)) ankleY = max(ankleY, b.landmarks[3 * i + 1])
             }
         }
-        val y0 = p.legStart?.coerceIn(0f, 1f) ?: if (hipY >= 0f) hipY else DEFAULT_HIP_Y
+        val y0 = p.legStart?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: if (hipY >= 0f) hipY else DEFAULT_HIP_Y
         val ya = if (ankleY >= 0f) ankleY else DEFAULT_ANKLE_Y
-        if (!(ya > y0 + LEG_MIN_GAP)) return null to false
+        if (!(ya > y0 + LEG_MIN_GAP)) return null to true
         val f = min(1f + LEG_MAX_GAIN * s, 1f + 0.5f * (1f - ya) / (ya - y0))
         if (!(f >= LEG_MIN_F)) return null to true
         return LegRemap(y0, ya, f) to false

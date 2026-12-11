@@ -1,9 +1,11 @@
 package com.tetherlut.edit.beauty
 
+import com.tetherlut.edit.RestoreDot
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -176,9 +178,9 @@ object BeautyMath {
     }
 
     /** restore(p) = min(1, sum_j w(|p - c_j|, r_j)) over [dots] given in pixels. */
-    fun restoreAt(x: Float, y: Float, dots: List<com.tetherlut.edit.RestoreDot>): Float {
+    fun restoreAt(x: Float, y: Float, dots: List<RestoreDot>): Float {
         var s = 0f
-        for (d in dots) s += WarpField.weight(kotlin.math.hypot(x - d.cx, y - d.cy), d.r)
+        for (d in dots) s += WarpField.weight(hypot(x - d.cx, y - d.cy), d.r)
         return min(1f, s)
     }
 
