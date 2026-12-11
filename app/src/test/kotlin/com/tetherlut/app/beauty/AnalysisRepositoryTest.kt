@@ -165,4 +165,49 @@ class AnalysisRepositoryTest {
         assertEquals(AnalysisStatus.FAILED, r.status.value["p1"])
         assertTrue(logs.toString(), logs.any { "IMG_0042.jpg" in it && "không nạp được mô hình" in it })
     }
+
+    private fun v1() = sample()
+    private fun v2() = sample().let { (a, m) -> a.copy(version = PhotoAnalysis.CURRENT_VERSION) to m }
+
+    @Test fun `v1 tren dia va khong can dang nguoi thi khong goi analyzer`() = runBlocking {
+        storeFor("s1").save("p1", v1().first, v1().second)
+        val fake = FakeAnalyzer({ v2() })
+
+        val got = repo(fake).get("s1", "p1", original, needBodies = false)
+
+        assertEquals(0, fake.calls.get())
+        assertEquals(1, got!!.first.version)
+    }
+
+    @Test fun `v1 tren dia va can dang nguoi thi phan tich lai va luu v2`() = runBlocking {
+        storeFor("s1").save("p1", v1().first, v1().second)
+        val fake = FakeAnalyzer({ v2() })
+
+        val got = repo(fake).get("s1", "p1", original, needBodies = true)
+
+        assertEquals(1, fake.calls.get())
+        assertEquals(2, got!!.first.version)
+        assertEquals(2, storeFor("s1").load("p1")!!.first.version)
+    }
+
+    @Test fun `v2 voi bodies rong khong phan tich lai khi can dang nguoi`() = runBlocking {
+        storeFor("s1").save("p1", v2().first, v2().second)
+        val fake = FakeAnalyzer({ v2() })
+        val r = repo(fake)
+
+        r.get("s1", "p1", original, needBodies = true)
+        r.get("s1", "p1", original, needBodies = true)
+
+        assertEquals(0, fake.calls.get())
+    }
+
+    @Test fun `phan tich lai that bai thi giu ket qua v1 cu`() = runBlocking {
+        storeFor("s1").save("p1", v1().first, v1().second)
+        val r = repo(FakeAnalyzer({ throw RuntimeException("hỏng") }))
+
+        val got = r.get("s1", "p1", original, needBodies = true)
+
+        assertEquals(1, got!!.first.version)
+        assertEquals(AnalysisStatus.DONE, r.status.value["p1"])
+    }
 }

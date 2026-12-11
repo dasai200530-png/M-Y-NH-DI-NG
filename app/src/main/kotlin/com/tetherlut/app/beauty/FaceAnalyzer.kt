@@ -8,15 +8,19 @@ import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter
+import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import com.tetherlut.app.media.ImageLoader
+import com.tetherlut.edit.beauty.BodyData
 import com.tetherlut.edit.beauty.CategoryMask
 import com.tetherlut.edit.beauty.FaceData
 import com.tetherlut.edit.beauty.FaceMesh
 import com.tetherlut.edit.beauty.PhotoAnalysis
+import com.tetherlut.edit.beauty.PoseMesh
 import com.tetherlut.edit.beauty.sortedLeftToRight
 import java.io.Closeable
 import java.io.File
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -36,6 +40,7 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
     // Chỉ truy cập trên luồng [mediapipe].
     private var landmarker: FaceLandmarker? = null
     private var segmenter: ImageSegmenter? = null
+    private var poseLandmarker: PoseLandmarker? = null
     private var closed = false
 
     override suspend fun analyze(original: File): Pair<PhotoAnalysis, CategoryMask> {
@@ -47,12 +52,15 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
                 try {
                     val faces = detectFaces(image)
                     val mask = segment(image)
+                    val bodies = detectBodies(image)
                     val analysis = PhotoAnalysis(
+                        version = PhotoAnalysis.CURRENT_VERSION,
                         imageW = bitmap.width,
                         imageH = bitmap.height,
                         faces = faces,
                         maskW = mask.w,
                         maskH = mask.h,
+                        bodies = bodies,
                     )
                     analysis to mask
                 } finally {
@@ -81,6 +89,34 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
             faces += FaceData(xy)
         }
         return faces.sortedLeftToRight()
+    }
+
+    /** Lỗi ở đây chỉ ghi log và cho danh sách rỗng: phân tích khuôn mặt vẫn phải thành công. */
+    private fun detectBodies(image: MPImage): List<BodyData> {
+        try {
+            val pl = poseLandmarker ?: createPoseLandmarker().also { poseLandmarker = it }
+            val bodies = ArrayList<BodyData>()
+            pl.detect(image).landmarks().forEachIndexed { i, points ->
+                if (points.size < PoseMesh.COUNT) {
+                    log("Bỏ qua dáng người $i: chỉ có ${points.size}/${PoseMesh.COUNT} điểm")
+                    return@forEachIndexed
+                }
+                val data = FloatArray(PoseMesh.COUNT * 3)
+                for (k in 0 until PoseMesh.COUNT) {
+                    val p = points[k]
+                    data[3 * k] = p.x()
+                    data[3 * k + 1] = p.y()
+                    data[3 * k + 2] = p.visibility().orElse(0f)
+                }
+                bodies += BodyData(data)
+            }
+            return bodies.sortedLeftToRight()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            log("Không phân tích được dáng người, bỏ qua: $t")
+            return emptyList()
+        }
     }
 
     private fun segment(image: MPImage): CategoryMask {
@@ -112,6 +148,16 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
         return FaceLandmarker.createFromOptions(appContext, options).also { log("MediaPipe: nạp $FACE_MODEL") }
     }
 
+    private fun createPoseLandmarker(): PoseLandmarker {
+        val options = PoseLandmarker.PoseLandmarkerOptions.builder()
+            .setBaseOptions(BaseOptions.builder().setModelAssetPath(POSE_MODEL).build())
+            .setRunningMode(RunningMode.IMAGE)
+            .setNumPoses(MAX_POSES)
+            .setMinPoseDetectionConfidence(MIN_POSE_CONFIDENCE)
+            .build()
+        return PoseLandmarker.createFromOptions(appContext, options).also { log("MediaPipe: nạp $POSE_MODEL") }
+    }
+
     private fun createSegmenter(): ImageSegmenter {
         val options = ImageSegmenter.ImageSegmenterOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath(SEGMENT_MODEL).build())
@@ -127,8 +173,10 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
             closed = true
             landmarker?.close()
             segmenter?.close()
+            poseLandmarker?.close()
             landmarker = null
             segmenter = null
+            poseLandmarker = null
         }
         executor.shutdown()
     }
@@ -137,6 +185,9 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
         const val MAX_LONG_EDGE = 1280
         const val MAX_FACES = 6
         const val MIN_FACE_CONFIDENCE = 0.5f
+        const val MAX_POSES = 4
+        const val MIN_POSE_CONFIDENCE = 0.5f
+        const val POSE_MODEL = "models/pose_landmarker_full.task"
         const val FACE_MODEL = "models/face_landmarker.task"
         const val SEGMENT_MODEL = "models/selfie_multiclass_256x256.tflite"
     }
