@@ -55,8 +55,11 @@ class ToolState {
         private set
     var legEditing by mutableStateOf(false)
 
-    /** Số mảnh vá của ảnh lúc bấm "Xóa" (-1 = không có lần xóa nào đang chờ kết quả). */
-    var eraseStartCount = -1
+    /**
+     * Mảnh vá vừa tạo (id) đang chờ hiện trên ảnh xem trước: vùng tô đỏ chỉ được bỏ khi `PreviewImage.patchKey` đã chứa
+     * id này, tức điểm ảnh đã vá đang có trên màn hình.
+     */
+    var pendingPatchId by mutableStateOf<String?>(null)
 
     /** Các nét tô vùng xóa (px ảnh xem trước). [revision] tăng mỗi khi một nét thêm điểm, để lớp vẽ vẽ lại. */
     val strokes = mutableStateListOf<MaskStroke>()
@@ -65,15 +68,25 @@ class ToolState {
 
     fun enter(t: BrushTool) {
         if (tool != t) strokes.clear()
+        pendingPatchId = null
         legEditing = false
-        tool = t
-        resetView()
+        tool = t // đổi cọ giữ nguyên phóng/dời; chỉ [exit] mới về 1
     }
 
     fun exit() {
         tool = null
         strokes.clear()
+        pendingPatchId = null
         resetView()
+    }
+
+    /** Ảnh xem trước đã có mảnh vá đang chờ → bỏ vùng tô. */
+    fun onPreviewPatches(patchKey: String) {
+        val id = pendingPatchId ?: return
+        if (patchKey.contains(id)) {
+            pendingPatchId = null
+            clearMask()
+        }
     }
 
     fun setView(v: ViewTransform) {
@@ -103,15 +116,15 @@ private val MASK_RED = Color(0xFFE53935)
 /**
  * Lớp chạm + vẽ của chế độ công cụ, phủ lên ảnh xem trước ([imageW]×[imageH] = kích thước ảnh đang hiển thị): một
  * ngón = dùng công cụ ([ToolState.tool]), hai ngón = phóng to/dời (không vuốt chuyển ảnh, không giữ-xem-gốc). Cọ đẩy:
- * nhấc tay → [onPush] một nét; cọ khôi phục: nhấc tay → [onRestore] các chấm dọc nét; xóa vật thể: tô thêm vào
- * [ToolState.strokes] (đỏ, mờ) trừ khi [busy] (đang chạy xóa). [restoreRoom] = số chấm khôi phục còn được thêm.
+ * nhấc tay → [onPush] một nét; cọ khôi phục: nhấc tay → [onRestore] các chấm dọc nét (ViewModel cắt theo chỗ còn
+ * lại và báo); xóa vật thể: tô thêm vào [ToolState.strokes] (đỏ, mờ) trừ khi [busy] (đang chạy xóa). Nét chỉ bắt đầu
+ * khi ngón đầu di chuyển hoặc nhấc lên mà không có ngón thứ hai, nên mở đầu hai ngón không để lại chấm đỏ.
  */
 @Composable
 fun BrushOverlay(
     tools: ToolState,
     imageW: Int,
     imageH: Int,
-    restoreRoom: Int,
     busy: Boolean,
     onPush: (PushStroke) -> Unit,
     onRestore: (List<RestoreDot>) -> Unit,
@@ -121,10 +134,9 @@ fun BrushOverlay(
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var finger by remember { mutableStateOf<Offset?>(null) }
     var pushStart by remember { mutableStateOf<Offset?>(null) }
-    var trail by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    val trail = remember { mutableStateListOf<Offset>() }
     val push by rememberUpdatedState(onPush)
     val restore by rememberUpdatedState(onRestore)
-    val room by rememberUpdatedState(restoreRoom)
     val isBusy by rememberUpdatedState(busy)
 
     fun transform() = ViewTransform(viewSize.width, viewSize.height, imageW, imageH, tools.zoom, tools.panX, tools.panY)
@@ -139,34 +151,33 @@ fun BrushOverlay(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val tool = tools.tool ?: return@awaitEachGesture
                     if (viewSize.width <= 0 || viewSize.height <= 0 || imageW <= 0 || imageH <= 0) return@awaitEachGesture
-                    val t0 = transform()
-                    val rImg = radiusScreen() / t0.scale // bán kính cọ (px ảnh) cố định suốt một nét
+                    val rImg = radiusScreen() / transform().scale // bán kính cọ (px ảnh) cố định suốt một nét
                     val pts = ArrayList<Vec2>()
                     var erase: MaskStroke? = null
+                    var started = false
+                    val painting = !(tool == BrushTool.ERASE && isBusy)
 
                     fun add(pos: Offset) {
-                        val p = transform().toImage(pos.x, pos.y)
-                        pts += p
-                        erase?.let { tools.touch() }
+                        pts += transform().toImage(pos.x, pos.y)
+                        if (erase != null) tools.touch()
                     }
 
-                    var painting = true
-                    if (tool == BrushTool.ERASE) {
-                        if (isBusy) {
-                            painting = false
-                        } else {
-                            erase = MaskStroke(rImg, pts)
-                            tools.strokes.add(erase)
+                    fun start() {
+                        if (started || !painting) return
+                        started = true
+                        if (tool == BrushTool.ERASE) {
+                            erase = MaskStroke(rImg, pts).also { tools.strokes.add(it) }
                         }
-                    }
-                    if (painting) {
                         add(down.position)
+                    }
+
+                    if (painting) {
                         finger = down.position
                         pushStart = down.position
-                        trail = listOf(down.position)
+                        trail.clear()
+                        trail.add(down.position)
                     }
                     var multi = false
-                    var moved = 0
                     do {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
@@ -178,7 +189,7 @@ fun BrushOverlay(
                                 erase = null
                                 finger = null
                                 pushStart = null
-                                trail = emptyList()
+                                trail.clear()
                             }
                             val centroid = event.calculateCentroid()
                             val pan = event.calculatePan()
@@ -193,22 +204,23 @@ fun BrushOverlay(
                         } else if (!multi && painting && pressed.size == 1) {
                             val c = pressed.first()
                             if (c.positionChanged()) {
+                                start()
                                 add(c.position)
-                                moved++
                                 finger = c.position
-                                if (tool == BrushTool.RESTORE) trail = trail + c.position
+                                if (tool == BrushTool.RESTORE) trail.add(c.position)
                                 c.consume()
                             }
                         }
                     } while (event.changes.any { it.pressed })
 
                     if (!multi && painting) {
+                        start() // chạm một lần không di chuyển: một chấm
                         when (tool) {
                             BrushTool.PUSH -> if (pts.size >= 2) {
                                 BrushLogic.pushStroke(pts.first(), pts.last(), rImg, imageW, imageH)?.let { push(it) }
                             }
                             BrushTool.RESTORE -> {
-                                val dots = BrushLogic.restoreDots(pts, rImg, imageW, imageH, room)
+                                val dots = BrushLogic.restoreDots(pts, rImg, imageW, imageH)
                                 if (dots.isNotEmpty()) restore(dots)
                             }
                             BrushTool.ERASE -> Unit
@@ -216,7 +228,7 @@ fun BrushOverlay(
                     }
                     finger = null
                     pushStart = null
-                    trail = emptyList()
+                    trail.clear()
                 }
             },
     ) {
@@ -230,23 +242,20 @@ fun BrushOverlay(
             if (t.imageW <= 0 || t.imageH <= 0 || t.viewW <= 0 || t.viewH <= 0) return@Canvas
             // Vùng tô (xóa vật thể): vẽ đặc rồi làm mờ cả lớp một lần nên nét chồng nhau không đậm lên.
             if (tools.revision < 0) return@Canvas // chỉ để đăng ký quan sát: nét đang tô thêm điểm
-            val strokes = tools.strokes.toList()
-            if (strokes.isNotEmpty()) {
-                for (s in strokes) {
-                    val screenR = s.r * t.scale
-                    val pts = s.points
-                    if (pts.isEmpty()) continue
-                    if (pts.size == 1) {
-                        val c = t.toScreen(pts[0].x, pts[0].y)
-                        drawCircle(MASK_RED, radius = screenR, center = Offset(c.x, c.y))
-                    } else {
-                        val path = androidx.compose.ui.graphics.Path()
-                        pts.forEachIndexed { i, p ->
-                            val c = t.toScreen(p.x, p.y)
-                            if (i == 0) path.moveTo(c.x, c.y) else path.lineTo(c.x, c.y)
-                        }
-                        drawPath(path, MASK_RED, style = Stroke(2f * screenR, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            for (s in tools.strokes.toList()) {
+                val screenR = s.r * t.scale
+                val pts = s.points
+                if (pts.isEmpty()) continue
+                if (pts.size == 1) {
+                    val c = t.toScreen(pts[0].x, pts[0].y)
+                    drawCircle(MASK_RED, radius = screenR, center = Offset(c.x, c.y))
+                } else {
+                    val path = androidx.compose.ui.graphics.Path()
+                    pts.forEachIndexed { i, p ->
+                        val c = t.toScreen(p.x, p.y)
+                        if (i == 0) path.moveTo(c.x, c.y) else path.lineTo(c.x, c.y)
                     }
+                    drawPath(path, MASK_RED, style = Stroke(2f * screenR, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
         }
@@ -262,8 +271,14 @@ fun BrushOverlay(
             }
             pushStart?.let { s ->
                 if (tool == BrushTool.PUSH) {
-                    drawLine(Color.White, s, f, strokeWidth = 3f)
+                    // Điểm cuối thật của nét bị kẹp ở 0.8 R: vẽ đúng chỗ đó, không phải chỗ ngón tay.
+                    val d = f - s
+                    val len = d.getDistance()
+                    val cap = BrushLogic.PUSH_CLAMP * r
+                    val end = if (len > cap && len > 0f) s + d * (cap / len) else f
+                    drawLine(Color.White, s, end, strokeWidth = 3f)
                     drawCircle(Color.White, radius = r, center = s, style = Stroke(2f))
+                    drawCircle(Color.White, radius = 6f, center = end)
                 }
             }
             drawCircle(Color.Black.copy(alpha = 0.6f), radius = r + 1.5f, center = f, style = Stroke(4f))

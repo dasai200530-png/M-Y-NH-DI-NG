@@ -86,6 +86,7 @@ fun LegStartHandle(imageW: Int, imageH: Int, yNorm: Float, onCommit: (Float) -> 
                             dragged = cur
                         },
                         onDragEnd = { commit(cur) },
+                        onDragCancel = { dragged = null },
                     )
                 },
         )

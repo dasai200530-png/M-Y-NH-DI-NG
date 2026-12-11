@@ -170,17 +170,12 @@ class PreviewRenderer(
         if (s == null) return
         if (srcTexture == 0 || viewW == 0 || viewH == 0) return
 
-        // Fit inside the view; quad corner (0,0) = image top-left = NDC top-left.
-        val imageAspect = imageW.toFloat() / imageH
-        val viewAspect = viewW.toFloat() / viewH
-        val sx = if (imageAspect > viewAspect) 1f else imageAspect / viewAspect
-        val sy = if (imageAspect > viewAspect) viewAspect / imageAspect else 1f
-        // Zoom about the view centre, then shift by the pan (NDC: x right, y up; pan is in view px, y down).
-        val dx = 2f * px / viewW
-        val dy = -2f * py / viewH
+        // Fit inside the view, zoomed and panned (same math as the editor's touch transform); quad corner (0,0) =
+        // image top-left = NDC top-left.
+        val rect = ViewportMath.imageRect(viewW, viewH, imageW, imageH, z, px, py)
         s.draw(
             colorSrc, glLut, p,
-            posRect = floatArrayOf(-sx * z + dx, sy * z + dy, sx * z + dx, -sy * z + dy),
+            posRect = ViewportMath.ndcRect(rect, viewW, viewH),
             texRect = floatArrayOf(offset, offset, offset + imageW, offset + imageH),
         )
     }

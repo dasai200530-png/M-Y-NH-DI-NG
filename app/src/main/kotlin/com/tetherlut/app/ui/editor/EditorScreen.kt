@@ -109,6 +109,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     // Chạy lại mỗi lần quay về màn này (vd. từ Thư viện LUT).
     LaunchedEffect(Unit) { vm.refreshLuts() }
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(Unit) { vm.patchAdded.collect { tools.pendingPatchId = it } }
     // Đổi ảnh: công cụ và vạch điểm chân của ảnh cũ không còn nghĩa.
     LaunchedEffect(photoId) {
         tools.exit()
@@ -164,7 +165,6 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                     PreviewSurface(
                         app, preview, previewState, faceScan, face, tools,
                         legStart = p?.legStart,
-                        restoreRoom = SessionOps.MAX_RESTORES - (p?.restores?.size ?: 0),
                         busy = inpainting != null,
                         onSwipe = vm::go,
                         onPush = vm::addPush,
@@ -297,7 +297,6 @@ private fun PreviewSurface(
     face: Int?,
     tools: ToolState,
     legStart: Float?,
-    restoreRoom: Int,
     busy: Boolean,
     onSwipe: (Int) -> Unit,
     onPush: (PushStroke) -> Unit,
@@ -344,13 +343,16 @@ private fun PreviewSurface(
     // Phóng/dời của chế độ công cụ: gửi cho renderer (zoom về 1 khi thoát công cụ).
     LaunchedEffect(tools.zoom, tools.panX, tools.panY) { renderer.setViewport(tools.zoom, tools.panX, tools.panY) }
     val toolActive = tools.tool != null
+    // Xóa vật thể xong: bỏ vùng tô đỏ chỉ khi ảnh xem trước đã có mảnh vá mới (điểm ảnh đã vá đang hiện).
+    val patchKey = image?.patchKey
+    LaunchedEffect(patchKey, tools.pendingPatchId) { patchKey?.let { tools.onPreviewPatches(it) } }
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
         if (toolActive && image != null) {
             // Chế độ công cụ: một ngón = công cụ, hai ngón = phóng/dời; không giữ-xem-gốc, không vuốt chuyển ảnh.
             BrushOverlay(
-                tools, image.full.width, image.full.height, restoreRoom, busy,
+                tools, image.full.width, image.full.height, busy,
                 onPush = onPush, onRestore = onRestore,
             )
         } else {
@@ -371,7 +373,7 @@ private fun PreviewSurface(
         // Lớp chồng chỉ vẽ, không nhận chạm: giữ-xem-ảnh-gốc và vuốt vẫn chạy.
         val current = scan?.takeIf { image != null && it.photoId == image.photoId }
         val faces = current?.result?.first?.faces.orEmpty()
-        if (image != null && tools.legEditing && !toolActive) {
+        if (image != null && tools.legEditing && !toolActive && !holding) {
             // Vạch kéo được chỉ chặn chạm quanh vạch; chỗ khác vẫn giữ-xem-gốc / vuốt.
             val auto = BeautyPlanner.autoLegStart(current?.result?.first?.bodies.orEmpty())
             LegStartHandle(image.full.width, image.full.height, legStart ?: auto, onCommit = { onLegStart(it) })

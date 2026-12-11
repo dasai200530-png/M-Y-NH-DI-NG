@@ -1,6 +1,7 @@
 package com.tetherlut.app.ui.editor
 
 import com.tetherlut.app.beauty.InpaintMask
+import com.tetherlut.app.render.ViewportMath
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.beauty.Vec2
@@ -37,11 +38,17 @@ data class ViewTransform(
     /** Px màn hình trên px ảnh hiện tại. */
     val scale: Float get() = fit * zoom
 
-    fun toImage(sx: Float, sy: Float): Vec2 =
-        Vec2((sx - viewW / 2f - panX) / scale + imageW / 2f, (sy - viewH / 2f - panY) / scale + imageH / 2f)
+    private val rect: FloatArray get() = ViewportMath.imageRect(viewW, viewH, imageW, imageH, zoom, panX, panY)
 
-    fun toScreen(ix: Float, iy: Float): Vec2 =
-        Vec2(viewW / 2f + panX + (ix - imageW / 2f) * scale, viewH / 2f + panY + (iy - imageH / 2f) * scale)
+    fun toImage(sx: Float, sy: Float): Vec2 {
+        val r = rect
+        return Vec2((sx - r[0]) / scale, (sy - r[1]) / scale)
+    }
+
+    fun toScreen(ix: Float, iy: Float): Vec2 {
+        val r = rect
+        return Vec2(r[0] + ix * scale, r[1] + iy * scale)
+    }
 
     /** Giới hạn zoom 1..8 và dời sao cho ảnh luôn phủ khung (chiều nhỏ hơn khung thì canh giữa). */
     fun clamped(): ViewTransform {
@@ -84,7 +91,27 @@ object BrushLogic {
     private const val RESTORE_SPACING = 0.5f
 
     /** Kẹp độ dời nét đẩy: |V| <= 0.8 R (công thức 6). */
-    private const val PUSH_CLAMP = 0.8f
+    const val PUSH_CLAMP = 0.8f
+
+    const val PUSH_FULL_MESSAGE = "Đã dùng hết 64 nét cọ đẩy – hãy hoàn tác bớt"
+    const val RESTORES_FULL_MESSAGE = "Đã đủ 256 chấm khôi phục – hãy hoàn tác bớt"
+
+    /** Thông báo khi ảnh đã có [count] nét đẩy và không còn chỗ (null = còn chỗ). */
+    fun pushFullMessage(count: Int): String? = if (count >= SessionOps.MAX_PUSHES) PUSH_FULL_MESSAGE else null
+
+    /**
+     * Chấm khôi phục thực sự ghi được khi ảnh đã có [count] chấm: (chấm giữ lại, thông báo). Hết chỗ → không giữ chấm
+     * nào; nét quá dài bị cắt → giữ phần vừa chỗ; cả hai đều có thông báo.
+     */
+    fun restorePlan(count: Int, dots: List<RestoreDot>): Pair<List<RestoreDot>, String?> {
+        val room = SessionOps.MAX_RESTORES - count
+        return when {
+            dots.isEmpty() -> dots to null
+            room <= 0 -> emptyList<RestoreDot>() to RESTORES_FULL_MESSAGE
+            dots.size > room -> dots.take(room) to RESTORES_FULL_MESSAGE
+            else -> dots to null
+        }
+    }
 
     /** Bán kính cọ trên màn hình (px) từ vị trí thanh [size] 0..1 và mật độ màn hình [density]. */
     fun radiusScreenPx(size: Float, density: Float): Float {

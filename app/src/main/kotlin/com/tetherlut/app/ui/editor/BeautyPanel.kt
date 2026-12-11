@@ -227,13 +227,14 @@ private fun BodySection(
     val bodyCount = current?.bodyCount ?: 0
     val selected = person?.takeIf { editingPhoto && it < bodyCount }
     val failed = current?.status == AnalysisStatus.FAILED
-    val analyzed = current?.bodiesAnalyzed == true
-    when {
-        current == null -> Unit
-        failed -> NoteText(stringResource(R.string.face_failed), error = true)
-        current.status == AnalysisStatus.RUNNING || !analyzed -> NoteText(stringResource(R.string.body_detecting))
-        bodyCount == 0 -> NoteText(stringResource(R.string.body_none))
-        BeautyLogic.showTurnedNotice(current.sidePoses, selected) -> NoteText(stringResource(R.string.body_side))
+    val note = BeautyLogic.bodyNote(current, selected)
+    when (note) {
+        BodyNote.NONE -> Unit
+        BodyNote.DETECTING -> NoteText(stringResource(R.string.body_detecting))
+        BodyNote.FAILED_SCAN -> NoteText(stringResource(R.string.face_failed), error = true)
+        BodyNote.FAILED_BODIES -> NoteText(stringResource(R.string.body_failed), error = true)
+        BodyNote.NO_BODIES -> NoteText(stringResource(R.string.body_none))
+        BodyNote.SIDE -> NoteText(stringResource(R.string.body_side))
     }
     if (editingPhoto && bodyCount > 0) {
         ChipRow {
@@ -247,8 +248,8 @@ private fun BodySection(
             }
         }
     }
-    // Chưa phân tích xong dáng người thì vẫn kéo được (giá trị lưu, áp khi có người); đã biết không có ai → khóa.
-    val bodyEnabled = !editingPhoto || (!failed && !(analyzed && bodyCount == 0))
+    // Đang nhận diện thì vẫn kéo được (giá trị lưu, áp khi có người); lỗi / không có ai → khóa thanh theo người.
+    val bodyEnabled = !editingPhoto || BeautyLogic.bodySlidersEnabled(note)
     BODY_ITEMS.forEach { a -> BeautySlider(vm, s, photoId, p, a, null, selected, bodyEnabled) }
 
     // Kéo chân áp cho cả ảnh; không cần thấy người (mặc định 0.55 H / 0.95 H).
@@ -287,7 +288,19 @@ private fun ToolsSection(
         return
     }
     val progress by vm.inpaintProgress.collectAsState()
+    val running = progress
     val tool = tools.tool
+    // Đang xóa vật thể: luôn hiện tiến độ + "Hủy", dù công cụ nào đang chọn.
+    if (running != null) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.tool_erasing, (running * 100f).roundToInt().coerceIn(0, 100)), modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = vm::cancelInpaint) { Text(stringResource(R.string.tool_erase_cancel)) }
+        }
+    }
     ChipRow {
         listOf(
             BrushTool.PUSH to R.string.tool_push,
@@ -312,50 +325,27 @@ private fun ToolsSection(
         Text(stringResource(R.string.tool_brush_size), style = MaterialTheme.typography.bodyMedium)
         Slider(value = tools.size, onValueChange = { tools.size = it }, modifier = Modifier.weight(1f).padding(start = 12.dp))
     }
-    val running = progress
-    if (tool == BrushTool.ERASE) {
-        EraseRunWatcher(s, photoId, tools, running != null)
+    if (tool == BrushTool.ERASE && running == null) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (running != null) {
-                Text(stringResource(R.string.tool_erasing, (running * 100f).roundToInt().coerceIn(0, 100)), modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = vm::cancelInpaint) { Text(stringResource(R.string.tool_erase_cancel)) }
-            } else {
-                val hasMask = tools.strokes.isNotEmpty() && image != null
-                Button(
-                    enabled = hasMask,
-                    onClick = {
-                        if (image != null) {
-                            val mask = BrushLogic.rasterize(tools.strokes.toList(), image.full.width, image.full.height)
-                            if (BrushLogic.bounds(mask) != null) {
-                                tools.eraseStartCount = s.photos[photoId]?.layer?.patches?.size ?: 0
-                                vm.startInpaint(mask)
-                            }
-                        }
-                    },
-                ) { Text(stringResource(R.string.tool_erase_run)) }
-                OutlinedButton(enabled = hasMask, onClick = tools::clearMask) { Text(stringResource(R.string.tool_erase_clear)) }
-            }
+            val hasMask = tools.strokes.isNotEmpty() && image != null
+            Button(
+                enabled = hasMask,
+                onClick = {
+                    if (image != null) {
+                        val mask = BrushLogic.rasterize(tools.strokes.toList(), image.full.width, image.full.height)
+                        if (BrushLogic.bounds(mask) != null) vm.startInpaint(mask)
+                    }
+                },
+            ) { Text(stringResource(R.string.tool_erase_run)) }
+            OutlinedButton(enabled = hasMask, onClick = tools::clearMask) { Text(stringResource(R.string.tool_erase_clear)) }
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
         // Xong: thoát công cụ và phóng/dời về 1 (đang xóa thì chờ xong hoặc Hủy).
         TextButton(enabled = running == null, onClick = tools::exit) { Text(stringResource(R.string.tool_done)) }
-    }
-}
-
-/** Xóa xong (có thêm mảnh vá) → bỏ vùng tô đỏ; lỗi/hủy → giữ vùng tô để thử lại. */
-@Composable
-private fun EraseRunWatcher(s: Session, photoId: String, tools: ToolState, running: Boolean) {
-    val patchCount by rememberUpdatedState(s.photos[photoId]?.layer?.patches?.size ?: 0)
-    LaunchedEffect(running) {
-        if (!running && tools.eraseStartCount >= 0) {
-            delay(300) // cho phiên đã ghi mảnh vá kịp cập nhật
-            if (patchCount > tools.eraseStartCount) tools.clearMask()
-            tools.eraseStartCount = -1
-        }
     }
 }

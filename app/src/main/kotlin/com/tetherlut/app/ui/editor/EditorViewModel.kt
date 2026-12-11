@@ -184,6 +184,9 @@ object EditorLogic {
 /** Loại câu báo sau khi Lưu xong (xem [EditorLogic.saveNotice]). */
 enum class SaveNotice { SAVED, DOWNSCALED, NO_BEAUTY_ANALYSIS, NO_BEAUTY_GPU }
 
+/** Ghi chú trạng thái dáng người ở mục "Dáng". */
+enum class BodyNote { NONE, DETECTING, FAILED_SCAN, FAILED_BODIES, NO_BODIES, SIDE }
+
 /** Logic thuần của tab Làm đẹp: thanh chung ("Tất cả", `face == null`) hoặc theo khuôn mặt (0-based). */
 object BeautyLogic {
     /**
@@ -244,6 +247,25 @@ object BeautyLogic {
     }
 
     fun hasBeauty(p: EditParams): Boolean = RenderKeys.hasBeauty(p)
+
+    /**
+     * Ghi chú của mục "Dáng" cho [scan] (null = chưa mở ảnh) và người đang chọn [selected]: đang nhận diện chỉ khi
+     * phân tích đang chạy hoặc đang lấy dáng ([FaceScan.bodiesPending]); kết quả chưa có dáng mà không còn chạy →
+     * [BodyNote.FAILED_BODIES].
+     */
+    fun bodyNote(scan: FaceScan?, selected: Int?): BodyNote = when {
+        scan == null -> BodyNote.NONE
+        scan.status == AnalysisStatus.FAILED -> BodyNote.FAILED_SCAN
+        scan.status == AnalysisStatus.RUNNING || scan.bodiesPending -> BodyNote.DETECTING
+        !scan.bodiesAnalyzed -> BodyNote.FAILED_BODIES
+        scan.bodyCount == 0 -> BodyNote.NO_BODIES
+        showTurnedNotice(scan.sidePoses, selected) -> BodyNote.SIDE
+        else -> BodyNote.NONE
+    }
+
+    /** Thanh Thon người/eo/tay (theo người) khóa khi không có dáng người dùng được; Kéo chân/Là áo không phụ thuộc. */
+    fun bodySlidersEnabled(note: BodyNote): Boolean =
+        note != BodyNote.FAILED_SCAN && note != BodyNote.FAILED_BODIES && note != BodyNote.NO_BODIES
 }
 
 /** Trạng thái phân tích khuôn mặt của ảnh [photoId] đang mở ([result] có khi [status] = DONE). */
@@ -251,6 +273,8 @@ data class FaceScan(
     val photoId: String,
     val status: AnalysisStatus,
     val result: Pair<PhotoAnalysis, CategoryMask>? = null,
+    /** Đang lấy dáng người cho ảnh đã có kết quả v1 (chỉ đúng trong lúc `get(needBodies = true)` chạy). */
+    val bodiesPending: Boolean = false,
 ) {
     val faceCount: Int get() = result?.first?.faces?.size ?: 0
 
@@ -351,6 +375,11 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private val _patchAdded = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** Id mảnh vá vừa được ghi vào lớp ảnh sau một lần xóa vật thể thành công. */
+    val patchAdded: SharedFlow<String> = _patchAdded.asSharedFlow()
 
     private val _previewError = MutableStateFlow<String?>(null)
     val previewError: StateFlow<String?> = _previewError.asStateFlow()
@@ -546,6 +575,11 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun addPush(stroke: PushStroke) {
         if (target != EditTarget.PHOTO) return
         val pid = _photoId.value
+        val count = session.value?.photos?.get(pid)?.layer?.pushes?.size ?: 0
+        BrushLogic.pushFullMessage(count)?.let {
+            _messages.tryEmit(it)
+            return
+        }
         change("thêm nét đẩy ảnh $pid") { SessionOps.addPush(it, pid, stroke) }
     }
 
@@ -553,7 +587,11 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun addRestores(dots: List<RestoreDot>) {
         if (target != EditTarget.PHOTO || dots.isEmpty()) return
         val pid = _photoId.value
-        change("thêm ${dots.size} chấm khôi phục ảnh $pid") { SessionOps.addRestores(it, pid, dots) }
+        val count = session.value?.photos?.get(pid)?.layer?.restores?.size ?: 0
+        val (kept, message) = BrushLogic.restorePlan(count, dots)
+        message?.let { _messages.tryEmit(it) }
+        if (kept.isEmpty()) return
+        change("thêm ${kept.size} chấm khôi phục ảnh $pid") { SessionOps.addRestores(it, pid, kept) }
     }
 
     /** Điểm bắt đầu kéo chân (y chuẩn hóa 0..1 theo chiều cao ảnh) ở bậc đang sửa; null = tự lấy từ hông. */
@@ -586,6 +624,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
                     is InpaintResult.Done -> {
                         savedId = r.ref.id
                         repo.update(sessionId) { s -> if (pid in s.photos) SessionOps.addPatch(s, pid, r.ref) else s }
+                        _patchAdded.tryEmit(r.ref.id) // kết quả rõ ràng: UI bỏ vùng tô khi ảnh xem trước đã có mảnh này
                     }
                     InpaintResult.NoSource -> _messages.tryEmit(InpaintRunner.NO_SOURCE_MESSAGE)
                     InpaintResult.EmptyMask -> Unit
@@ -746,7 +785,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         }
         if (cached != null) {
             // Bản v1 cũ còn dùng được (mặt, da): hiện nó ngay, không nháy "đang phân tích" trong lúc lấy dáng người.
-            emit(FaceScan(pid, AnalysisStatus.DONE, cached))
+            emit(FaceScan(pid, AnalysisStatus.DONE, cached, bodiesPending = needBodies))
         } else {
             emit(FaceScan(pid, AnalysisStatus.RUNNING))
             // Vuốt qua nhiều ảnh chưa phân tích: chờ một chút để lần vuốt tiếp hủy trước khi bắt đầu phân tích (việc đã
@@ -763,7 +802,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         }
         when {
             r != null -> emit(FaceScan(pid, AnalysisStatus.DONE, r))
-            cached != null -> Unit // phân tích lại lỗi: giữ bản v1 đã hiện
+            cached != null -> emit(FaceScan(pid, AnalysisStatus.DONE, cached)) // lỗi: giữ v1, hết "đang nhận diện"
             else -> emit(FaceScan(pid, AnalysisStatus.FAILED, null))
         }
     }

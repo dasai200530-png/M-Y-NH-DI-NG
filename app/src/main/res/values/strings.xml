@@ -121,6 +121,7 @@
     <string name="section_tools">Công cụ</string>
     <string name="person_n">Người %1$d</string>
     <string name="body_detecting">Đang nhận diện dáng người…</string>
+    <string name="body_failed">Không phân tích được dáng người</string>
     <string name="body_none">Không nhận ra dáng người</string>
     <string name="body_side">Người nghiêng – không bóp thân</string>
     <string name="leg_start_edit">Chỉnh điểm bắt đầu</string>
