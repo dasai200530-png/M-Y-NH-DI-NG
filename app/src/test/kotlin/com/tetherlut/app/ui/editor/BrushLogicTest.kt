@@ -1,5 +1,8 @@
 package com.tetherlut.app.ui.editor
 
+import com.tetherlut.edit.beauty.BeautyMath
+import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.beauty.LegRemap
 import com.tetherlut.edit.beauty.Vec2
 import com.tetherlut.edit.session.SessionOps
 import kotlin.math.hypot
@@ -22,6 +25,58 @@ class BrushLogicTest {
         assertEquals(0.1f, s.r, eps)
         assertEquals(0.04f, s.vx, eps)
         assertEquals(0.03f, s.vy, eps)
+    }
+
+    // --- I2: toạ độ cọ theo ảnh đã kéo chân (p -> p1 = legInverse(p)) ---
+
+    private val legs = LegRemap(0.5f, 0.8f, 1.1f)
+
+    @Test
+    fun toP1UsesBeautyMathLegInverse() {
+        assertEquals(Vec2(30f, 20f), BrushLogic.toP1(Vec2(30f, 20f), null, 100))
+        for (y in floatArrayOf(10f, 49f, 60f, 82f, 95f)) {
+            val p = BrushLogic.toP1(Vec2(7f, y), legs, 100)
+            assertEquals(7f, p.x, eps)
+            assertEquals(BeautyMath.legInverse(y, legs, 100), p.y, eps)
+        }
+        assertEquals(10f, BrushLogic.toP1(Vec2(1f, 10f), legs, 100).y, eps)   // above y0 unchanged
+    }
+
+    @Test
+    fun pushStrokeMapsStartAndEndSeparatelyThroughLegs() {
+        // 100x100 image: start (40, 60), end (40, 72). Both below y0 = 50 inside the stretched span.
+        val s0 = BeautyMath.legInverse(60f, legs, 100)
+        val e0 = BeautyMath.legInverse(72f, legs, 100)
+        val s = BrushLogic.pushStroke(Vec2(40f, 60f), Vec2(40f, 72f), 50f, 100, 100, legs)!!
+        assertEquals(40f / 100f, s.cx, eps)
+        assertEquals(s0 / 100f, s.cy, eps)
+        assertEquals(0f, s.vx, eps)
+        assertEquals((e0 - s0) / 100f, s.vy, eps)
+        assertTrue(e0 - s0 < 12f)   // stretch compresses the source distance
+        // Without legs: unchanged behaviour.
+        val plain = BrushLogic.pushStroke(Vec2(40f, 60f), Vec2(40f, 72f), 50f, 100, 100)!!
+        assertEquals(0.12f, plain.vy, eps)
+    }
+
+    @Test
+    fun restoreDotsAreMappedIndividuallyThroughLegs() {
+        val path = listOf(Vec2(20f, 55f), Vec2(20f, 90f))
+        val plain = BrushLogic.restoreDots(path, 20f, 100, 100)
+        val mapped = BrushLogic.restoreDots(path, 20f, 100, 100, legs = legs)
+        assertEquals(plain.size, mapped.size)
+        for (i in plain.indices) {
+            assertEquals(plain[i].cx, mapped[i].cx, eps)
+            assertEquals(BeautyMath.legInverse(plain[i].cy * 100f, legs, 100) / 100f, mapped[i].cy, eps)
+        }
+    }
+
+    @Test
+    fun eraseModeShowsThePreviewWithoutTheBeautyPlan() {
+        val plan = BeautyPlan(emptyList(), null, 0f, 0f, FloatArray(0), FloatArray(0), 0.1f, legs = legs)
+        assertEquals(null, BrushLogic.previewBeauty(plan, BrushTool.ERASE))
+        assertEquals(plan, BrushLogic.previewBeauty(plan, BrushTool.PUSH))
+        assertEquals(plan, BrushLogic.previewBeauty(plan, BrushTool.RESTORE))
+        assertEquals(plan, BrushLogic.previewBeauty(plan, null))
     }
 
     @Test

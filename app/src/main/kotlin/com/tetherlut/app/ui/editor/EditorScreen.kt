@@ -338,7 +338,9 @@ private fun PreviewSurface(
     LaunchedEffect(image) { image?.let { renderer.setImage(it.full) } }
     // Kế hoạch làm đẹp chỉ dùng cho đúng ảnh của nó (khi vuốt, ảnh mới có thể nạp sau thông số mới).
     val beauty = state?.beauty?.takeIf { it.photoId == image?.photoId }?.plan
-    LaunchedEffect(state, beauty) { state?.let { renderer.setInput(RenderInput(it.params, it.lut, beauty)) } }
+    // I2: khi tô vùng xóa, xem trước không kèm làm đẹp (nét đỏ nằm trên toạ độ gốc mà InpaintRunner dùng).
+    val previewBeauty = BrushLogic.previewBeauty(beauty, tools.tool)
+    LaunchedEffect(state, previewBeauty) { state?.let { renderer.setInput(RenderInput(it.params, it.lut, previewBeauty)) } }
     val swipe by rememberUpdatedState(onSwipe)
     // Phóng/dời của chế độ công cụ: gửi cho renderer (zoom về 1 khi thoát công cụ).
     LaunchedEffect(tools.zoom, tools.panX, tools.panY) { renderer.setViewport(tools.zoom, tools.panX, tools.panY) }
@@ -352,7 +354,7 @@ private fun PreviewSurface(
         if (toolActive && image != null) {
             // Chế độ công cụ: một ngón = công cụ, hai ngón = phóng/dời; không giữ-xem-gốc, không vuốt chuyển ảnh.
             BrushOverlay(
-                tools, image.full.width, image.full.height, busy,
+                tools, image.full.width, image.full.height, busy, beauty?.legs,
                 onPush = onPush, onRestore = onRestore,
             )
         } else {

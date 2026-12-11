@@ -52,15 +52,15 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
                 try {
                     val faces = detectFaces(image)
                     val mask = segment(image)
-                    val bodies = detectBodies(image)
+                    val bodies = detectBodies(image)   // null = lỗi pose (không phải "0 người")
                     val analysis = PhotoAnalysis(
-                        version = PhotoAnalysis.CURRENT_VERSION,
+                        version = if (bodies == null) 1 else PhotoAnalysis.CURRENT_VERSION,   // I4: lỗi pose lưu v1 để lần sau thử lại
                         imageW = bitmap.width,
                         imageH = bitmap.height,
                         faces = faces,
                         maskW = mask.w,
                         maskH = mask.h,
-                        bodies = bodies,
+                        bodies = bodies ?: emptyList(),
                     )
                     analysis to mask
                 } finally {
@@ -91,8 +91,8 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
         return faces.sortedLeftToRight()
     }
 
-    /** Lỗi ở đây chỉ ghi log và cho danh sách rỗng: phân tích khuôn mặt vẫn phải thành công. */
-    private fun detectBodies(image: MPImage): List<BodyData> {
+    /** Lỗi ở đây chỉ ghi log và trả null (phân tích v1, thử lại sau): phân tích khuôn mặt vẫn phải thành công. */
+    private fun detectBodies(image: MPImage): List<BodyData>? {
         try {
             val pl = poseLandmarker ?: createPoseLandmarker().also { poseLandmarker = it }
             val bodies = ArrayList<BodyData>()
@@ -115,7 +115,7 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
             throw e
         } catch (t: Throwable) {
             log("Không phân tích được dáng người, bỏ qua: $t")
-            return emptyList()
+            return null
         }
     }
 
@@ -185,7 +185,7 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
         const val MAX_LONG_EDGE = 1280
         const val MAX_FACES = 6
         const val MIN_FACE_CONFIDENCE = 0.5f
-        const val MAX_POSES = 4
+        const val MAX_POSES = 6
         const val MIN_POSE_CONFIDENCE = 0.5f
         const val POSE_MODEL = "models/pose_landmarker_full.task"
         const val FACE_MODEL = "models/face_landmarker.task"

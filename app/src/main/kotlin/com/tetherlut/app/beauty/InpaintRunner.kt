@@ -54,7 +54,7 @@ sealed interface InpaintResult {
 
 /**
  * Xóa vật thể bằng PatchMatch (kế hoạch 4, mục 8): đọc ảnh đủ phân giải, dán các mảnh trước đó lên khung làm việc,
- * thu về ≤ 2048 nếu cần, vá, phóng lại, lưu mảnh ở độ phân giải của vùng làm việc. Chạy ở `Dispatchers.Default`,
+ * thu về ≤ 2048 nếu cần, vá, lưu mảnh ở độ phân giải PatchMatch (≤ 2048², PatchComposite co giãn lại). Chạy ở `Dispatchers.Default`,
  * hủy được (hủy thì không để lại tệp), lỗi (kể cả `OutOfMemoryError`) chỉ ghi log và trả kết quả thất bại.
  * Mỗi mảnh mới ghi xong nằm trong [inFlight] tới khi người gọi gọi [release] (sau khi đã ghi nó vào lớp của ảnh),
  * để dọn mảnh không dùng nửa chừng không xóa nhầm nó.
@@ -152,16 +152,16 @@ class InpaintRunner(
                 ?: return@withContext InpaintResult.NoSource
             workPixels = null
             ensureActive()
-            val full = if (scale < 1f) Resample.upColors(inpainted!!, sw, sh, rw, rh) else inpainted!!
+            // I3: the patch stays at PatchMatch resolution (sw x sh <= 2048^2); PatchComposite rescales it to the frame.
+            val patch = InpaintRegion.toPatch(inpainted!!, workMask, sw, sh)
             inpainted = null
-            val patch = InpaintRegion.toPatch(full, fullMask, rw, rh)
             ensureActive()
 
             val id = newId()
             val ref = PatchRef(id, rect.left.toFloat() / w, rect.top.toFloat() / h, rw.toFloat() / w, rh.toFloat() / h)
             running += id
             savedId = id
-            store.save(photoId, id, patch, rw, rh)
+            store.save(photoId, id, patch, sw, sh)
             ensureActive()
             log("Xóa vật thể ảnh $photoId: vùng ${rw}x$rh tại (${rect.left},${rect.top}), mảnh $id" + if (scale < 1f) ", vá ở ${sw}x$sh" else "")
             savedId = null
@@ -254,32 +254,6 @@ internal object Resample {
                 for (yy in y0 until y1) for (xx in x0 until x1) sum += if (src[yy * w + xx].toInt() != 0) 255 else 0
                 val n = (y1 - y0).toLong() * (x1 - x0)
                 out[y * dw + x] = if (sum / n >= 128) -1 else 0
-            }
-        }
-        return out
-    }
-
-    /** Phóng song tuyến (tâm điểm ảnh), giữ alpha đầy. */
-    fun upColors(src: IntArray, w: Int, h: Int, dw: Int, dh: Int): IntArray {
-        val out = IntArray(dw * dh)
-        val sx = w.toFloat() / dw
-        val sy = h.toFloat() / dh
-        for (y in 0 until dh) {
-            val fy = ((y + 0.5f) * sy - 0.5f).coerceIn(0f, (h - 1).toFloat())
-            val y0 = fy.toInt()
-            val y1 = minOf(y0 + 1, h - 1)
-            val ty = fy - y0
-            for (x in 0 until dw) {
-                val fx = ((x + 0.5f) * sx - 0.5f).coerceIn(0f, (w - 1).toFloat())
-                val x0 = fx.toInt()
-                val x1 = minOf(x0 + 1, w - 1)
-                val tx = fx - x0
-                fun ch(shift: Int): Int {
-                    val a = (src[y0 * w + x0] shr shift and 255) * (1 - tx) + (src[y0 * w + x1] shr shift and 255) * tx
-                    val b = (src[y1 * w + x0] shr shift and 255) * (1 - tx) + (src[y1 * w + x1] shr shift and 255) * tx
-                    return (a * (1 - ty) + b * ty + 0.5f).toInt().coerceIn(0, 255)
-                }
-                out[y * dw + x] = (255 shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
             }
         }
         return out

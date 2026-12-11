@@ -153,9 +153,12 @@ class InpaintRunnerTest {
         val rect = InpaintRegion.workRect(IntRect(600, 600, 2000, 2000), w, w)
         assertTrue(InpaintRegion.workScale(rect) < 1f)
         val stored = store().load("photo1", got!!.id)!!
-        assertEquals(rect.width, stored.w)
-        assertEquals(rect.height, stored.h)
-        assertEquals(255, stored.argb[(1300 - rect.top) * stored.w + (1300 - rect.left)] ushr 24)
+        // I3: the patch is stored at PatchMatch resolution (<= 2048 per side), not at the full work-rect size.
+        val sc = InpaintRegion.workScale(rect)
+        assertEquals(kotlin.math.round(rect.width * sc).toInt(), stored.w)
+        assertEquals(kotlin.math.round(rect.height * sc).toInt(), stored.h)
+        assertTrue(stored.w <= 2048 && stored.h <= 2048)
+        assertEquals(255, stored.argb[((1300 - rect.top) * sc).toInt() * stored.w + ((1300 - rect.left) * sc).toInt()] ushr 24)
         assertFalse(logs.any { it.contains("Error") })
     }
 }

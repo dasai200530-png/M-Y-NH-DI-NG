@@ -4,6 +4,9 @@ import com.tetherlut.app.beauty.InpaintMask
 import com.tetherlut.app.render.ViewportMath
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
+import com.tetherlut.edit.beauty.BeautyMath
+import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.beauty.LegRemap
 import com.tetherlut.edit.beauty.Vec2
 import com.tetherlut.edit.session.SessionOps
 import kotlin.math.ceil
@@ -119,12 +122,22 @@ object BrushLogic {
         return (MIN_RADIUS_DP + (MAX_RADIUS_DP - MIN_RADIUS_DP) * t) * density
     }
 
+    /** Điểm [p] (px ảnh đang xem, đã kéo chân) về không gian p1 của ops: y -> `BeautyMath.legInverse`, x giữ nguyên. */
+    fun toP1(p: Vec2, legs: LegRemap?, imageH: Int): Vec2 =
+        if (legs == null || imageH <= 0) p else Vec2(p.x, BeautyMath.legInverse(p.y, legs, imageH))
+
+    /** Khi tô vùng xóa, ảnh xem trước bỏ kế hoạch làm đẹp (nét đỏ nằm trên toạ độ gốc mà InpaintRunner dùng). */
+    fun previewBeauty(plan: BeautyPlan?, tool: BrushTool?): BeautyPlan? = if (tool == BrushTool.ERASE) null else plan
+
     /**
-     * Một nét đẩy từ [start] tới [end] (px của ảnh [imageW]x[imageH]) với bán kính [rPx] (px ảnh): tâm chuẩn hóa theo
+     * Một nét đẩy từ [startScreen] tới [end] (px của ảnh [imageW]x[imageH]) với bán kính [rPx] (px ảnh): tâm chuẩn hóa theo
      * (W,H), r và V theo cạnh dài, |V| kẹp ở 0.8 R. Không dời (hoặc đầu vào lỗi) → null.
      */
-    fun pushStroke(start: Vec2, end: Vec2, rPx: Float, imageW: Int, imageH: Int): PushStroke? {
+    fun pushStroke(startScreen: Vec2, endScreen: Vec2, rPx: Float, imageW: Int, imageH: Int, legs: LegRemap? = null): PushStroke? {
         if (imageW <= 0 || imageH <= 0 || !(rPx > 0f) || !rPx.isFinite()) return null
+        // I2: nét vẽ trên ảnh đã kéo chân; ops chạy trong không gian p1 nên đổi đầu và cuối riêng, V = end' - start'.
+        val start = toP1(startScreen, legs, imageH)
+        val end = toP1(endScreen, legs, imageH)
         var vx = end.x - start.x
         var vy = end.y - start.y
         if (!vx.isFinite() || !vy.isFinite() || !start.x.isFinite() || !start.y.isFinite()) return null
@@ -143,13 +156,21 @@ object BrushLogic {
      * Chấm khôi phục dọc đường [path] (px ảnh), cách nhau `rPx / 2` theo chiều dài cung, bắt đầu từ điểm đầu; r chuẩn
      * hóa theo cạnh dài. Cắt ở [room] chấm (mặc định = trần của ảnh).
      */
-    fun restoreDots(path: List<Vec2>, rPx: Float, imageW: Int, imageH: Int, room: Int = SessionOps.MAX_RESTORES): List<RestoreDot> {
+    fun restoreDots(
+        path: List<Vec2>,
+        rPx: Float,
+        imageW: Int,
+        imageH: Int,
+        room: Int = SessionOps.MAX_RESTORES,
+        legs: LegRemap? = null,
+    ): List<RestoreDot> {
         if (path.isEmpty() || room <= 0 || imageW <= 0 || imageH <= 0 || !(rPx > 0f) || !rPx.isFinite()) return emptyList()
         val l = max(imageW, imageH).toFloat()
         val limit = min(room, SessionOps.MAX_RESTORES)
         val step = rPx * RESTORE_SPACING
         val out = ArrayList<RestoreDot>()
-        fun add(p: Vec2) {
+        fun add(screenPt: Vec2) {
+            val p = toP1(screenPt, legs, imageH)   // I2: từng chấm đổi riêng về không gian p1
             if (out.size < limit && p.x.isFinite() && p.y.isFinite()) out += RestoreDot(p.x / imageW, p.y / imageH, rPx / l)
         }
         add(path[0])

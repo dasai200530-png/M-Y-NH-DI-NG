@@ -116,10 +116,10 @@ object BeautyShaderSource {
             vec2 d = vec2(0.0);
             for (int i = 0; i < uOpCount; i++) {
                 vec4 head = texelFetch(uOpsTex, ivec2(2 * i, 0), 0);
-                vec4 tail = texelFetch(uOpsTex, ivec2(2 * i + 1, 0), 0);
                 vec2 rel = p - head.xy;
                 float r = length(rel);
                 if (r >= head.z) continue;
+                vec4 tail = texelFetch(uOpsTex, ivec2(2 * i + 1, 0), 0);   // only after the radius test
                 float q = r / head.z;
                 float t = 1.0 - q * q;
                 float wt = t * t;

@@ -47,6 +47,9 @@ class AnalysisRepository(
     private val keys = ConcurrentHashMap<String, String>()
     private val versions = ConcurrentHashMap<String, Int>()
 
+    // Ảnh đã chạy analyzer trong tiến trình này: bản v1 (pose lỗi) chỉ được phân tích lại để lấy dáng ở tiến trình sau.
+    private val analyzed = ConcurrentHashMap.newKeySet<String>()
+
     /**
      * Đọc cache trên đĩa; chưa có thì phân tích, lưu và trả về. Lỗi → null (đã ghi log).
      * [needBodies]: phân tích trên đĩa có `version < 2` (chưa có dáng người) thì phân tích lại; không cần dáng
@@ -105,12 +108,13 @@ class AnalysisRepository(
             return fail(photoId, original, t)
         }
         val onDisk = cached(sessionId, photoId)
-        if (onDisk != null && !(needBodies && onDisk.first.version < PhotoAnalysis.CURRENT_VERSION)) {
+        if (onDisk != null && !(needBodies && onDisk.first.version < PhotoAnalysis.CURRENT_VERSION && "$sessionId/$photoId" !in analyzed)) {
             setStatus(photoId, AnalysisStatus.DONE)
             return onDisk
         }
         // Phân tích lại chỉ để lấy dáng người trong khi bản v1 cũ còn dùng được: giữ DONE, không nháy "đang phân tích".
         if (onDisk == null) setStatus(photoId, AnalysisStatus.RUNNING)
+        analyzed += "$sessionId/$photoId"   // I4: tối đa một lần phân tích (kể cả thử lại lấy dáng) mỗi ảnh mỗi tiến trình
         val result = try {
             val started = System.nanoTime()
             analyzer().analyze(original).also { (a, m) ->

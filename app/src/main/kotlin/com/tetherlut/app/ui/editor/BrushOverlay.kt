@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
+import com.tetherlut.edit.beauty.LegRemap
 import com.tetherlut.edit.beauty.Vec2
 
 enum class BrushTool { PUSH, RESTORE, ERASE }
@@ -126,6 +127,7 @@ fun BrushOverlay(
     imageW: Int,
     imageH: Int,
     busy: Boolean,
+    legs: LegRemap?,
     onPush: (PushStroke) -> Unit,
     onRestore: (List<RestoreDot>) -> Unit,
     modifier: Modifier = Modifier,
@@ -138,6 +140,7 @@ fun BrushOverlay(
     val push by rememberUpdatedState(onPush)
     val restore by rememberUpdatedState(onRestore)
     val isBusy by rememberUpdatedState(busy)
+    val curLegs by rememberUpdatedState(legs)
 
     fun transform() = ViewTransform(viewSize.width, viewSize.height, imageW, imageH, tools.zoom, tools.panX, tools.panY)
     fun radiusScreen() = BrushLogic.radiusScreenPx(tools.size, density)
@@ -217,10 +220,10 @@ fun BrushOverlay(
                         start() // chạm một lần không di chuyển: một chấm
                         when (tool) {
                             BrushTool.PUSH -> if (pts.size >= 2) {
-                                BrushLogic.pushStroke(pts.first(), pts.last(), rImg, imageW, imageH)?.let { push(it) }
+                                BrushLogic.pushStroke(pts.first(), pts.last(), rImg, imageW, imageH, curLegs)?.let { push(it) }
                             }
                             BrushTool.RESTORE -> {
-                                val dots = BrushLogic.restoreDots(pts, rImg, imageW, imageH)
+                                val dots = BrushLogic.restoreDots(pts, rImg, imageW, imageH, legs = curLegs)
                                 if (dots.isNotEmpty()) restore(dots)
                             }
                             BrushTool.ERASE -> Unit

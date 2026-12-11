@@ -412,7 +412,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
      * chỉ tắt làm đẹp; các tab khác vẫn chạy.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val faceScan: StateFlow<FaceScan?> = combine(_photoId, session, bodiesLatched) { pid, s, latched ->
+    private val rawScan: StateFlow<FaceScan?> = combine(_photoId, session, bodiesLatched) { pid, s, latched ->
         s?.photos?.get(pid)?.file?.let { Triple(pid, it, pid in latched) }
     }
         .distinctUntilChanged()
@@ -425,6 +425,14 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Ảnh vừa mở mục "Dáng" khi mới có v1: đặt đồng bộ để không nháy "Không phân tích được dáng người" (M13). */
+    private val bodyPending = MutableStateFlow<Set<String>>(emptySet())
+
+    /** [rawScan] cộng cờ [bodyPending] (đặt đồng bộ khi mở mục "Dáng", xóa khi lần lấy dáng kết thúc). */
+    val faceScan: StateFlow<FaceScan?> = combine(rawScan, bodyPending) { s, pending ->
+        if (s != null && s.photoId in pending && s.result != null && !s.bodiesAnalyzed && !s.bodiesPending) s.copy(bodiesPending = true) else s
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _face = MutableStateFlow<Int?>(null)
 
@@ -484,6 +492,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     /** Mục "Dáng" mở/đóng: mở thì cần dáng người của ảnh đang xem (phân tích v2 nếu ảnh mới có v1). */
     fun setBodiesSectionOpen(open: Boolean) {
+        if (open) {
+            val pid = _photoId.value
+            val s = rawScan.value
+            // Đồng bộ, trước khi quét lại chạy: ảnh v1 hiện "Đang nhận diện dáng người…" ngay.
+            if (s != null && s.photoId == pid && s.result != null && !s.bodiesAnalyzed) bodyPending.update { it + pid }
+        }
         _bodiesSectionOpen.value = open
     }
 
@@ -800,6 +814,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             app.log("Phân tích ảnh $pid lỗi: $t")
             null
         }
+        bodyPending.update { it - pid }
         when {
             r != null -> emit(FaceScan(pid, AnalysisStatus.DONE, r))
             cached != null -> emit(FaceScan(pid, AnalysisStatus.DONE, cached)) // lỗi: giữ v1, hết "đang nhận diện"

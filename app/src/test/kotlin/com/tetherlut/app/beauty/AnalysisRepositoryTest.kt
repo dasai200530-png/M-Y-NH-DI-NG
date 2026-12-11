@@ -232,6 +232,35 @@ class AnalysisRepositoryTest {
         assertEquals(0, fake.calls.get())
     }
 
+    @Test fun `pose loi thi luu v1 de lan sau thu lai, nhung chi mot lan moi tien trinh`() = runBlocking {
+        // Analyzer báo lỗi pose bằng cách trả bản v1 (bodies rỗng).
+        val fake = FakeAnalyzer({ v1() })
+        val r = repo(fake)
+
+        assertEquals(1, r.get("s1", "p1", original, needBodies = true)!!.first.version)
+        assertEquals(1, storeFor("s1").load("p1")!!.first.version)
+        assertTrue(r.needsBodyUpgrade("s1", "p1"))
+        // Cùng tiến trình: không thử lại nữa dù còn cần dáng.
+        r.get("s1", "p1", original, needBodies = true)
+        r.get("s1", "p1", original, needBodies = true)
+        assertEquals(1, fake.calls.get())
+        // Tiến trình mới (repository mới): thử lại đúng một lần.
+        val again = FakeAnalyzer({ v2() })
+        val r2 = repo(again)
+        assertEquals(2, r2.get("s1", "p1", original, needBodies = true)!!.first.version)
+        r2.get("s1", "p1", original, needBodies = true)
+        assertEquals(1, again.calls.get())
+    }
+
+    @Test fun `phan tich lai that bai chi thu mot lan moi tien trinh`() = runBlocking {
+        storeFor("s1").save("p1", v1().first, v1().second)
+        val fake = FakeAnalyzer({ throw RuntimeException("hỏng") })
+        val r = repo(fake)
+        r.get("s1", "p1", original, needBodies = true)
+        r.get("s1", "p1", original, needBodies = true)
+        assertEquals(1, fake.calls.get())
+    }
+
     @Test fun `phan tich lai that bai thi giu ket qua v1 cu`() = runBlocking {
         storeFor("s1").save("p1", v1().first, v1().second)
         val r = repo(FakeAnalyzer({ throw RuntimeException("hỏng") }))

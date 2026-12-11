@@ -133,8 +133,8 @@
     <string name="tool_erase">Xóa vật thể</string>
     <string name="tool_brush_size">Cỡ cọ</string>
     <string name="tool_done">Xong</string>
-    <string name="tool_hint_push">Kéo một ngón để đẩy; hai ngón để phóng to/dời ảnh</string>
-    <string name="tool_hint_restore">Tô lên chỗ đã chỉnh để trả về như ảnh gốc; hai ngón để phóng to/dời ảnh</string>
+    <string name="tool_hint_push">Kéo một ngón để đẩy (cọ đẩy chỉ dời phần người); hai ngón để phóng to/dời ảnh</string>
+    <string name="tool_hint_restore">Tô lên chỗ đã chỉnh để trả lại hình dáng gốc; hai ngón để phóng to/dời ảnh</string>
     <string name="tool_hint_erase">Tô đỏ vật cần xóa rồi bấm \"Xóa\"; hai ngón để phóng to/dời ảnh</string>
     <string name="tool_erase_run">Xóa</string>
     <string name="tool_erase_clear">Bỏ vùng tô</string>
