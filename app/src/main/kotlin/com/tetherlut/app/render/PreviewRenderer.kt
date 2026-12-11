@@ -54,6 +54,7 @@ class PreviewRenderer(
     private var beautyFailureReported = false // onBeautyFailed called (once per renderer)
     private var masks: GlSkinMasks? = null
     private var masksSource: SkinMasks? = null
+    private var warpData: GlWarpData? = null // ops + restore textures of the plan in beautyTexture
     private var beautyTexture = 0 // last beauty output, valid while beautyDrawn is set
     private var beautyDrawn: BeautyPlan? = null // plan whose result is in beautyTexture (for the current image)
 
@@ -87,6 +88,7 @@ class PreviewRenderer(
         beautyFailed = false
         masks = null
         masksSource = null
+        warpData = null // names died with the old context
         beautyTexture = 0
         beautyDrawn = null
         synchronized(lock) { imageDirty = image != null }
@@ -173,10 +175,14 @@ class PreviewRenderer(
                 masks = GlSkinMasks.upload(plan.masks!!)
                 masksSource = plan.masks
             }
+            // Ops (and restore dots) of this plan as RGBA32F textures; the previous plan's are dropped first.
+            warpData?.delete()
+            warpData = null
+            warpData = if (u.opCount > 0) GlWarpData.upload(u) else null
             drainGlErrors() // drop stale errors so the check below is ours
             // Quad corner (0,0) = framebuffer row 0 = texel row 0 = image top row, as in a source texture.
             // Masks kept from an earlier plan must not be used by a plan without masks (person factor 1).
-            val t = bp.run(u, if (u.hasMasks) masks else null, srcTexture, 0, 0, -1, -1, imageW + 2, imageH + 2)
+            val t = bp.run(u, if (u.hasMasks) masks else null, warpData, srcTexture, 0, 0, -1, -1, imageW + 2, imageH + 2)
             val err = GLES30.glGetError()
             check(err == GLES30.GL_NO_ERROR) {
                 "Lỗi GL 0x${Integer.toHexString(err)} ở lượt làm đẹp xem trước (${imageW}x$imageH)"
