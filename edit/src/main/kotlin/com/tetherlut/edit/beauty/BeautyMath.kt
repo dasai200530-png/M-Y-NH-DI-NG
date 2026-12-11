@@ -1,9 +1,11 @@
 package com.tetherlut.edit.beauty
 
+import com.tetherlut.edit.RestoreDot
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -21,10 +23,16 @@ import kotlin.math.sin
  * - Skin steps: M, F and the face weight are read at the SOURCE position of the pixel, u = (x + d.x + 0.5) / W,
  *   so warped background never takes the skin mask of the face it replaced. Smoothing taps sample the warped
  *   image (kept as a float buffer) around the output pixel. smooth / whiten = all + (face[F-1] - all) * weight.
+ * - Plan 4 (formulas 4-7): inverse order p -> p1 = [legInverse](p) -> d = sum(ops)(p1) * person(p1) * (1 - restore(p1))
+ *   -> q = p1 + d; the pixel is read from q and all masks (skin, face, clothes) at q. After skin smoothing/whitening the
+ *   clothes step blends towards the same 16-tap bilateral mean (rho_c, sigma 0.05, taps from the warped image) with
+ *   k = 0.7 * s * Cm(q). With no legs, restores or clothes the output is bit-identical to plan 3.
  * Output is 8-bit, rounded.
  */
 object BeautyMath {
     private const val SIGMA2 = 2f * 0.08f * 0.08f
+    private const val CLOTHES_SIGMA2 = 2f * 0.05f * 0.05f
+    private const val CLOTHES_GAIN = 0.7f
     private const val SMOOTH_MAX = 0.85f
     private const val WHITEN_GAIN = 0.18f
     private const val WHITEN_BLUE = 0.04f
@@ -42,6 +50,8 @@ object BeautyMath {
         if (plan.isIdentity) return src.copyOf()
         val n = w * h
         val ops = plan.pixelOps(w, h)
+        val legs = plan.legs
+        val dots = plan.pixelRestores(w, h)
         // Step 1: warp into float RGB (0..1), planar.
         val buf = FloatArray(n * 3)
         val d = FloatArray(2)
@@ -55,7 +65,7 @@ object BeautyMath {
         val tmp = FloatArray(3)
         val masks = plan.masks
         // Displacement of every output pixel (person factor included), kept for the mask lookups of steps 3-4.
-        val disp = if (ops.isEmpty()) null else FloatArray(2 * n)
+        val disp = if (ops.isEmpty() && legs == null) null else FloatArray(2 * n)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val o = 3 * (y * w + x)
@@ -63,8 +73,19 @@ object BeautyMath {
                     buf[o] = planar[o]; buf[o + 1] = planar[o + 1]; buf[o + 2] = planar[o + 2]
                     continue
                 }
-                val person = if (masks == null) 1f else samplePlane(masks, masks.person, (x + 0.5f) / w, (y + 0.5f) / h)
-                WarpField.displacement(x + 0.5f, y + 0.5f, ops, d, person)
+                // Formula 5: p -> p1 = legInverse(p) -> d = sum(ops)(p1) * person(p1) * (1 - restore(p1)); q = p1 + d.
+                val px = x + 0.5f
+                var py = y + 0.5f
+                var legShift = 0f
+                if (legs != null) {
+                    val p1y = legInverse(py, legs, h)
+                    legShift = p1y - py
+                    py = p1y
+                }
+                var factor = if (masks == null) 1f else samplePlane(masks, masks.person, px / w, py / h)
+                if (dots.isNotEmpty()) factor *= 1f - restoreAt(px, py, dots)
+                WarpField.displacement(px, py, ops, d, factor)
+                d[1] += legShift
                 disp[2 * (y * w + x)] = d[0]
                 disp[2 * (y * w + x) + 1] = d[1]
                 // q = p + d (continuous); index coordinate = q - 0.5 = x + d.
@@ -74,21 +95,24 @@ object BeautyMath {
         }
         val doSkin = masks != null &&
             (plan.smoothAll != 0f || plan.whitenAll != 0f || plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f })
+        val doClothes = plan.hasClothes
         val out = IntArray(n)
         val rho = plan.radiusPx(w, h)
+        val rhoC = plan.clothesRadiusPx(w, h)
         val tap = FloatArray(3)
+        val mean = FloatArray(3)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val o = 3 * (y * w + x)
                 var r = buf[o]
                 var g = buf[o + 1]
                 var b = buf[o + 2]
+                // Masks belong to the source pixel shown here: q = p + d(p) (leg remap included).
+                val dx = disp?.get(2 * (y * w + x)) ?: 0f
+                val dy = disp?.get(2 * (y * w + x) + 1) ?: 0f
+                val u = (x + dx + 0.5f) / w
+                val v = (y + dy + 0.5f) / h
                 if (doSkin && masks != null) {
-                    // Masks belong to the source pixel shown here: q = p + d(p).
-                    val dx = disp?.get(2 * (y * w + x)) ?: 0f
-                    val dy = disp?.get(2 * (y * w + x) + 1) ?: 0f
-                    val u = (x + dx + 0.5f) / w
-                    val v = (y + dy + 0.5f) / h
                     val m = samplePlane(masks, masks.skin, u, v)
                     if (m > 0f) {
                         val id = sampleFaceId(masks, u, v)
@@ -105,23 +129,11 @@ object BeautyMath {
                             }
                         }
                         if (smooth != 0f) {
-                            var sr = r
-                            var sg = g
-                            var sb = b
-                            var sw = 1f
-                            for (t in TAPS) {
-                                sample(buf, w, h, x + t[0] * rho, y + t[1] * rho, tap)
-                                val dr = tap[0] - r
-                                val dg = tap[1] - g
-                                val db = tap[2] - b
-                                val wt = exp(-(dr * dr + dg * dg + db * db) / SIGMA2)
-                                sr += wt * tap[0]; sg += wt * tap[1]; sb += wt * tap[2]
-                                sw += wt
-                            }
+                            bilateral(buf, w, h, x, y, rho, SIGMA2, r, g, b, tap, mean)
                             val k = SMOOTH_MAX * smooth / 100f * m
-                            r += (sr / sw - r) * k
-                            g += (sg / sw - g) * k
-                            b += (sb / sw - b) * k
+                            r += (mean[0] - r) * k
+                            g += (mean[1] - g) * k
+                            b += (mean[2] - b) * k
                         }
                         if (whiten != 0f) {
                             val t = whiten / 100f * m
@@ -132,10 +144,71 @@ object BeautyMath {
                         }
                     }
                 }
-                out[y * w + x] = (0xFF shl 24) or (to8(r) shl 16) or (to8(g) shl 8) or to8(b)
+                if (doClothes && masks != null) {
+                    // Formula 7: after skin smoothing/whitening, taps from the warped image, k = 0.7 s Cm(q).
+                    val cm = samplePlane(masks, masks.clothes, u, v)
+                    if (cm > 0f) {
+                        bilateral(buf, w, h, x, y, rhoC, CLOTHES_SIGMA2, r, g, b, tap, mean)
+                        val k = CLOTHES_GAIN * plan.clothes * cm
+                        r += (mean[0] - r) * k
+                        g += (mean[1] - g) * k
+                        b += (mean[2] - b) * k
+                    }
+                }
+                out[y * w + x] =(0xFF shl 24) or (to8(r) shl 16) or (to8(g) shl 8) or to8(b)
             }
         }
         return out
+    }
+
+    /**
+     * Formula 4 inverse, in pixels of an image of height [h]: output y -> intermediate y (x is unchanged).
+     * y0 = legs.y0 h, ya = legs.ya h, y1 = y0 + (ya - y0) f; y < y0: y; y < y1: y0 + (y - y0) / f;
+     * else ya + (y - y1) (h - ya) / (h - y1).
+     */
+    fun legInverse(y: Float, legs: LegRemap, h: Int): Float {
+        val hh = h.toFloat()
+        val y0 = legs.y0 * hh
+        val ya = legs.ya * hh
+        val y1 = y0 + (ya - y0) * legs.f
+        if (y < y0) return y
+        if (y < y1) return y0 + (y - y0) / legs.f
+        if (hh - y1 <= 0f) return y
+        return ya + (y - y1) * (hh - ya) / (hh - y1)
+    }
+
+    /** restore(p) = min(1, sum_j w(|p - c_j|, r_j)) over [dots] given in pixels. */
+    fun restoreAt(x: Float, y: Float, dots: List<RestoreDot>): Float {
+        var s = 0f
+        for (d in dots) s += WarpField.weight(hypot(x - d.cx, y - d.cy), d.r)
+        return min(1f, s)
+    }
+
+    /**
+     * Edge-preserving mean of the 16 taps around pixel (x, y) (index coordinates) of [buf], taps at [rho] pixels,
+     * range weight exp(-|tap - c|^2 / sigma2) against the centre colour (cr, cg, cb) (the centre has weight 1).
+     * Used by skin smoothing (sigma2 = 2 * 0.08^2) and clothes smoothing (2 * 0.05^2). Result in out[0..2].
+     */
+    private fun bilateral(
+        buf: FloatArray, w: Int, h: Int, x: Int, y: Int, rho: Float, sigma2: Float,
+        cr: Float, cg: Float, cb: Float, tap: FloatArray, out: FloatArray,
+    ) {
+        var sr = cr
+        var sg = cg
+        var sb = cb
+        var sw = 1f
+        for (t in TAPS) {
+            sample(buf, w, h, x + t[0] * rho, y + t[1] * rho, tap)
+            val dr = tap[0] - cr
+            val dg = tap[1] - cg
+            val db = tap[2] - cb
+            val wt = exp(-(dr * dr + dg * dg + db * db) / sigma2)
+            sr += wt * tap[0]; sg += wt * tap[1]; sb += wt * tap[2]
+            sw += wt
+        }
+        out[0] = sr / sw
+        out[1] = sg / sw
+        out[2] = sb / sw
     }
 
     private fun to8(v: Float): Int = (v.coerceIn(0f, 1f) * 255f).roundToInt()

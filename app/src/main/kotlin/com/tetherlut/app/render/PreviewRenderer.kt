@@ -39,6 +39,9 @@ class PreviewRenderer(
     private var imageDirty = false
     private var input = RenderInput(EditParams.DEFAULT, null, null)
     private var original = false
+    private var zoom = 1f // viewport: zoom >= 1 and the image centre's offset from the view centre (view px)
+    private var panX = 0f
+    private var panY = 0f
 
     // GL thread only.
     private var shader: ColorShader? = null
@@ -54,6 +57,7 @@ class PreviewRenderer(
     private var beautyFailureReported = false // onBeautyFailed called (once per renderer)
     private var masks: GlSkinMasks? = null
     private var masksSource: SkinMasks? = null
+    private var warpData: GlWarpData? = null // ops + restore textures of the plan in beautyTexture
     private var beautyTexture = 0 // last beauty output, valid while beautyDrawn is set
     private var beautyDrawn: BeautyPlan? = null // plan whose result is in beautyTexture (for the current image)
 
@@ -72,6 +76,19 @@ class PreviewRenderer(
 
     fun setParams(p: EditParams, lut: CubeLut?) = setInput(RenderInput(p, lut, null))
 
+    /**
+     * Zoom (>= 1) and pan of the preview: [panX]/[panY] = offset of the image centre from the view centre in view px
+     * (y down). The editor keeps the image covering the view (see `ViewTransform`).
+     */
+    fun setViewport(zoom: Float, panX: Float, panY: Float) {
+        synchronized(lock) {
+            this.zoom = zoom
+            this.panX = panX
+            this.panY = panY
+        }
+        requestRender()
+    }
+
     fun showOriginal(on: Boolean) {
         synchronized(lock) { original = on }
         requestRender()
@@ -87,6 +104,7 @@ class PreviewRenderer(
         beautyFailed = false
         masks = null
         masksSource = null
+        warpData = null // names died with the old context
         beautyTexture = 0
         beautyDrawn = null
         synchronized(lock) { imageDirty = image != null }
@@ -103,7 +121,13 @@ class PreviewRenderer(
         val p: EditParams
         val wantedLut: CubeLut?
         val beauty: BeautyPlan?
+        val z: Float
+        val px: Float
+        val py: Float
         synchronized(lock) {
+            z = zoom
+            px = panX
+            py = panY
             bitmap = image
             upload = imageDirty
             imageDirty = false
@@ -146,14 +170,12 @@ class PreviewRenderer(
         if (s == null) return
         if (srcTexture == 0 || viewW == 0 || viewH == 0) return
 
-        // Fit inside the view; quad corner (0,0) = image top-left = NDC top-left.
-        val imageAspect = imageW.toFloat() / imageH
-        val viewAspect = viewW.toFloat() / viewH
-        val sx = if (imageAspect > viewAspect) 1f else imageAspect / viewAspect
-        val sy = if (imageAspect > viewAspect) viewAspect / imageAspect else 1f
+        // Fit inside the view, zoomed and panned (same math as the editor's touch transform); quad corner (0,0) =
+        // image top-left = NDC top-left.
+        val rect = ViewportMath.imageRect(viewW, viewH, imageW, imageH, z, px, py)
         s.draw(
             colorSrc, glLut, p,
-            posRect = floatArrayOf(-sx, sy, sx, -sy),
+            posRect = ViewportMath.ndcRect(rect, viewW, viewH),
             texRect = floatArrayOf(offset, offset, offset + imageW, offset + imageH),
         )
     }
@@ -173,10 +195,14 @@ class PreviewRenderer(
                 masks = GlSkinMasks.upload(plan.masks!!)
                 masksSource = plan.masks
             }
+            // Ops (and restore dots) of this plan as RGBA32F textures; the previous plan's are dropped first.
+            warpData?.delete()
+            warpData = null
+            warpData = if (u.opCount > 0) GlWarpData.upload(u) else null
             drainGlErrors() // drop stale errors so the check below is ours
             // Quad corner (0,0) = framebuffer row 0 = texel row 0 = image top row, as in a source texture.
             // Masks kept from an earlier plan must not be used by a plan without masks (person factor 1).
-            val t = bp.run(u, if (u.hasMasks) masks else null, srcTexture, 0, 0, -1, -1, imageW + 2, imageH + 2)
+            val t = bp.run(u, if (u.hasMasks) masks else null, warpData, srcTexture, 0, 0, -1, -1, imageW + 2, imageH + 2)
             val err = GLES30.glGetError()
             check(err == GLES30.GL_NO_ERROR) {
                 "Lỗi GL 0x${Integer.toHexString(err)} ở lượt làm đẹp xem trước (${imageW}x$imageH)"

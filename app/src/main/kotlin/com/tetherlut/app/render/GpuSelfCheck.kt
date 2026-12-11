@@ -3,8 +3,10 @@ package com.tetherlut.app.render
 import android.graphics.Bitmap
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.beauty.BeautyMath
 import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.beauty.LegRemap
 import com.tetherlut.edit.beauty.SkinMasks
 import com.tetherlut.edit.beauty.Vec2
 import com.tetherlut.edit.beauty.WarpOp
@@ -20,7 +22,10 @@ import kotlin.random.Random
  * sets plus one run with 16-pixel tiles to catch seams (tolerance 3). Beauty: [BeautyMath] then [ColorMath] on a
  * 64x64 image with a hand-made plan (1 Scale + 1 Move, skin mask on the left half, a feathered face-id square,
  * a person mask that fades out under the Move, smooth 80, whiten 60), once whole and once with 24-pixel tiles
- * (tolerance 6). [Result.detail] is ready to log after
+ * (tolerance 6). A second beauty plan ("dáng": 2 Moves + 1 Scale read from the ops texture, leg remap, 3 restore dots,
+ * clothes smoothing after skin smoothing) is checked the same way, whole and in 24-pixel tiles (tolerance 6), so the
+ * ops/restore textures, the leg uniforms and the clothes pass are compared with `BeautyMath` too.
+ * [Result.detail] is ready to log after
  * "GPU tự kiểm: ": "OK (sai số tối đa N)" or "LỆCH …" with the failing case, pixel and both colors.
  * [Result.maxDiff] is -1 when the GPU could not render at all.
  */
@@ -40,6 +45,7 @@ object GpuSelfCheck {
         val input: RenderInput,
         val maxTile: Int?,
         val tolerance: Int,
+        val textured: Boolean = false,
     )
 
     suspend fun run(r: OffscreenRenderer): Result {
@@ -49,8 +55,8 @@ object GpuSelfCheck {
         try {
             for (case in cases()) {
                 val n = case.size
-                val (pixels, bitmap) = images.getOrPut(n) {
-                    val px = testImage(n)
+                val (pixels, bitmap) = images.getOrPut(if (case.textured) -n else n) {
+                    val px = if (case.textured) bodyImage(n) else testImage(n)
                     px to Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
                 }
                 val gpu = if (case.maxTile == null) r.render(bitmap, case.input) else r.renderTiled(bitmap, case.input, case.maxTile)
@@ -112,6 +118,7 @@ object GpuSelfCheck {
             Case(name, SIZE, RenderInput(p, lut, null), tile, TOLERANCE)
         // Sharpening reads the 3x3 neighborhood of the beauty output, so the tiled case also tests that seam.
         val beauty = RenderInput(params(Adjust.SHARPNESS to 40f, Adjust.EXPOSURE to 10f), null, beautyPlan())
+        val body = RenderInput(params(Adjust.SHARPNESS to 40f, Adjust.EXPOSURE to 10f), null, bodyPlan())
         return listOf(
             color("mặc định", EditParams.DEFAULT, null, null),
             color("phơi sáng+tương phản+bão hòa", exposure, null, null),
@@ -120,6 +127,64 @@ object GpuSelfCheck {
             color("nét+giảm nhiễu+LUT Ấm áp 70, khối $SMALL_TILE", detail, warm, SMALL_TILE),
             Case("làm đẹp (phóng+dời, mịn 80, trắng 60)", BEAUTY_SIZE, beauty, null, BEAUTY_TOLERANCE),
             Case("làm đẹp, khối $BEAUTY_TILE", BEAUTY_SIZE, beauty, BEAUTY_TILE, BEAUTY_TOLERANCE),
+            Case("dáng (thân+kéo chân+khôi phục+là áo)", BEAUTY_SIZE, body, null, BEAUTY_TOLERANCE, true),
+            Case("dáng, khối $BEAUTY_TILE", BEAUTY_SIZE, body, BEAUTY_TILE, BEAUTY_TOLERANCE, true),
+        )
+    }
+
+    /**
+     * Hand-made "body" plan for the 64x64 image: three non-overlapping ops (Move +1.5 px at (18,30) R 9, Move -1.5 px
+     * at (46,28) R 9, Scale 0.12 at (32,44) R 8), a leg remap (y0 0.6, ya 0.85, f 1.08: largest shift 1.28 px), three
+     * restore dots (two cancel part of the Moves, one the Scale), skin smoothing/whitening on the left half (rho 1 px)
+     * and clothes smoothing 0.8 (rho_c 1.5 px) over cells x 6..26 / y 14..30, so the clothes region crosses the skin
+     * edge (the clothes centre colour must be the post-skin one). Person: 255 on cells 4..27 with a 128 ramp.
+     * `marginPx` is 8 (+1 for the colour pass), so 24-pixel tiles keep a 6-pixel step. Masks are 32x32.
+     */
+    internal fun bodyPlan(): BeautyPlan {
+        val s = BEAUTY_SIZE.toFloat()
+        val ops = listOf(
+            WarpOp.Move(Vec2(18f / s, 30f / s), 9f / s, Vec2(1.5f / s, 0f)),
+            WarpOp.Move(Vec2(46f / s, 28f / s), 9f / s, Vec2(-1.5f / s, 0f)),
+            WarpOp.Scale(Vec2(32f / s, 44f / s), 8f / s, 0.12f),
+        )
+        val mw = BEAUTY_SIZE / 2
+        val skin = ByteArray(mw * mw) { if (it % mw < mw / 2) 255.toByte() else 0 }
+        val faceId = ByteArray(mw * mw) { if (it % mw in 4..11 && it / mw in 4..11) 1 else 0 }
+        val ramp = intArrayOf(40, 128, 255, 255, 255, 255, 128, 40)
+        val faceWeight = ByteArray(mw * mw) {
+            val x = it % mw
+            val y = it / mw
+            if (x in 4..11 && y in 4..11) minOf(ramp[x - 4], ramp[y - 4]).toByte() else 0
+        }
+        val person = ByteArray(mw * mw) {
+            val x = it % mw
+            when (x) {
+                in 4..27 -> 255
+                3, 28 -> 128
+                else -> 0
+            }.toByte()
+        }
+        val clothes = ByteArray(mw * mw) {
+            val x = it % mw
+            val y = it / mw
+            when {
+                y !in 14..30 || x !in 6..26 -> 0
+                x == 6 || x == 26 -> 128
+                else -> 255
+            }.toByte()
+        }
+        return BeautyPlan(
+            ops, SkinMasks(mw, mw, skin, faceId, faceWeight, person, clothes),
+            smoothAll = 50f, whitenAll = 30f,
+            smoothFace = floatArrayOf(80f), whitenFace = floatArrayOf(10f),
+            radiusNorm = 1f / s,
+            legs = LegRemap(0.6f, 0.85f, 1.08f),
+            restores = listOf(
+                RestoreDot(20f / s, 30f / s, 5f / s),
+                RestoreDot(46f / s, 27f / s, 3.5f / s),
+                RestoreDot(36f / s, 44f / s, 3f / s),
+            ),
+            clothes = 0.8f, clothesRadiusNorm = 1.5f / s,
         )
     }
 
@@ -135,7 +200,7 @@ object GpuSelfCheck {
      * - person: a band of 100 on cell rows 12..13 through the Scale's centre and a fade to 0 from cell column 20
      *   (under the Move's right part), so the warp is scaled by the person factor.
      */
-    private fun beautyPlan(): BeautyPlan {
+    internal fun beautyPlan(): BeautyPlan {
         val s = BEAUTY_SIZE.toFloat()
         val ops = listOf(
             WarpOp.Scale(Vec2(20.3f / s, 24.7f / s), 9.5f / s, 0.15f),
@@ -168,8 +233,22 @@ object GpuSelfCheck {
         )
     }
 
+    /**
+     * [testImage] with a low-contrast textured patch (mid grey 120 plus seeded noise of +-20, about 0.08) under the
+     * clothes mask (pixels x 10..54, y 26..62), so clothes smoothing visibly changes the output.
+     */
+    internal fun bodyImage(size: Int): IntArray {
+        val px = testImage(size)
+        val rnd = Random(77)
+        for (y in 26..62) for (x in 10..54) {
+            val n = rnd.nextInt(-20, 21)
+            px[y * size + x] = (255 shl 24) or ((120 + n) shl 16) or ((124 + rnd.nextInt(-20, 21)) shl 8) or (130 + rnd.nextInt(-20, 21))
+        }
+        return px
+    }
+
     /** Top: color gradient. Bottom-left: 4x4 black/white checker (hard edges). Bottom-right: seeded noise. */
-    private fun testImage(size: Int): IntArray {
+    internal fun testImage(size: Int): IntArray {
         val rnd = Random(20261210)
         val step = 256 / size
         val px = IntArray(size * size)

@@ -74,8 +74,12 @@ import com.tetherlut.app.render.PreviewRenderer
 import com.tetherlut.app.render.RenderInput
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.PushStroke
+import com.tetherlut.edit.RestoreDot
+import com.tetherlut.edit.beauty.BeautyPlanner
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Session
+import com.tetherlut.edit.session.SessionOps
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -94,6 +98,9 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     val saving by vm.saving.collectAsState()
     val faceScan by vm.faceScan.collectAsState()
     val face by vm.face.collectAsState()
+    val person by vm.person.collectAsState()
+    val inpainting by vm.inpaintProgress.collectAsState()
+    val tools = remember { ToolState() }
     val analysisStatus by app.analysis.status.collectAsState()
     val detecting by vm.savingDetect.collectAsState()
     val context = LocalContext.current
@@ -102,6 +109,12 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     // Chạy lại mỗi lần quay về màn này (vd. từ Thư viện LUT).
     LaunchedEffect(Unit) { vm.refreshLuts() }
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(Unit) { vm.patchAdded.collect { tools.pendingPatchId = it } }
+    // Đổi ảnh: công cụ và vạch điểm chân của ảnh cũ không còn nghĩa.
+    LaunchedEffect(photoId) {
+        tools.exit()
+        tools.legEditing = false
+    }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -149,7 +162,15 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
                 if (supportsGles3(context)) {
-                    PreviewSurface(app, preview, previewState, faceScan, face, onSwipe = vm::go)
+                    PreviewSurface(
+                        app, preview, previewState, faceScan, face, tools,
+                        legStart = p?.legStart,
+                        busy = inpainting != null,
+                        onSwipe = vm::go,
+                        onPush = vm::addPush,
+                        onRestore = vm::addRestores,
+                        onLegStart = vm::setLegStart,
+                    )
                 } else {
                     CenterMessage(stringResource(R.string.preview_gles3_missing))
                 }
@@ -172,7 +193,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
             }
             when (tab) {
                 0 -> ColorTab(vm, s, photoId, p, preview, onOpenLuts)
-                2 -> BeautyPanel(vm, s, photoId, p, faceScan, face)
+                2 -> BeautyPanel(vm, s, photoId, p, faceScan, face, person, tools, preview?.takeIf { it.photoId == photoId })
                 else -> Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                     Adjust.color.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
                 }
@@ -274,7 +295,13 @@ private fun PreviewSurface(
     state: PreviewState?,
     scan: FaceScan?,
     face: Int?,
+    tools: ToolState,
+    legStart: Float?,
+    busy: Boolean,
     onSwipe: (Int) -> Unit,
+    onPush: (PushStroke) -> Unit,
+    onRestore: (List<RestoreDot>) -> Unit,
+    onLegStart: (Float?) -> Unit,
 ) {
     val context = LocalContext.current
     var glError by remember { mutableStateOf(false) }
@@ -311,28 +338,49 @@ private fun PreviewSurface(
     LaunchedEffect(image) { image?.let { renderer.setImage(it.full) } }
     // Kế hoạch làm đẹp chỉ dùng cho đúng ảnh của nó (khi vuốt, ảnh mới có thể nạp sau thông số mới).
     val beauty = state?.beauty?.takeIf { it.photoId == image?.photoId }?.plan
-    LaunchedEffect(state, beauty) { state?.let { renderer.setInput(RenderInput(it.params, it.lut, beauty)) } }
+    // I2: khi tô vùng xóa, xem trước không kèm làm đẹp (nét đỏ nằm trên toạ độ gốc mà InpaintRunner dùng).
+    val previewBeauty = BrushLogic.previewBeauty(beauty, tools.tool)
+    LaunchedEffect(state, previewBeauty) { state?.let { renderer.setInput(RenderInput(it.params, it.lut, previewBeauty)) } }
     val swipe by rememberUpdatedState(onSwipe)
+    // Phóng/dời của chế độ công cụ: gửi cho renderer (zoom về 1 khi thoát công cụ).
+    LaunchedEffect(tools.zoom, tools.panX, tools.panY) { renderer.setViewport(tools.zoom, tools.panX, tools.panY) }
+    val toolActive = tools.tool != null
+    // Xóa vật thể xong: bỏ vùng tô đỏ chỉ khi ảnh xem trước đã có mảnh vá mới (điểm ảnh đã vá đang hiện).
+    val patchKey = image?.patchKey
+    LaunchedEffect(patchKey, tools.pendingPatchId) { patchKey?.let { tools.onPreviewPatches(it) } }
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-        Box(
-            Modifier
-                .matchParentSize()
-                .pointerInput(renderer) {
-                    detectHoldAndSwipe(
-                        onHold = {
-                            holding = it
-                            renderer.showOriginal(it)
-                        },
-                        onSwipe = { swipe(it) },
-                    )
-                },
-        )
+        if (toolActive && image != null) {
+            // Chế độ công cụ: một ngón = công cụ, hai ngón = phóng/dời; không giữ-xem-gốc, không vuốt chuyển ảnh.
+            BrushOverlay(
+                tools, image.full.width, image.full.height, busy, beauty?.legs,
+                onPush = onPush, onRestore = onRestore,
+            )
+        } else {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .pointerInput(renderer) {
+                        detectHoldAndSwipe(
+                            onHold = {
+                                holding = it
+                                renderer.showOriginal(it)
+                            },
+                            onSwipe = { swipe(it) },
+                        )
+                    },
+            )
+        }
         // Lớp chồng chỉ vẽ, không nhận chạm: giữ-xem-ảnh-gốc và vuốt vẫn chạy.
         val current = scan?.takeIf { image != null && it.photoId == image.photoId }
         val faces = current?.result?.first?.faces.orEmpty()
-        if (image != null && !holding && !glError && faces.isNotEmpty()) {
+        if (image != null && tools.legEditing && !toolActive && !holding) {
+            // Vạch kéo được chỉ chặn chạm quanh vạch; chỗ khác vẫn giữ-xem-gốc / vuốt.
+            val auto = BeautyPlanner.autoLegStart(current?.result?.first?.bodies.orEmpty())
+            LegStartHandle(image.full.width, image.full.height, legStart ?: auto, onCommit = { onLegStart(it) })
+        }
+        if (image != null && !holding && !glError && !toolActive && faces.isNotEmpty()) {
             FaceMarkers(faces, image.full.width, image.full.height, selected = face)
         }
         if (current?.status == AnalysisStatus.RUNNING) {

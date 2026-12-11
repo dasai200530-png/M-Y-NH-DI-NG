@@ -10,18 +10,18 @@ import java.io.File
 
 object ImageLoader {
     /** Decodes with a power-of-two sample so the long edge is >= [maxLongEdge] only when needed; result is oriented ARGB_8888. */
-    fun decodeSampled(file: File, maxLongEdge: Int): Bitmap {
+    fun decodeSampled(file: File, maxLongEdge: Int, mutable: Boolean = false): Bitmap {
         val (w, h) = bounds(file)
         var sample = 1
         while (maxOf(w, h) / (sample * 2) >= maxLongEdge) sample *= 2
-        return decode(file, sample, false)
+        return decode(file, sample, false, mutable)
     }
 
     /** Decodes with the sample size from [com.tetherlut.edit.render.ExportSizing]; returns the bitmap and the sample size used. */
-    fun decodeForExport(file: File, maxPixels: Long): Pair<Bitmap, Int> {
+    fun decodeForExport(file: File, maxPixels: Long, mutable: Boolean = false): Pair<Bitmap, Int> {
         val (w, h) = bounds(file)
         val sample = com.tetherlut.edit.render.ExportSizing.sampleSize(w, h, maxPixels)
-        return decode(file, sample, true) to sample
+        return decode(file, sample, true, mutable) to sample
     }
 
     private fun bounds(file: File): Pair<Int, Int> {
@@ -31,10 +31,11 @@ object ImageLoader {
         return o.outWidth to o.outHeight
     }
 
-    private fun decode(file: File, sample: Int, strict: Boolean): Bitmap {
+    private fun decode(file: File, sample: Int, strict: Boolean, mutable: Boolean = false): Bitmap {
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            inMutable = mutable
             inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
         }
         val bmp = BitmapFactory.decodeFile(file.path, opts)

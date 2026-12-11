@@ -3,6 +3,9 @@ package com.tetherlut.edit.session
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.LutRef
+import com.tetherlut.edit.PatchRef
+import com.tetherlut.edit.PushStroke
+import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.resolve
 
 object SessionOps {
@@ -29,6 +32,31 @@ object SessionOps {
             }
         }
 
+    const val MAX_PUSHES = 64
+    const val MAX_RESTORES = 256
+
+    /** Adds a push stroke as one history entry; returns [s] unchanged once [MAX_PUSHES] strokes exist. */
+    fun addPush(s: Session, photoId: String, stroke: PushStroke): Session {
+        if (s.photos.getValue(photoId).layer.pushes.size >= MAX_PUSHES) return s
+        return edit(s, EditTarget.PHOTO, photoId) { it.copy(pushes = it.pushes + stroke) }
+    }
+
+    /** Adds restore dots as one history entry, keeping at most [MAX_RESTORES] (extra dots are dropped). */
+    fun addRestores(s: Session, photoId: String, dots: List<RestoreDot>): Session {
+        val cur = s.photos.getValue(photoId).layer.restores
+        val merged = (cur + dots).take(MAX_RESTORES)
+        if (merged == cur) return s
+        return edit(s, EditTarget.PHOTO, photoId) { it.copy(restores = merged) }
+    }
+
+    fun addPatch(s: Session, photoId: String, ref: PatchRef): Session =
+        edit(s, EditTarget.PHOTO, photoId) { it.copy(patches = it.patches + ref) }
+
+    fun removePatch(s: Session, photoId: String, id: String): Session {
+        if (s.photos.getValue(photoId).layer.patches.none { it.id == id }) return s
+        return edit(s, EditTarget.PHOTO, photoId) { l -> l.copy(patches = l.patches.filter { it.id != id }) }
+    }
+
     fun undo(s: Session, photoId: String): Session {
         val p = s.photos[photoId] ?: return s
         val (history, layer) = p.history.undo() ?: return s
@@ -43,7 +71,8 @@ object SessionOps {
 
     /**
      * Moves the photo's own values and LUT up into its scene layer (photo layer overrides). Per-face overrides stay
-     * on the photo (face indices only mean something within one photo), so a photo with them stays edited.
+     * on the photo (face indices only mean something within one photo), so a photo with them stays edited. The same
+     * holds for per-person values, legStart (R8) and for push strokes, restore dots and patches.
      */
     fun applyPhotoToScene(s: Session, photoId: String): Session {
         val p = s.photos.getValue(photoId)
@@ -51,10 +80,20 @@ object SessionOps {
         val merged = EditLayer(
             lutId = p.layer.lutId ?: scene.layer.lutId,
             values = scene.layer.values + p.layer.values,
+            legStart = scene.layer.legStart,
         )
         return s.copy(
             scenes = s.scenes.map { if (it.id == scene.id) it.copy(layer = merged) else it },
-            photos = s.photos + (photoId to p.copy(layer = EditLayer(faces = p.layer.faces))),
+            photos = s.photos + (photoId to p.copy(
+                layer = EditLayer(
+                    faces = p.layer.faces,
+                    legStart = p.layer.legStart,   // photo geometry like faces (R8); LEG_LENGTHEN's value still moves up
+                    people = p.layer.people,
+                    pushes = p.layer.pushes,
+                    restores = p.layer.restores,
+                    patches = p.layer.patches,
+                ),
+            )),
         )
     }
 

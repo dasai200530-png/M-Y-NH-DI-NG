@@ -16,6 +16,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.MaterialTheme
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.beauty.AnalysisStatus
+import com.tetherlut.app.beauty.BeautyNeeds
+import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
@@ -46,6 +48,7 @@ class Thumbnails(private val app: TetherApp) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private val gate = Semaphore(2)
+    private val upgradeTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     @Volatile private var lastError: String? = null
 
@@ -66,7 +69,15 @@ class Thumbnails(private val app: TetherApp) {
     private suspend fun load(session: Session, photoId: String): Bitmap? {
         val photo = session.photos[photoId] ?: return null
         val params = SessionOps.resolvedParams(session, photoId)
-        val analysisKey = if (RenderKeys.hasBeauty(params)) app.analysis.cachedKey(session.id, photoId) else null
+        val hasBeauty = RenderKeys.hasBeauty(params)
+        // Cần dáng người (R5, cùng quy tắc với màn sửa và Lưu) mà kết quả đã lưu là v1: phân tích lại một lần.
+        // Tối đa một lần mỗi ảnh trong một lần chạy app: nếu lần đó lỗi (vẫn v1) thì không thử lại mỗi lần dựng ảnh nhỏ.
+        if (hasBeauty && BeautyNeeds.needBodies(params) && app.analysis.needsBodyUpgrade(session.id, photoId) &&
+            upgradeTried.add("${session.id}/$photoId")
+        ) {
+            app.analysis.get(session.id, photoId, File(app.store.sessionDir(session.id), photo.file), needBodies = true)
+        }
+        val analysisKey = if (hasBeauty) app.analysis.cachedKey(session.id, photoId) else null
         val (key, lut) = app.withLuts { l -> RenderKeys.of(params, l.entries) { analysisKey } to params.lutId?.let { l.get(it) } }
         val dir = File(app.store.sessionDir(session.id), "thumbs")
         val file = File(dir, "${photoId}_${sha16(key)}.jpg")
@@ -82,7 +93,7 @@ class Thumbnails(private val app: TetherApp) {
             // Khóa có làm đẹp mà không dựng được kế hoạch: chỉ hiện bản chỉnh màu, không cache dưới khóa làm đẹp
             // (cả đĩa lẫn bộ nhớ), để lần sau thử lại.
             val cacheable = analysisKey == null || beauty != null
-            val bmp = render(File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, file.takeIf { cacheable })
+            val bmp = render(session.id, photoId, File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, file.takeIf { cacheable })
             if (bmp != null && cacheable) memory.put(file.path, bmp)
             bmp
         }
@@ -99,13 +110,19 @@ class Thumbnails(private val app: TetherApp) {
     }
 
     private suspend fun render(
+        sessionId: String,
+        photoId: String,
         original: File,
         params: EditParams,
         lut: CubeLut?,
         beauty: BeautyPlan?,
         target: File?,
     ): Bitmap? {
-        val src = scaled(ImageLoader.decodeSampled(original, SIZE))
+        // Mảnh vá dán lên ảnh đã xoay và thu nhỏ, trước lượt dựng.
+        val src = PatchApplier.apply(
+            scaled(ImageLoader.decodeSampled(original, SIZE, params.patches.isNotEmpty())),
+            photoId, params.patches, app.patchStore(sessionId), app::log,
+        ).bitmap
         val out = try {
             app.renderer().render(src, RenderInput(params, lut, beauty))
         } catch (e: CancellationException) {

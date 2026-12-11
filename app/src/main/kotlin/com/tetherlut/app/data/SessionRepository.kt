@@ -1,6 +1,7 @@
 package com.tetherlut.app.data
 
 import com.tetherlut.edit.beauty.AnalysisStore
+import com.tetherlut.edit.inpaint.PatchStore
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.SceneRules
 import com.tetherlut.edit.session.Session
@@ -98,7 +99,9 @@ class SessionRepository(
             val dir = store.sessionDir(s.id)
             val thumbs = File(dir, "thumbs").listFiles().orEmpty()
             val analysis = AnalysisStore(dir, log)
+            val patches = PatchStore(dir, log)
             for (pid in expired) {
+                patches.deletePhoto(pid)
                 val p = s.photos.getValue(pid)
                 if (!File(dir, p.file).delete()) log("Không xóa được ảnh gốc ${p.file} của buổi ${s.id}")
                 thumbs.filter { it.name.startsWith("${pid}_") }.forEach { it.delete() }
