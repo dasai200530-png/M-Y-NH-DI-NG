@@ -117,6 +117,24 @@ class EditorLogicTest {
     }
 
     @Test
+    fun `ap cho ca canh chi xet gia tri va LUT, chinh theo mat o lai anh`() {
+        val p = session.photos.getValue("p1")
+        assertFalse(EditorLogic.hasSceneEdit(p))
+        assertTrue(EditorLogic.hasSceneEdit(p.copy(layer = EditLayer().with(Adjust.CONTRAST, 3f))))
+        assertTrue(EditorLogic.hasSceneEdit(p.copy(layer = EditLayer().withLut(LutRef.None))))
+        val facesOnly = p.copy(layer = EditLayer().withFace(0, Adjust.FACE_SLIM, 40f))
+        assertFalse(EditorLogic.hasSceneEdit(facesOnly))
+        assertTrue(SessionOps.isEdited(facesOnly)) // chấm "đã sửa" ở lưới vẫn hiện
+        // Sau "Áp cho cả cảnh", ảnh chỉ còn chỉnh theo mặt: không còn gì để áp.
+        val s = SessionOps.edit(session, EditTarget.PHOTO, "p1") {
+            it.with(Adjust.CONTRAST, 3f).withFace(0, Adjust.FACE_SLIM, 40f)
+        }
+        val applied = SessionOps.applyPhotoToScene(s, "p1").photos.getValue("p1")
+        assertFalse(EditorLogic.hasSceneEdit(applied))
+        assertTrue(SessionOps.isEdited(applied))
+    }
+
+    @Test
     fun `thong bao loi luu`() {
         val vi = IllegalStateException("Không đủ bộ nhớ để xoay ảnh")
         assertEquals("Không đủ bộ nhớ để xoay ảnh", EditorLogic.saveErrorMessage(vi))

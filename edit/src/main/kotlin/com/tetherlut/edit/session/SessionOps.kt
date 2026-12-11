@@ -41,7 +41,10 @@ object SessionOps {
         return s.withPhoto(p.copy(layer = layer, history = history))
     }
 
-    /** Moves the photo's own edit up into its scene layer (photo layer overrides); the photo becomes unedited. */
+    /**
+     * Moves the photo's own values and LUT up into its scene layer (photo layer overrides). Per-face overrides stay
+     * on the photo (face indices only mean something within one photo), so a photo with them stays edited.
+     */
     fun applyPhotoToScene(s: Session, photoId: String): Session {
         val p = s.photos.getValue(photoId)
         val scene = sceneOf(s, photoId)
@@ -51,7 +54,7 @@ object SessionOps {
         )
         return s.copy(
             scenes = s.scenes.map { if (it.id == scene.id) it.copy(layer = merged) else it },
-            photos = s.photos + (photoId to p.copy(layer = EditLayer())),
+            photos = s.photos + (photoId to p.copy(layer = EditLayer(faces = p.layer.faces))),
         )
     }
 

@@ -76,7 +76,6 @@ import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Session
-import com.tetherlut.edit.session.SessionOps
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -183,7 +182,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 val isSaving = photoId in saving
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        enabled = photo != null && SessionOps.isEdited(photo),
+                        enabled = photo != null && EditorLogic.hasSceneEdit(photo),
                         onClick = vm::applyToScene,
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.btn_apply_scene)) }

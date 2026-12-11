@@ -21,11 +21,14 @@ import com.tetherlut.edit.beauty.BeautyPlan
 import com.tetherlut.edit.beauty.BeautyPlanner
 import com.tetherlut.edit.beauty.CategoryMask
 import com.tetherlut.edit.beauty.PhotoAnalysis
+import com.tetherlut.edit.beauty.SkinMask
+import com.tetherlut.edit.beauty.SkinMasks
 import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutGroup
 import com.tetherlut.edit.resolve
 import com.tetherlut.edit.session.EditTarget
+import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import java.io.File
@@ -113,6 +116,12 @@ object EditorLogic {
             }
         is SliderEdits.Action.CommitLater -> s
     }
+
+    /**
+     * Ảnh có chỉnh riêng mà "Áp cho cả cảnh" chuyển được lên cảnh (giá trị hoặc LUT); chỉnh theo khuôn mặt ở lại
+     * ảnh nên không tính (khác `SessionOps.isEdited`, vốn tính cả chỉnh theo mặt cho chấm "đã sửa").
+     */
+    fun hasSceneEdit(photo: Photo): Boolean = photo.layer.values.isNotEmpty() || photo.layer.lutId != null
 
     fun lutStatus(params: EditParams, lib: (String) -> LutEntry?): LutStatus {
         val id = params.lutId ?: return LutStatus.None
@@ -278,6 +287,8 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     private val _face = MutableStateFlow<Int?>(null)
 
+    @Volatile private var masksCache: Triple<PhotoAnalysis, CategoryMask, SkinMasks>? = null
+
     /** Khuôn mặt đang chọn ở tab Làm đẹp (null = "Tất cả"); chỉ dùng khi sửa ảnh. */
     val face: StateFlow<Int?> = _face.asStateFlow()
 
@@ -379,7 +390,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         viewModelScope.launch(safe) {
             repo.update(sessionId) { SessionOps.applyPhotoToScene(it, pid) }
             val photo = repo.observe(sessionId).value?.photos?.get(pid)
-            if (photo != null && !SessionOps.isEdited(photo)) _messages.tryEmit(app.getString(R.string.applied_to_scene))
+            if (photo != null && !EditorLogic.hasSceneEdit(photo)) _messages.tryEmit(app.getString(R.string.applied_to_scene))
         }
     }
 
@@ -505,6 +516,9 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             return
         }
         emit(FaceScan(pid, AnalysisStatus.RUNNING))
+        // Vuốt qua nhiều ảnh chưa phân tích: chờ một chút để lần vuốt tiếp hủy trước khi bắt đầu phân tích (việc đã
+        // bắt đầu chạy tiếp trong AnalysisRepository và xếp hàng trên luồng MediaPipe, làm chậm ảnh dừng lại).
+        delay(SCAN_DELAY_MS)
         val r = try {
             app.analysis.get(sessionId, pid, File(app.store.sessionDir(sessionId), file))
         } catch (e: CancellationException) {
@@ -522,13 +536,23 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val p = EditParams(null, inp.values, inp.faces)
         if (!BeautyLogic.hasBeauty(p)) return null
         return try {
-            BeautyPlanner.plan(analysis, mask, p)
+            BeautyPlanner.planWithMasks(analysis, masksFor(analysis, mask), p)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             app.log("Dựng kế hoạch làm đẹp ảnh ${inp.photoId} lỗi: $t")
             null
         }
+    }
+
+    /**
+     * Mặt nạ da dựng một lần cho mỗi kết quả phân tích và dùng lại trong mọi kế hoạch của ảnh đó, nên kéo thanh
+     * không dựng lại mặt nạ và PreviewRenderer không tải lại texture mặt nạ (chỉ gọi từ `beautyFor`, tuần tự).
+     */
+    private fun masksFor(analysis: PhotoAnalysis, mask: CategoryMask): SkinMasks {
+        masksCache?.let { (a, m, built) -> if (a === analysis && m === mask) return built }
+        return SkinMask.build(mask, analysis.faces, analysis.imageW, analysis.imageH)
+            .also { masksCache = Triple(analysis, mask, it) }
     }
 
     /** (khóa phân tích, kế hoạch) để Lưu có làm đẹp; null khi phân tích hoặc dựng kế hoạch lỗi (đã log). */
@@ -586,6 +610,9 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     private companion object {
         const val PREVIEW_EDGE = 2400
         const val THUMB_EDGE = 160
+
+        /** Chờ trước khi phân tích ảnh chưa có cache (vuốt nhanh qua ảnh thì không phân tích). */
+        const val SCAN_DELAY_MS = 400L
 
         /**
          * Lần chạm thứ hai phải chạm xuống trong doubleTapTimeout và nhả trong longPressTimeout (điều kiện của

@@ -52,6 +52,14 @@ object BeautyPlanner {
 
     fun plan(analysis: PhotoAnalysis?, cat: CategoryMask?, p: EditParams): BeautyPlan {
         if (analysis == null) return BeautyPlan(emptyList(), null, 0f, 0f, FloatArray(0), FloatArray(0), 0f)
+        return planWithMasks(analysis, cat?.let { SkinMask.build(it, analysis.faces, analysis.imageW, analysis.imageH) }, p)
+    }
+
+    /**
+     * Same as [plan] with skin masks already built by `SkinMask.build(cat, analysis.faces, imageW, imageH)`; the plan
+     * keeps that [masks] instance, so callers can reuse one masks object for every plan of the same analysis.
+     */
+    fun planWithMasks(analysis: PhotoAnalysis, masks: SkinMasks?, p: EditParams): BeautyPlan {
         val iw = analysis.imageW
         val ih = analysis.imageH
         val l = max(iw, ih).toFloat()
@@ -71,7 +79,6 @@ object BeautyPlanner {
             val m = widths.size / 2
             RHO_FACE * if (widths.size % 2 == 1) widths[m] else (widths[m - 1] + widths[m]) / 2f
         }
-        val masks = cat?.let { SkinMask.build(it, analysis.faces, iw, ih) }
         return BeautyPlan(ops, masks, p[Adjust.SKIN_SMOOTH], p[Adjust.SKIN_WHITEN], smoothFace, whitenFace, rho / l)
     }
 }

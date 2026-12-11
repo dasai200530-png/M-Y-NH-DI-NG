@@ -36,6 +36,27 @@ class BeautyMathTest {
     }
 
     @Test
+    fun planWithPrebuiltMasksMatchesPlanAndKeepsMasksInstance() {
+        val a = PhotoAnalysis(imageW = 100, imageH = 50, faces = listOf(SyntheticFace.frontal()), maskW = 8, maskH = 8)
+        val cat = CategoryMask(8, 8, ByteArray(64) { 3 })
+        val p = EditParams(null, mapOf(Adjust.SKIN_SMOOTH to 40f, Adjust.FACE_SLIM to 30f), mapOf(0 to mapOf(Adjust.SKIN_WHITEN to 20f)))
+        val built = SkinMask.build(cat, a.faces, a.imageW, a.imageH)
+        val ref = BeautyPlanner.plan(a, cat, p)
+        val got = BeautyPlanner.planWithMasks(a, built, p)
+        assertTrue(got.masks === built)
+        assertEquals(ref.ops, got.ops)
+        assertEquals(ref.smoothAll, got.smoothAll)
+        assertEquals(ref.whitenAll, got.whitenAll)
+        assertContentEquals(ref.smoothFace, got.smoothFace)
+        assertContentEquals(ref.whitenFace, got.whitenFace)
+        assertEquals(ref.radiusNorm, got.radiusNorm)
+        assertContentEquals(ref.masks!!.skin, got.masks!!.skin)
+        assertContentEquals(ref.masks!!.faceId, got.masks!!.faceId)
+        // Same masks instance across plans with different values.
+        assertTrue(BeautyPlanner.planWithMasks(a, built, EditParams.DEFAULT).masks === built)
+    }
+
+    @Test
     fun plannerNormalizesAndIsIdentityWhenAllZero() {
         val a = PhotoAnalysis(imageW = 100, imageH = 50, faces = listOf(SyntheticFace.frontal()), maskW = 8, maskH = 8)
         assertTrue(BeautyPlanner.plan(a, null, EditParams.DEFAULT).isIdentity)

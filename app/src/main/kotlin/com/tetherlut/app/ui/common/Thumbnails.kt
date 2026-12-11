@@ -74,11 +74,16 @@ class Thumbnails(private val app: TetherApp) {
         return gate.withPermit {
             memory.get(file.path)?.let { return@withPermit it }
             val cached = if (file.isFile) BitmapFactory.decodeFile(file.path) else null
-            val bmp = cached ?: run {
-                val beauty = analysisKey?.let { beautyPlan(session.id, photoId, params) }
-                render(File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, file)
+            if (cached != null) {
+                memory.put(file.path, cached)
+                return@withPermit cached
             }
-            if (bmp != null) memory.put(file.path, bmp)
+            val beauty = analysisKey?.let { beautyPlan(session.id, photoId, params) }
+            // Khóa có làm đẹp mà không dựng được kế hoạch: chỉ hiện bản chỉnh màu, không cache dưới khóa làm đẹp
+            // (cả đĩa lẫn bộ nhớ), để lần sau thử lại.
+            val cacheable = analysisKey == null || beauty != null
+            val bmp = render(File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, file.takeIf { cacheable })
+            if (bmp != null && cacheable) memory.put(file.path, bmp)
             bmp
         }
     }
@@ -98,7 +103,7 @@ class Thumbnails(private val app: TetherApp) {
         params: EditParams,
         lut: CubeLut?,
         beauty: BeautyPlan?,
-        target: File,
+        target: File?,
     ): Bitmap? {
         val src = scaled(ImageLoader.decodeSampled(original, SIZE))
         val out = try {
@@ -112,7 +117,7 @@ class Thumbnails(private val app: TetherApp) {
             return if (beauty == null) src else colorOnly(src, params, lut)
         }
         src.recycle()
-        write(out, target)
+        target?.let { write(out, it) }
         return out
     }
 
