@@ -142,7 +142,7 @@ object BodyWarpPlanner {
                 (e1 - e2).length()
             } else {
                 val e = e1 ?: e2 ?: return
-                2f * (e - pt).length()
+                minOf(2f * (e - pt).length(), 0.4f * len)
             }
             if (!(wLoc > 0f)) return
             val l = 0.06f * arm * wLoc

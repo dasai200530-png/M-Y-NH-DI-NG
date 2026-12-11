@@ -15,7 +15,7 @@ private class SynthPerson(
     val cx: Float,
     val top: Float = 200f,
     val t: Float = 350f,
-    val armGap: Float = 0.03f * t,
+    val armShift: Float = 0f,   // arm landmarks moved toward the torso by this much (off-centre in the arm)
     val sideView: Boolean = false,
     val hiddenElbowL: Boolean = false,
 ) {
@@ -31,19 +31,19 @@ private class SynthPerson(
             lm[3 * i] = x / w; lm[3 * i + 1] = y / h; lm[3 * i + 2] = v
         }
         val sw = if (sideView) 0.05f * t else armOff
-        set(PoseMesh.L_SHOULDER, cx - sw, sy)
-        set(PoseMesh.R_SHOULDER, cx + sw, sy)
+        val ao = armOff - armShift
+        set(PoseMesh.L_SHOULDER, cx - sw + armShift, sy)
+        set(PoseMesh.R_SHOULDER, cx + sw - armShift, sy)
         set(PoseMesh.L_HIP, cx - 0.2f * t, sy + t)
         set(PoseMesh.R_HIP, cx + 0.2f * t, sy + t)
-        set(PoseMesh.L_ELBOW, cx - armOff, sy + 0.55f * t, if (hiddenElbowL) 0.2f else 1f)
-        set(PoseMesh.R_ELBOW, cx + armOff, sy + 0.55f * t)
-        set(PoseMesh.L_WRIST, cx - armOff, sy + 1.1f * t)
-        set(PoseMesh.R_WRIST, cx + armOff, sy + 1.1f * t)
+        set(PoseMesh.L_ELBOW, cx - ao, sy + 0.55f * t, if (hiddenElbowL) 0.2f else 1f)
+        set(PoseMesh.R_ELBOW, cx + ao, sy + 0.55f * t)
+        set(PoseMesh.L_WRIST, cx - ao, sy + 1.1f * t)
+        set(PoseMesh.R_WRIST, cx + ao, sy + 1.1f * t)
         return BodyData(lm)
     }
 
     fun paint(data: ByteArray, mw: Int, mh: Int, w: Int, h: Int, bridge: Boolean = false) {
-        val gap = if (bridge) 0f else armGap
         fun rect(x0: Float, x1: Float, y0: Float, y1: Float) {
             for (j in 0 until mh) for (i in 0 until mw) {
                 val x = (i + 0.5f) * w / mw
@@ -59,7 +59,7 @@ private class SynthPerson(
         if (bridge) {
             rect(cx - armOff, cx - halfTorso, ay0, ay1)
             rect(cx + halfTorso, cx + armOff, ay0, ay1)
-        } else if (gap < 0f) error("bad gap")
+        }
     }
 }
 
@@ -105,6 +105,65 @@ class BodyWarpTest {
         assertNull(Silhouette.edge(m, Vec2(0.5f, 0.5f), Vec2(1f, 0f), 5f))   // start is background
         val edgeOfMask = assertNotNull(Silhouette.edge(CategoryMask(3, 1, byteArrayOf(1, 1, 1)), Vec2(0.5f, 0.5f), Vec2(1f, 0f), 10f))
         assertEquals(2.5f, edgeOfMask.x, 1e-4f)   // out of the mask counts as not person
+    }
+
+    @Test
+    fun silhouetteRejectsZeroDirAndInfiniteMaxDist() {
+        val m = CategoryMask(3, 1, byteArrayOf(1, 1, 1))
+        assertNull(Silhouette.edge(m, Vec2(1.5f, 0.5f), Vec2(0f, 0f), 10f))
+        assertNull(Silhouette.edge(m, Vec2(1.5f, 0.5f), Vec2(1f, 0f), Float.POSITIVE_INFINITY))
+        assertNull(Silhouette.edge(m, Vec2(1.5f, 0.5f), Vec2(1f, 0f), Float.NaN))
+    }
+
+    @Test
+    fun oneEdgeArmWidthIsClampedWhenOffCentre() {
+        val p = SynthPerson(500f, armShift = 0.2f * 350f)
+        val ops = BodyWarpPlanner.plan(listOf(p.body(w, h)), mask(p, bridge = true), params(Adjust.ARM_SLIM to 100f), w, h)
+        assertEquals(6, ops.size)
+        val len = 0.55f * p.t
+        for (op in ops) {
+            op as WarpOp.Move
+            assertTrue(op.r <= 0.6f * 0.4f * len * 1.001f, "R ${op.r}")
+            assertTrue(op.v.length() <= 0.06f * 0.4f * len * 1.001f, "|V| ${op.v.length()}")
+        }
+    }
+
+    @Test
+    fun anisotropicMaskKeepsPositionsWithinOneCell() {
+        val p = SynthPerson(500f)
+        val ops = BodyWarpPlanner.plan(
+            listOf(p.body(w, h)), mask(p, mw = 500, mh = 250), params(Adjust.BODY_SLIM to 100f, Adjust.ARM_SLIM to 100f), w, h,
+        )
+        assertEquals(18, ops.size)
+        val torso = ops.filter { abs(it.c.x - 500f) < p.halfTorso + 4f && abs(it.c.x - 500f) > p.halfTorso - 4f }
+        assertEquals(6, torso.size)
+        for (op in torso) {
+            op as WarpOp.Move
+            val edge = if (op.c.x < 500f) 500f - p.halfTorso else 500f + p.halfTorso
+            assertEquals(edge, op.c.x, 2f)   // mask cell is 2 px wide
+            if (op.c.x < 500f) assertTrue(op.v.x > 0f) else assertTrue(op.v.x < 0f)
+        }
+        val ys = torso.map { it.c.y }.distinct().sorted()
+        assertEquals(3, ys.size)
+        listOf(0.35f, 0.62f, 0.9f).forEachIndexed { i, t -> assertEquals(p.sy + t * p.t, ys[i], 4f) }   // cell is 4 px tall
+        val arms = ops - torso.toSet()
+        assertEquals(12, arms.size)
+        arms.forEach { op ->
+            op as WarpOp.Move
+            val line = if (op.c.x < 500f) 500f - p.armOff else 500f + p.armOff
+            assertTrue(op.v.x * (line - op.c.x) > 0f)
+            assertEquals(line, op.c.x, p.armHalf + 2f)
+        }
+    }
+
+    @Test
+    fun slimPlusWaistKeepsPeakWithinWaistLength() {
+        val p = SynthPerson(500f)
+        val ops = BodyWarpPlanner.plan(listOf(p.body(w, h)), mask(p), params(Adjust.BODY_SLIM to 100f, Adjust.WAIST_SLIM to 100f), w, h)
+        assertEquals(8, ops.size)
+        val wLoc = 2f * p.halfTorso
+        assertTrue(peak(ops) <= 0.05f * wLoc * 1.05f, "peak ${peak(ops)}")
+        assertTrue(peak(ops) > 0.04f * wLoc)
     }
 
     @Test

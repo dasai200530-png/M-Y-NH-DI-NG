@@ -10,7 +10,7 @@ object Silhouette {
      * viền trong [maxDist] → null. Ngoài mặt nạ = không phải người.
      */
     fun edge(mask: CategoryMask, from: Vec2, dir: Vec2, maxDist: Float): Vec2? {
-        if (!(maxDist > 0f) || !from.x.isFinite() || !from.y.isFinite() || !dir.x.isFinite() || !dir.y.isFinite()) return null
+        if (!(maxDist > 0f) || !maxDist.isFinite() || dir.length() < 1e-6f || !from.x.isFinite() || !from.y.isFinite() || !dir.x.isFinite() || !dir.y.isFinite()) return null
         var lastX = 0
         var lastY = 0
         var d = 0f
