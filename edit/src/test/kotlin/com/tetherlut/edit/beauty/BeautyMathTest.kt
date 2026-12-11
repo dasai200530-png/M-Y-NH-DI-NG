@@ -2,6 +2,8 @@ package com.tetherlut.edit.beauty
 
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.PushStroke
+import com.tetherlut.edit.RestoreDot
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -46,7 +48,7 @@ class BeautyMathTest {
         val p = EditParams(null, mapOf(Adjust.SKIN_SMOOTH to 40f, Adjust.FACE_SLIM to 30f), mapOf(0 to mapOf(Adjust.SKIN_WHITEN to 20f)))
         val built = SkinMask.build(cat, a.faces, a.imageW, a.imageH)
         val ref = BeautyPlanner.plan(a, cat, p)
-        val got = BeautyPlanner.planWithMasks(a, built, p)
+        val got = BeautyPlanner.planWithMasks(a, built, cat, p)
         assertTrue(got.masks === built)
         assertEquals(ref.ops, got.ops)
         assertEquals(ref.smoothAll, got.smoothAll)
@@ -57,7 +59,7 @@ class BeautyMathTest {
         assertContentEquals(ref.masks!!.skin, got.masks!!.skin)
         assertContentEquals(ref.masks!!.faceId, got.masks!!.faceId)
         // Same masks instance across plans with different values.
-        assertTrue(BeautyPlanner.planWithMasks(a, built, EditParams.DEFAULT).masks === built)
+        assertTrue(BeautyPlanner.planWithMasks(a, built, cat, EditParams.DEFAULT).masks === built)
     }
 
     @Test
@@ -316,8 +318,8 @@ class BeautyMathTest {
             null,
             mapOf(Adjust.EYE_ENLARGE to 100f, Adjust.FACE_SLIM to 100f, Adjust.CHIN_V to 100f, Adjust.NOSE_SLIM to 100f),
         )
-        val one = BeautyPlanner.planWithMasks(analysis(n, big), null, p)
-        val two = BeautyPlanner.planWithMasks(analysis(n, big, small), null, p)
+        val one = BeautyPlanner.planWithMasks(analysis(n, big), null, null, p)
+        val two = BeautyPlanner.planWithMasks(analysis(n, big, small), null, null, p)
         fun warpPart(b: BeautyPlan) = b.marginPx(n, n) - kotlin.math.ceil(b.radiusPx(n, n)).toInt() - 3
         assertEquals(warpPart(one), warpPart(two))
         assertTrue(warpPart(two) < kotlin.math.ceil(WarpField.bound(two.pixelOps(n, n))).toInt())
@@ -329,5 +331,224 @@ class BeautyMathTest {
         val op = WarpOp.Move(Vec2(0.5f, 0.5f), 0.2f, Vec2(0.01f, 0f))
         val p = plan(ops = listOf(op), rho = 0.01f)
         assertEquals(10 + 2 + 10 + 1, p.marginPx(1000, 500))
+    }
+
+    // ---- Plan 4 task 4 ----
+
+    @Test
+    fun plan3FaceSkinOutputIsBitIdenticalWhenNewValuesAreZero() {
+        val n = 160
+        val (src, cat) = faceScene(n) { x, y -> rgb(20 + x % 90, 40 + y % 70, 60 + (x * y) % 50) }
+        val a = analysis(n, SyntheticFace.frontal())
+        val p = EditParams(
+            null,
+            mapOf(
+                Adjust.FACE_SLIM to 80f, Adjust.EYE_ENLARGE to 60f, Adjust.CHIN_V to 40f, Adjust.NOSE_SLIM to 50f,
+                Adjust.SKIN_SMOOTH to 70f, Adjust.SKIN_WHITEN to 50f,
+            ),
+        )
+        val out = BeautyMath.render(src, n, n, BeautyPlanner.plan(a, cat, p))
+        // Captured on the plan-3 code (commit 730fc59) before the plan-4 edits.
+        assertEquals(PLAN3_CHECKSUM, out.contentHashCode())
+    }
+
+    /** Body with visible hips (23/24 at [hipY]) and ankles (27/28 at [ankleY]); everything else invisible. */
+    private fun legBody(hipY: Float, ankleY: Float?): BodyData {
+        val lm = FloatArray(PoseMesh.COUNT * 3)
+        fun set(i: Int, x: Float, y: Float) {
+            lm[3 * i] = x; lm[3 * i + 1] = y; lm[3 * i + 2] = 1f
+        }
+        set(PoseMesh.L_HIP, 0.45f, hipY); set(PoseMesh.R_HIP, 0.55f, hipY)
+        if (ankleY != null) {
+            set(PoseMesh.L_ANKLE, 0.45f, ankleY); set(PoseMesh.R_ANKLE, 0.55f, ankleY)
+        }
+        return BodyData(lm)
+    }
+
+    private fun legAnalysis(n: Int, hipY: Float, ankleY: Float?) =
+        PhotoAnalysis(imageW = n, imageH = n, faces = emptyList(), maskW = n, maskH = n, bodies = listOf(legBody(hipY, ankleY)))
+
+    private fun red(c: Int) = ch(c, 16)
+
+    @Test
+    fun legLengthenStretchesBelowTheHipsAndKeepsHeightAndTop() {
+        val n = 100
+        val src = IntArray(n * n) { rgb(2 * (it / n), 0, 0) } // red = 2 * row, linear in y
+        val a = legAnalysis(n, 0.5f, 0.8f)
+        val plan = BeautyPlanner.plan(a, null, EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 100f)))
+        val legs = plan.legs!!
+        assertEquals(0.5f, legs.y0, 1e-6f)
+        assertEquals(0.8f, legs.ya, 1e-6f)
+        assertEquals(1.10f, legs.f, 1e-5f)
+        assertEquals(null, BeautyPlanner.legHint(plan))
+        val out = BeautyMath.render(src, n, n, plan)
+        assertEquals(n * n, out.size)
+        for (y in 0 until 50) assertEquals(src[y * n], out[y * n], "row $y above y0 changed")
+        // y0 <= y < y1 = 83: source y0 + (y - y0) / f; row 72 has its centre at 72.5.
+        assertEquals(2f * (50f + 22.5f / 1.1f - 0.5f), red(out[72 * n]).toFloat(), 1f)
+        // y >= y1: source ya + (y - y1) (H - ya) / (H - y1); row 90 -> 80 + 7.5 * 20 / 17.
+        assertEquals(2f * (80f + 7.5f * 20f / 17f - 0.5f), red(out[90 * n]).toFloat(), 1f)
+        // The ankle row of the source (y = 80) lands at y1 = 83.
+        assertEquals(2f * 79.5f, red(out[83 * n]).toFloat(), 2.5f)
+    }
+
+    @Test
+    fun legLengthenBlockedWhenFeetTouchTheBottomGivesHint() {
+        val n = 100
+        val src = IntArray(n * n) { rgb(2 * (it / n), 0, 0) }
+        val p = EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 100f))
+        val plan = BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.998f), null, p)
+        assertEquals(null, plan.legs)
+        assertEquals("Không đủ khoảng trống dưới chân để kéo", BeautyPlanner.legHint(plan))
+        assertContentEquals(src, BeautyMath.render(src, n, n, plan))
+        // Nothing requested, nothing to hint.
+        assertEquals(null, BeautyPlanner.legHint(BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.998f), null, EditParams.DEFAULT)))
+        // Room limits f below the 10% cap: f = 1 + 0.5 (1 - ya) / (ya - y0).
+        val tight = BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.95f), null, p).legs!!
+        assertEquals(1f + 0.5f * 0.05f / 0.45f, tight.f, 1e-5f)
+    }
+
+    @Test
+    fun legStartOverridesHipsAndDefaultsApplyWithoutBodies() {
+        val n = 100
+        val p = EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 50f), legStart = 0.4f)
+        assertEquals(0.4f, BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.8f), null, p).legs!!.y0, 1e-6f)
+        val none = PhotoAnalysis(imageW = n, imageH = n, faces = emptyList(), maskW = n, maskH = n)
+        val d = BeautyPlanner.plan(none, null, EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 100f))).legs!!
+        assertEquals(0.55f, d.y0, 1e-6f)
+        assertEquals(0.95f, d.ya, 1e-6f)
+        assertEquals(1f + 0.5f * 0.05f / 0.4f, d.f, 1e-5f)
+        // Lowest hip over all bodies, lowest ankle.
+        val two = PhotoAnalysis(
+            imageW = n, imageH = n, faces = emptyList(), maskW = n, maskH = n,
+            bodies = listOf(legBody(0.45f, 0.7f), legBody(0.6f, 0.85f)),
+        )
+        val t = BeautyPlanner.plan(two, null, EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 100f))).legs!!
+        assertEquals(0.6f, t.y0, 1e-6f)
+        assertEquals(0.85f, t.ya, 1e-6f)
+    }
+
+    @Test
+    fun legShiftIsInTheMargin() {
+        val plan = BeautyPlan(emptyList(), null, 0f, 0f, FloatArray(0), FloatArray(0), 0.01f, legs = LegRemap(0.5f, 0.8f, 1.1f))
+        // (ya - y0)(f - 1) = 0.3 * 0.1 * 1000 = 30 px, + 2 + rho 10 + 1.
+        assertTrue(plan.marginPx(1000, 1000) in 43..44, "margin ${plan.marginPx(1000, 1000)}")
+        assertEquals(0f, plan(rho = 0.01f).legShiftPx(1000))
+    }
+
+    @Test
+    fun restoreDotsThatCoverEverythingCancelTheWarp() {
+        val n = 64
+        val src = IntArray(n * n) { rgb((it * 7) % 256, (it * 13) % 256, (it * 29) % 256) }
+        val ops = listOf(WarpOp.Move(Vec2(0.5f, 0.5f), 0.8f, Vec2(0.1f, 0.05f)), WarpOp.Scale(Vec2(0.3f, 0.6f), 0.4f, 0.3f))
+        val moved = BeautyMath.render(src, n, n, plan(ops = ops))
+        assertTrue(moved.indices.any { moved[it] != src[it] })
+        val dots = ArrayList<RestoreDot>()
+        for (gy in 0..4) for (gx in 0..4) dots += RestoreDot(gx / 4f, gy / 4f, 0.6f) // sum of weights >= 1 everywhere
+        val restored = BeautyMath.render(
+            src, n, n, BeautyPlan(ops, null, 0f, 0f, FloatArray(0), FloatArray(0), 0.01f, restores = dots),
+        )
+        assertContentEquals(src, restored)
+        // One small dot only restores near itself.
+        val one = BeautyMath.render(
+            src, n, n,
+            BeautyPlan(ops, null, 0f, 0f, FloatArray(0), FloatArray(0), 0.01f, restores = listOf(RestoreDot(0.5078125f, 0.5078125f, 0.05f))),
+        )
+        assertEquals(src[(n / 2) * n + n / 2], one[(n / 2) * n + n / 2])
+        assertTrue(one.indices.any { one[it] != src[it] })
+    }
+
+    @Test
+    fun pushStrokeMovesContentAlongTheStrokeAndClampsTo08R() {
+        val n = 100
+        val src = IntArray(n * n) { rgb(2 * (it % n), 0, 0) } // red = 2 * column
+        val a = analysis(n)
+        val stroke = PushStroke(0.5f, 0.5f, 0.2f, 0.1f, 0f)
+        val plan = BeautyPlanner.plan(a, null, EditParams(null, emptyMap(), pushes = listOf(stroke)))
+        val op = plan.ops.single() as WarpOp.Move
+        assertEquals(0.5f, op.c.x); assertEquals(0.5f, op.c.y); assertEquals(0.2f, op.r)
+        assertEquals(0.1f, op.v.x, 1e-6f)
+        val out = BeautyMath.render(src, n, n, plan)
+        // Content is dragged toward +x: at the centre the output shows what was V to its left.
+        assertEquals(80f, red(out[50 * n + 50]).toFloat(), 2f)
+        assertTrue(red(out[50 * n + 50]) < red(src[50 * n + 50]))
+        // Clamp: |V| = 0.5 -> 0.8 * R = 0.16; direction kept, no normalization below the cap.
+        val big = BeautyPlanner.plan(a, null, EditParams(null, emptyMap(), pushes = listOf(PushStroke(0.5f, 0.5f, 0.2f, 0.3f, 0.4f))))
+        val v = (big.ops.single() as WarpOp.Move).v
+        assertEquals(0.16f, v.length(), 1e-6f)
+        assertEquals(0.4f / 0.3f, v.y / v.x, 1e-5f)
+        // At most 64 strokes.
+        val many = List(80) { PushStroke(0.5f, 0.5f, 0.1f, 0.01f, 0f) }
+        assertEquals(64, BeautyPlanner.plan(a, null, EditParams(null, emptyMap(), pushes = many)).ops.size)
+    }
+
+    @Test
+    fun clothesSmoothingDenoisesInsideTheMaskAndLeavesTheRestUntouched() {
+        val n = 200
+        val rnd = Random(5)
+        val src = IntArray(n * n) { val g = 128 + rnd.nextInt(-12, 13); rgb(g, g, g) }
+        val mw = 32
+        val clothes = ByteArray(mw * mw) { if (it % mw < mw / 2) 255.toByte() else 0 }
+        val m = SkinMasks(
+            mw, mw, ByteArray(mw * mw), ByteArray(mw * mw), ByteArray(mw * mw), ByteArray(mw * mw) { 255.toByte() }, clothes,
+        )
+        fun roughness(img: IntArray, x0: Int, x1: Int): Float {
+            var s = 0f
+            var c = 0
+            for (y in 0 until n) for (x in x0 until x1 - 1) {
+                s += abs(ch(img[y * n + x], 8) - ch(img[y * n + x + 1], 8)); c++
+            }
+            return s / c
+        }
+        val p = BeautyPlan(
+            emptyList(), m, 0f, 0f, FloatArray(0), FloatArray(0), 0.01f, clothes = 1f, clothesRadiusNorm = BeautyPlanner.RHO_CLOTHES,
+        )
+        assertTrue(!p.isIdentity)
+        val out = BeautyMath.render(src, n, n, p)
+        assertTrue(roughness(out, 10, 80) < 0.85f * roughness(src, 10, 80), "${roughness(out, 10, 80)} vs ${roughness(src, 10, 80)}")
+        for (y in 0 until n) for (x in 110 until n) assertEquals(src[y * n + x], out[y * n + x])
+        // s = 0: no effect at all.
+        val off = BeautyPlan(emptyList(), m, 0f, 0f, FloatArray(0), FloatArray(0), 0.01f, clothes = 0f, clothesRadiusNorm = 0.012f)
+        assertTrue(off.isIdentity)
+    }
+
+    @Test
+    fun previewAndExportResolutionsAgreeWithinThreeLevels() {
+        fun scene(n: Int) = IntArray(n * n) {
+            val u = (it % n + 0.5f) / n
+            val v = (it / n + 0.5f) / n
+            val g = (110 + 80 * Math.sin(6.0 * u + 4.0 * v) * Math.cos(5.0 * v)).toInt()
+            rgb(g, (g + 30 * u).toInt().coerceIn(0, 255), (g - 20 * v).toInt().coerceIn(0, 255))
+        }
+        val mw = 64
+        val m = SkinMasks(
+            mw, mw, ByteArray(mw * mw), ByteArray(mw * mw), ByteArray(mw * mw),
+            ByteArray(mw * mw) { 255.toByte() }, ByteArray(mw * mw) { if (it / mw > mw / 3) 255.toByte() else 0 },
+        )
+        val plan = BeautyPlan(
+            listOf(
+                WarpOp.Move(Vec2(0.4f, 0.4f), 0.25f, Vec2(0.03f, -0.01f)),
+                WarpOp.Scale(Vec2(0.7f, 0.5f), 0.2f, 0.2f),
+            ),
+            m, 30f, 20f, FloatArray(0), FloatArray(0), 0.015f,
+            legs = LegRemap(0.5f, 0.8f, 1.1f), restores = listOf(RestoreDot(0.4f, 0.4f, 0.05f)),
+            clothes = 0.8f, clothesRadiusNorm = BeautyPlanner.RHO_CLOTHES,
+        )
+        val big = BeautyMath.render(scene(200), 200, 200, plan)
+        val small = BeautyMath.render(scene(100), 100, 100, plan)
+        var sum = 0f
+        for (y in 0 until 100) for (x in 0 until 100) {
+            for (s in intArrayOf(16, 8, 0)) {
+                var t = 0
+                for (dy in 0..1) for (dx in 0..1) t += ch(big[(2 * y + dy) * 200 + 2 * x + dx], s)
+                sum += abs(t / 4f - ch(small[y * 100 + x], s))
+            }
+        }
+        val mean = sum / (100 * 100 * 3)
+        assertTrue(mean <= 3f, "mean difference $mean")
+    }
+
+    private companion object {
+        const val PLAN3_CHECKSUM = 1933732770
     }
 }

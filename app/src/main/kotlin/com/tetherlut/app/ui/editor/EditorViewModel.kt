@@ -562,7 +562,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val p = EditParams(null, inp.values, inp.faces)
         if (!BeautyLogic.hasBeauty(p)) return null
         return try {
-            BeautyPlanner.planWithMasks(analysis, masksFor(analysis, mask), p)
+            BeautyPlanner.planWithMasks(analysis, masksFor(analysis, mask), mask, p)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {

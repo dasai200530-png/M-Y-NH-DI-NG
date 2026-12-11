@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 /**
  * Mặt nạ cùng lưới (cạnh dài 512): [skin] 0..255 (da, trừ mắt/mày/môi); [faceId] 0 hoặc k+1 (k = chỉ số khuôn mặt,
  * trái→phải) = mặt có trọng số lớn nhất tại ô đó, [faceWeight] 0..255 = trọng số đó (viền mặt nới xuống cổ, làm
- * mềm); [person] 0..255 = người (mọi lớp khác nền, làm mềm nhẹ).
+ * mềm); [person] 0..255 = người (mọi lớp khác nền, làm mềm nhẹ); [clothes] 0..255 = quần áo (lớp 4, box r2 một lượt).
  */
 class SkinMasks(
     val w: Int,
@@ -18,6 +18,7 @@ class SkinMasks(
     val faceId: ByteArray,
     val faceWeight: ByteArray,
     val person: ByteArray,
+    val clothes: ByteArray = ByteArray(w * h),
 )
 
 object SkinMask {
@@ -26,6 +27,8 @@ object SkinMask {
     private const val BLUR_RADIUS = 4
     private const val BLUR_PASSES = 2
     private const val PERSON_BLUR_RADIUS = 2
+    private const val CLOTHES_BLUR_RADIUS = 2
+    private const val CLOTHES_CLASS = 4
 
     /** The face region reaches below the chin by this fraction of the nose-bridge (168) to chin (152) distance. */
     private const val NECK_EXTENSION = 0.6f
@@ -39,6 +42,7 @@ object SkinMask {
         // Nearest-neighbour resample onto the grid: classes 2 and 3 (skin), every class but 0 (person).
         val m = FloatArray(w * h)
         val pm = FloatArray(w * h)
+        val cm = FloatArray(w * h)
         for (y in 0 until h) {
             val sy = min(cat.h - 1, ((y + 0.5f) * cat.h / h).toInt())
             for (x in 0 until w) {
@@ -46,6 +50,7 @@ object SkinMask {
                 val c = cat.data[sy * cat.w + sx].toInt()
                 m[y * w + x] = if (c == 2 || c == 3) 1f else 0f
                 pm[y * w + x] = if (c != 0) 1f else 0f
+                cm[y * w + x] = if (c == CLOTHES_CLASS) 1f else 0f
             }
         }
 
@@ -83,7 +88,9 @@ object SkinMask {
         val faceWeight = ByteArray(w * h) { (best[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
         boxBlur(pm, w, h, PERSON_BLUR_RADIUS)
         val person = ByteArray(w * h) { (pm[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
-        return SkinMasks(w, h, skin, faceId, faceWeight, person)
+        boxBlur(cm, w, h, CLOTHES_BLUR_RADIUS)
+        val clothes = ByteArray(w * h) { (cm[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
+        return SkinMasks(w, h, skin, faceId, faceWeight, person, clothes)
     }
 
     /**
