@@ -1,5 +1,6 @@
 package com.tetherlut.app.data
 
+import com.tetherlut.edit.inpaint.PatchStore
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.PhotoSource
 import com.tetherlut.edit.session.SavedInfo
@@ -139,6 +140,14 @@ class SessionRepositoryTest {
         assertTrue(logs.any { it.contains("hết bộ nhớ") })
     }
 
+    @Test fun `xoa buoi xoa ca manh va`() = runBlocking {
+        val r = repo()
+        val s = r.create(null)
+        PatchStore(store.sessionDir(s.id)) {}.save("p1", "pa", IntArray(1), 1, 1)
+        r.delete(s.id)
+        assertFalse(File(store.sessionDir(s.id), "patches").exists())
+    }
+
     @Test fun `cleanupExpired xoa file goc anh chua luu qua han va giu anh da luu`() = runBlocking {
         val r = repo()
         val s = r.create(null)
@@ -158,10 +167,17 @@ class SessionRepositoryTest {
         val analysis = File(store.sessionDir(s.id), "analysis").apply { mkdirs() }
         listOf("old.json", "old.mask", "kept.json", "kept.mask").forEach { File(analysis, it).writeText("a") }
 
+        val patches = PatchStore(store.sessionDir(s.id)) {}
+        patches.save("old", "pa", IntArray(1), 1, 1)
+        patches.save("kept", "pb", IntArray(1), 1, 1)
+
         now = old + Cleanup.UNSAVED_TTL_MS + 1
         val removed = r.cleanupExpired()
 
         assertEquals(1, removed)
+        assertNull(patches.load("old", "pa"))
+        assertFalse(File(store.sessionDir(s.id), "patches/old").exists())
+        assertNotNull(patches.load("kept", "pb"))
         assertFalse(File(originals, "old.jpg").exists())
         assertFalse(File(thumbs, "old_abc.jpg").exists())
         assertFalse(File(analysis, "old.json").exists())

@@ -45,6 +45,7 @@ class AnalysisRepository(
 
     // Kết quả phân tích của một ảnh không đổi sau khi có, nên khóa của nó được nhớ (không đọc lại mặt nạ).
     private val keys = ConcurrentHashMap<String, String>()
+    private val versions = ConcurrentHashMap<String, Int>()
 
     /**
      * Đọc cache trên đĩa; chưa có thì phân tích, lưu và trả về. Lỗi → null (đã ghi log).
@@ -108,7 +109,8 @@ class AnalysisRepository(
             setStatus(photoId, AnalysisStatus.DONE)
             return onDisk
         }
-        setStatus(photoId, AnalysisStatus.RUNNING)
+        // Phân tích lại chỉ để lấy dáng người trong khi bản v1 cũ còn dùng được: giữ DONE, không nháy "đang phân tích".
+        if (onDisk == null) setStatus(photoId, AnalysisStatus.RUNNING)
         val result = try {
             val started = System.nanoTime()
             analyzer().analyze(original).also { (a, m) ->
@@ -147,7 +149,17 @@ class AnalysisRepository(
     fun cachedKey(sessionId: String, photoId: String): String? =
         keys["$sessionId/$photoId"] ?: cached(sessionId, photoId)?.let { keys["$sessionId/$photoId"] }
 
+    /**
+     * Đã có kết quả phân tích trên đĩa nhưng là v1 (chưa có dáng người), nên người gọi cần dáng phải gọi
+     * `get(needBodies = true)`. False khi chưa phân tích lần nào (không tự phân tích hàng loạt).
+     */
+    fun needsBodyUpgrade(sessionId: String, photoId: String): Boolean {
+        cachedKey(sessionId, photoId) ?: return false
+        return (versions["$sessionId/$photoId"] ?: PhotoAnalysis.CURRENT_VERSION) < PhotoAnalysis.CURRENT_VERSION
+    }
+
     private fun remember(sessionId: String, photoId: String, a: PhotoAnalysis) {
+        versions["$sessionId/$photoId"] = a.version
         val key = try {
             a.key
         } catch (t: Throwable) {

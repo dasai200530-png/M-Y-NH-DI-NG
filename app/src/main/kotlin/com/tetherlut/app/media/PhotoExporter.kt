@@ -12,11 +12,13 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
+import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.render.OffscreenRenderer
 import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.inpaint.PatchStore
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.render.ExportSizing
 import com.tetherlut.edit.session.Photo
@@ -107,11 +109,15 @@ class PhotoExporter(
         var downscaled: Int? = null
         var beautyDropped = false
         try {
-            val (src, sample) = try {
+            val (decoded, sample) = try {
                 withContext(Dispatchers.IO) { ImageLoader.decodeForExport(original, maxPixels) }
             } catch (e: IllegalStateException) {
                 log("Lưu ${photo.displayName} thất bại: ${e.message}")
                 throw e
+            }
+            // Mảnh vá (xóa vật thể) dán lên ảnh đã xoay, ở đúng độ phân giải xuất, trước mọi lượt dựng.
+            val src = withContext(Dispatchers.IO) {
+                PatchApplier.apply(decoded, photo.id, params.patches, PatchStore(store.sessionDir(session.id), log), log)
             }
             val rendered: Bitmap = try {
                 try {

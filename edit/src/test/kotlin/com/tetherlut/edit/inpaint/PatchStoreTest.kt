@@ -111,4 +111,28 @@ class PatchStoreTest {
         assertNotNull(store.load("p2", "z"))
         assertFalse(dir.walkTopDown().any { it.name.endsWith(".part") })
     }
+
+    @Test
+    fun deleteRemovesOnlyOnePatchAndIgnoresBadIds() {
+        for (id in listOf("a", "b")) store.save("p1", id, IntArray(1), 1, 1)
+        store.delete("p1", "a")
+        assertNull(store.load("p1", "a"))
+        assertNotNull(store.load("p1", "b"))
+        store.delete("p1", "missing")
+        store.delete("../p1", "b")
+        store.delete("p1", "../b")
+        assertNotNull(store.load("p1", "b"))
+    }
+
+    @Test
+    fun deletePhotoRemovesAllItsPatchesAndTheDirectory() {
+        for (id in listOf("a", "b")) store.save("p1", id, IntArray(1), 1, 1)
+        store.save("p2", "z", IntArray(1), 1, 1)
+        store.deletePhoto("p1")
+        assertNull(store.load("p1", "a"))
+        assertFalse(File(dir, "patches/p1").exists())
+        assertNotNull(store.load("p2", "z"))
+        store.deletePhoto("../p2")
+        assertNotNull(store.load("p2", "z"))
+    }
 }

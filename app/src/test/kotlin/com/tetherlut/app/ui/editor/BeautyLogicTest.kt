@@ -169,4 +169,31 @@ class BeautyLogicTest {
         assertFalse(BeautyLogic.showTurnedNotice(emptyList(), null))
         assertEquals(emptyList<Boolean>(), FaceScan("p1", AnalysisStatus.RUNNING).turnedFaces)
     }
+
+    @Test
+    fun `muc PERSON ghi theo nguoi, doc gia tri va nhan dam theo nguoi`() {
+        val arm = Adjust.ARM_SLIM
+        val l = BeautyLogic.change(EditLayer(), 1, arm, 40f)
+        assertEquals(mapOf(1 to mapOf(arm to 40f)), l.people)
+        assertTrue(l.faces.isEmpty())
+        assertEquals(mapOf(arm to 25f), BeautyLogic.change(EditLayer(), null, arm, 25f).values)
+        assertTrue(BeautyLogic.change(l, 1, arm, null).people.isEmpty())
+
+        val own = EditLayer().with(arm, 10f).withPerson(0, arm, 60f)
+        val s = session.copy(photos = session.photos + ("p2" to session.photos.getValue("p2").copy(layer = own)))
+        assertEquals(60f, BeautyLogic.sliderValue(s, EditTarget.PHOTO, "p2", 0, arm), 0f)
+        assertEquals(10f, BeautyLogic.sliderValue(s, EditTarget.PHOTO, "p2", 1, arm), 0f)
+        assertEquals(10f, BeautyLogic.sliderValue(s, EditTarget.PHOTO, "p2", null, arm), 0f)
+        assertTrue(BeautyLogic.isOverridden(s, EditTarget.PHOTO, "p2", 0, arm))
+        assertFalse(BeautyLogic.isOverridden(s, EditTarget.PHOTO, "p2", 1, arm))
+        assertTrue(BeautyLogic.isOverridden(s, EditTarget.PHOTO, "p2", null, arm))
+    }
+
+    @Test
+    fun `chi so doi tuong chon theo pham vi cua muc`() {
+        assertEquals(2, BeautyLogic.subject(Adjust.EYE_ENLARGE, face = 2, person = 1))
+        assertEquals(1, BeautyLogic.subject(Adjust.BODY_SLIM, face = 2, person = 1))
+        assertEquals(null, BeautyLogic.subject(Adjust.LEG_LENGTHEN, face = 2, person = 1))
+        assertEquals(null, BeautyLogic.subject(Adjust.EXPOSURE, face = 2, person = 1))
+    }
 }

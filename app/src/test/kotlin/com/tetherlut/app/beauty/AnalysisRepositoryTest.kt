@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -101,6 +102,36 @@ class AnalysisRepositoryTest {
 
         assertEquals(1, fake.calls.get())
         assertEquals(sample().first, got!!.first)
+    }
+
+    @Test fun `phan tich lai v1 de lay dang thi trang thai van DONE, khong nhay RUNNING`() = runBlocking {
+        val v1 = sample()
+        storeFor("s1").save("p1", v1.first, v1.second)
+        val gate = CompletableDeferred<Unit>()
+        val v2 = v1.first.copy(version = PhotoAnalysis.CURRENT_VERSION) to v1.second
+        val fake = FakeAnalyzer({ v2 }, gate)
+        val r = repo(fake)
+        r.get("s1", "p1", original)
+        assertEquals(AnalysisStatus.DONE, r.status.value["p1"])
+
+        val call = async(Dispatchers.Default) { r.get("s1", "p1", original, needBodies = true) }
+        while (fake.calls.get() == 0) Thread.sleep(5)
+        // Đang chạy lại nhưng bản v1 cũ còn dùng được: giao diện không được thấy "đang phân tích".
+        assertEquals(AnalysisStatus.DONE, r.status.value["p1"])
+        gate.complete(Unit)
+        assertEquals(PhotoAnalysis.CURRENT_VERSION, call.await()!!.first.version)
+        assertEquals(AnalysisStatus.DONE, r.status.value["p1"])
+    }
+
+    @Test fun `needsBodyUpgrade chi dung khi da co ket qua v1 tren dia`() = runBlocking {
+        val r = repo(FakeAnalyzer({ sample() }))
+        assertFalse(r.needsBodyUpgrade("s1", "p1"))
+        val v1 = sample()
+        storeFor("s1").save("p1", v1.first, v1.second)
+        assertTrue(r.needsBodyUpgrade("s1", "p1"))
+        val v2 = v1.first.copy(version = PhotoAnalysis.CURRENT_VERSION)
+        storeFor("s1").save("p2", v2, v1.second)
+        assertFalse(r.needsBodyUpgrade("s1", "p2"))
     }
 
     @Test fun `cachedKey tra khoa phan tich da luu, nho trong bo nho`() = runBlocking {

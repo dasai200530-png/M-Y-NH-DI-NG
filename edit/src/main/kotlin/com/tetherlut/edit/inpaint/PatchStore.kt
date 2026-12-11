@@ -94,6 +94,20 @@ class PatchStore(sessionDir: File, private val log: (String) -> Unit) {
         }
     }
 
+    /** Xóa một mảnh (và tệp tạm dở dang của nó); id sai hoặc không có thì bỏ qua. */
+    fun delete(photoId: String, patchId: String) {
+        if (!validId(photoId) || !validId(patchId)) return
+        val f = fileOf(photoId, patchId)
+        f.delete()
+        File(f.path + ".part").delete()
+    }
+
+    /** Xóa toàn bộ mảnh của ảnh (khi xóa ảnh); photoId sai thì bỏ qua. */
+    fun deletePhoto(photoId: String) {
+        if (!validId(photoId)) return
+        dirOf(photoId).deleteRecursively()
+    }
+
     /**
      * Xóa mọi tệp trong thư mục mảnh của ảnh mà id không nằm trong [keep] (id không kèm đuôi).
      * Người gọi phải đưa cả các id đang được ghi hoặc đang dùng vào [keep].
