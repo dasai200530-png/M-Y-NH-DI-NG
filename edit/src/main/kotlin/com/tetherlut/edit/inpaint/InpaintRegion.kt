@@ -66,13 +66,13 @@ object InpaintRegion {
         val tmp = FloatArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             var s = 0f
-            for (k in x - r..x + r) s += if (k in 0 until w) a[y * w + k] else 0f
+            for (k in x - r..x + r) s += a[y * w + k.coerceIn(0, w - 1)]
             tmp[y * w + x] = s / n
         }
         val out = FloatArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             var s = 0f
-            for (k in y - r..y + r) s += if (k in 0 until h) tmp[k * w + x] else 0f
+            for (k in y - r..y + r) s += tmp[k.coerceIn(0, h - 1) * w + x]
             out[y * w + x] = s / n
         }
         return out

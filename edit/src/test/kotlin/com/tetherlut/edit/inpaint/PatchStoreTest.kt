@@ -9,6 +9,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -78,6 +79,25 @@ class PatchStoreTest {
         assertNull(store.load("p1", "a"))
         f.writeBytes(raw(2, 2, 16))
         assertNotNull(store.load("p1", "a"))
+    }
+
+    @Test
+    fun invalidIdsRejected() {
+        assertFailsWith<IllegalArgumentException> { store.save("../x", "a", IntArray(1), 1, 1) }
+        assertFailsWith<IllegalArgumentException> { store.save("p1", "a/b", IntArray(1), 1, 1) }
+        assertFailsWith<IllegalArgumentException> { store.save("p1", "", IntArray(1), 1, 1) }
+        assertNull(store.load("..", "a"))
+        assertNull(store.load("p1", "a.b"))
+        assertNull(store.load("p1", "x".repeat(65)))
+    }
+
+    @Test
+    fun implausiblySmallCompressedFileRejected() {
+        store.save("p1", "a", IntArray(4), 2, 2)
+        val head = ByteBuffer.allocate(14).order(ByteOrder.LITTLE_ENDIAN)
+            .put("TLPT".toByteArray()).putInt(4096).putInt(4096).put(0).put(0).array()
+        file("p1", "a").writeBytes(head)
+        assertNull(store.load("p1", "a"))
     }
 
     @Test

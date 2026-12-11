@@ -21,7 +21,10 @@ class PatchStore(sessionDir: File, private val log: (String) -> Unit) {
     private fun dirOf(photoId: String) = File(root, photoId)
     private fun fileOf(photoId: String, patchId: String) = File(dirOf(photoId), "$patchId.tlp")
 
+    private fun validId(s: String) = ID.matches(s)
+
     fun save(photoId: String, patchId: String, argb: IntArray, w: Int, h: Int) {
+        require(validId(photoId) && validId(patchId)) { "bad patch id" }
         require(w > 0 && h > 0 && argb.size == w * h) { "bad patch size" }
         val raw = ByteArray(w * h * 4)
         for (i in argb.indices) {
@@ -47,6 +50,10 @@ class PatchStore(sessionDir: File, private val log: (String) -> Unit) {
     }
 
     fun load(photoId: String, patchId: String): StoredPatch? {
+        if (!validId(photoId) || !validId(patchId)) {
+            log("Mã mảnh vá không hợp lệ: $photoId/$patchId")
+            return null
+        }
         val f = fileOf(photoId, patchId)
         if (!f.isFile) return null
         val inf = Inflater()
@@ -58,6 +65,8 @@ class PatchStore(sessionDir: File, private val log: (String) -> Unit) {
             val w = bb.getInt(4)
             val h = bb.getInt(8)
             require(w > 0 && h > 0 && w.toLong() * h <= MAX_PIXELS) { "bad patch size ${w}x$h" }
+            // Deflate nén tối đa ~1032:1; nhỏ hơn mức này là tệp giả, tránh cấp phát bộ nhớ lớn.
+            require((bytes.size - HEADER).toLong() * 1032 >= w.toLong() * h * 4) { "implausible compressed size" }
             val expected = w * h * 4
             val raw = ByteArray(expected)
             inf.setInput(bytes, HEADER, bytes.size - HEADER)
@@ -85,8 +94,12 @@ class PatchStore(sessionDir: File, private val log: (String) -> Unit) {
         }
     }
 
-    /** Xóa mọi mảnh của ảnh không nằm trong [keep] (id mảnh, không kèm đuôi). */
+    /**
+     * Xóa mọi tệp trong thư mục mảnh của ảnh mà id không nằm trong [keep] (id không kèm đuôi).
+     * Người gọi phải đưa cả các id đang được ghi hoặc đang dùng vào [keep].
+     */
     fun deleteUnreferenced(photoId: String, keep: Set<String>) {
+        if (!validId(photoId)) return
         val files = dirOf(photoId).listFiles() ?: return
         for (f in files) {
             val name = f.name
@@ -97,6 +110,7 @@ class PatchStore(sessionDir: File, private val log: (String) -> Unit) {
 
     private companion object {
         val MAGIC = "TLPT".toByteArray(Charsets.US_ASCII)
+        val ID = Regex("[A-Za-z0-9_-]{1,64}")
         const val HEADER = 12
         const val MAX_PIXELS = 16_777_216L
     }

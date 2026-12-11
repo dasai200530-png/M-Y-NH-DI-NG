@@ -20,6 +20,17 @@ class InpaintRegionTest {
     }
 
     @Test
+    fun featheredAlphaIsFullInHoleTouchingBorders() {
+        val w = 30
+        val h = 30
+        val mask = ByteArray(w * h)
+        for (y in 0 until 10) for (x in 0 until 10) mask[y * w + x] = 255.toByte()
+        for (y in 20 until 30) for (x in 20 until 30) mask[y * w + x] = 255.toByte()
+        val p = InpaintRegion.toPatch(IntArray(w * h), mask, w, h)
+        for (i in mask.indices) if (mask[i].toInt() != 0) assertEquals(255, p[i] ushr 24, "px $i")
+    }
+
+    @Test
     fun scaleFor2048() {
         assertEquals(1f, InpaintRegion.workScale(IntRect(0, 0, 2048, 100)))
         assertEquals(0.5f, InpaintRegion.workScale(IntRect(0, 0, 4096, 100)))
