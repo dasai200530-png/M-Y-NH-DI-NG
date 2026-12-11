@@ -146,8 +146,10 @@ object BeautyShaderSource {
                 // Only the person is warped: person read at p1, and the restore dots take the warp away.
                 float f = 1.0;
                 if (uHasPerson != 0) f = texture(uPerson, c / vec2(uImageSize)).r;
-                if (uRestoreCount > 0) f *= 1.0 - restoreAt(c);
-                d = displacement(c) * f;
+                d = displacement(c);
+                // restore only scales d: skip its loop where nothing moves (same result).
+                if (uRestoreCount > 0 && d != vec2(0.0)) f *= 1.0 - restoreAt(c);
+                d *= f;
             }
             d.y += shift;
             return d;

@@ -197,7 +197,7 @@ class BeautyShaderSourceTest {
         val iRestore = body.indexOf("restoreAt(")
         val iDisp = body.indexOf("displacement(")
         val iShift = body.indexOf("d.y += shift")
-        assertTrue(iLeg in 0 until iPerson && iPerson < iRestore && iRestore < iDisp && iDisp < iShift)
+        assertTrue(iLeg in 0 until iPerson && iPerson < iDisp && iDisp < iRestore && iRestore < iShift)
         assertTrue(body.contains("1.0 - restoreAt("))
         // Same as the CPU: person read at p1 (the centre c after the leg remap), not at p.
         assertTrue(Regex("""texture\s*\(\s*uPerson\s*,\s*c\s*/""").containsMatchIn(body))

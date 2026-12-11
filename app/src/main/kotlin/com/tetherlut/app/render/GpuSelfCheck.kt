@@ -45,6 +45,7 @@ object GpuSelfCheck {
         val input: RenderInput,
         val maxTile: Int?,
         val tolerance: Int,
+        val textured: Boolean = false,
     )
 
     suspend fun run(r: OffscreenRenderer): Result {
@@ -54,8 +55,8 @@ object GpuSelfCheck {
         try {
             for (case in cases()) {
                 val n = case.size
-                val (pixels, bitmap) = images.getOrPut(n) {
-                    val px = testImage(n)
+                val (pixels, bitmap) = images.getOrPut(if (case.textured) -n else n) {
+                    val px = if (case.textured) bodyImage(n) else testImage(n)
                     px to Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
                 }
                 val gpu = if (case.maxTile == null) r.render(bitmap, case.input) else r.renderTiled(bitmap, case.input, case.maxTile)
@@ -126,8 +127,8 @@ object GpuSelfCheck {
             color("nét+giảm nhiễu+LUT Ấm áp 70, khối $SMALL_TILE", detail, warm, SMALL_TILE),
             Case("làm đẹp (phóng+dời, mịn 80, trắng 60)", BEAUTY_SIZE, beauty, null, BEAUTY_TOLERANCE),
             Case("làm đẹp, khối $BEAUTY_TILE", BEAUTY_SIZE, beauty, BEAUTY_TILE, BEAUTY_TOLERANCE),
-            Case("dáng (thân+kéo chân+khôi phục+là áo)", BEAUTY_SIZE, body, null, BEAUTY_TOLERANCE),
-            Case("dáng, khối $BEAUTY_TILE", BEAUTY_SIZE, body, BEAUTY_TILE, BEAUTY_TOLERANCE),
+            Case("dáng (thân+kéo chân+khôi phục+là áo)", BEAUTY_SIZE, body, null, BEAUTY_TOLERANCE, true),
+            Case("dáng, khối $BEAUTY_TILE", BEAUTY_SIZE, body, BEAUTY_TILE, BEAUTY_TOLERANCE, true),
         )
     }
 
@@ -181,7 +182,7 @@ object GpuSelfCheck {
             restores = listOf(
                 RestoreDot(20f / s, 30f / s, 5f / s),
                 RestoreDot(46f / s, 27f / s, 3.5f / s),
-                RestoreDot(32f / s, 44f / s, 3f / s),
+                RestoreDot(36f / s, 44f / s, 3f / s),
             ),
             clothes = 0.8f, clothesRadiusNorm = 1.5f / s,
         )
@@ -230,6 +231,20 @@ object GpuSelfCheck {
             smoothFace = floatArrayOf(40f), whitenFace = floatArrayOf(20f),
             radiusNorm = 1.5f / s,
         )
+    }
+
+    /**
+     * [testImage] with a low-contrast textured patch (mid grey 120 plus seeded noise of +-20, about 0.08) under the
+     * clothes mask (pixels x 10..54, y 26..62), so clothes smoothing visibly changes the output.
+     */
+    internal fun bodyImage(size: Int): IntArray {
+        val px = testImage(size)
+        val rnd = Random(77)
+        for (y in 26..62) for (x in 10..54) {
+            val n = rnd.nextInt(-20, 21)
+            px[y * size + x] = (255 shl 24) or ((120 + n) shl 16) or ((124 + rnd.nextInt(-20, 21)) shl 8) or (130 + rnd.nextInt(-20, 21))
+        }
+        return px
     }
 
     /** Top: color gradient. Bottom-left: 4x4 black/white checker (hard edges). Bottom-right: seeded noise. */
