@@ -48,6 +48,7 @@ class Thumbnails(private val app: TetherApp) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private val gate = Semaphore(2)
+    private val upgradeTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     @Volatile private var lastError: String? = null
 
@@ -70,7 +71,10 @@ class Thumbnails(private val app: TetherApp) {
         val params = SessionOps.resolvedParams(session, photoId)
         val hasBeauty = RenderKeys.hasBeauty(params)
         // Cần dáng người (R5, cùng quy tắc với màn sửa và Lưu) mà kết quả đã lưu là v1: phân tích lại một lần.
-        if (hasBeauty && BeautyNeeds.needBodies(params) && app.analysis.needsBodyUpgrade(session.id, photoId)) {
+        // Tối đa một lần mỗi ảnh trong một lần chạy app: nếu lần đó lỗi (vẫn v1) thì không thử lại mỗi lần dựng ảnh nhỏ.
+        if (hasBeauty && BeautyNeeds.needBodies(params) && app.analysis.needsBodyUpgrade(session.id, photoId) &&
+            upgradeTried.add("${session.id}/$photoId")
+        ) {
             app.analysis.get(session.id, photoId, File(app.store.sessionDir(session.id), photo.file), needBodies = true)
         }
         val analysisKey = if (hasBeauty) app.analysis.cachedKey(session.id, photoId) else null
@@ -116,8 +120,9 @@ class Thumbnails(private val app: TetherApp) {
     ): Bitmap? {
         // Mảnh vá dán lên ảnh đã xoay và thu nhỏ, trước lượt dựng.
         val src = PatchApplier.apply(
-            scaled(ImageLoader.decodeSampled(original, SIZE)), photoId, params.patches, app.patchStore(sessionId), app::log,
-        )
+            scaled(ImageLoader.decodeSampled(original, SIZE, params.patches.isNotEmpty())),
+            photoId, params.patches, app.patchStore(sessionId), app::log,
+        ).bitmap
         val out = try {
             app.renderer().render(src, RenderInput(params, lut, beauty))
         } catch (e: CancellationException) {

@@ -116,10 +116,10 @@ object EditorLogic {
      */
     fun applyAction(s: Session, target: EditTarget, photoId: String, action: SliderEdits.Action): Session = when (action) {
         is SliderEdits.Action.Commit ->
-            SessionOps.edit(s, target, photoId) { BeautyLogic.change(it, action.face, action.adjust, action.value) }
+            SessionOps.edit(s, target, photoId) { BeautyLogic.change(it, action.subject, action.adjust, action.value) }
         is SliderEdits.Action.Reset ->
-            if (BeautyLogic.isOverridden(s, target, photoId, action.face, action.adjust)) {
-                SessionOps.edit(s, target, photoId) { BeautyLogic.change(it, action.face, action.adjust, null) }
+            if (BeautyLogic.isOverridden(s, target, photoId, action.subject, action.adjust)) {
+                SessionOps.edit(s, target, photoId) { BeautyLogic.change(it, action.subject, action.adjust, null) }
             } else {
                 s
             }
@@ -465,7 +465,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     /** Kéo thanh: chỉ cập nhật xem trước. */
     fun drag(a: Adjust, v: Float) {
-        val face = faceFor(a)
+        val face = subjectFor(a)
         if (!edits.change(a, v, face)) return
         val s = session.value ?: return
         val pid = _photoId.value
@@ -480,7 +480,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     /** Chạm 2 lần: bỏ mục ở bậc này (hoặc của khuôn mặt đang chọn); hủy lần ghi của lần chạm đầu. */
     fun reset(a: Adjust) {
-        persist(edits.reset(a, faceFor(a)))
+        persist(edits.reset(a, subjectFor(a)))
     }
 
     /** Chọn khuôn mặt ở tab Làm đẹp (null = "Tất cả"): ghi lần chạm đang chờ trước, như khi chuyển ảnh (R4). */
@@ -505,7 +505,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
      * Đối tượng mà thao tác trên [a] nhắm tới (xem [BeautyLogic.subject]): mặt đang chọn cho mục FACE, người đang
      * chọn cho mục PERSON; chỉ khi sửa ảnh và chỉ đối tượng có trong ảnh. Mục toàn ảnh/màu → null.
      */
-    private fun faceFor(a: Adjust): Int? {
+    private fun subjectFor(a: Adjust): Int? {
         if (target != EditTarget.PHOTO) return null
         val scan = faceScan.value?.takeIf { it.photoId == _photoId.value }
         val subject = BeautyLogic.subject(a, _face.value, _person.value) ?: return null
@@ -571,18 +571,20 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         app.log("UI: xóa vật thể ảnh $pid")
         inpaintJob = viewModelScope.launch(safe) {
             _inpaintProgress.value = 0f
+            var savedId: String? = null
             try {
                 when (val r = app.inpaint.runDetailed(sessionId, pid, original, existing, mask) { _inpaintProgress.value = it }) {
-                    is InpaintResult.Done -> try {
+                    is InpaintResult.Done -> {
+                        savedId = r.ref.id
                         repo.update(sessionId) { s -> if (pid in s.photos) SessionOps.addPatch(s, pid, r.ref) else s }
-                    } finally {
-                        app.inpaint.release(r.ref.id)
                     }
                     InpaintResult.NoSource -> _messages.tryEmit(InpaintRunner.NO_SOURCE_MESSAGE)
                     InpaintResult.EmptyMask -> Unit
                     is InpaintResult.Failed -> _messages.tryEmit(r.message)
                 }
             } finally {
+                // Dù đã ghi vào lớp hay không (hủy, lỗi), mảnh không còn "đang vá": phần không được tham chiếu sẽ được dọn.
+                savedId?.let { app.inpaint.release(it) }
                 _inpaintProgress.value = null
             }
         }
@@ -810,15 +812,18 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         null
     }
 
-    /** Mảnh vá của thông số hiệu lực tới bậc đang sửa (chỉ bậc Ảnh có mảnh vá). */
+    /**
+     * Mảnh vá của ảnh [pid]. Mảnh vá đổi điểm ảnh nguồn nên luôn hiện (xem trước và dải LUT) ở mọi bậc sửa
+     * (ảnh/cảnh/buổi); khuôn mặt, người, nét đẩy và khôi phục thì vẫn theo bậc. Công cụ vá chỉ chạy ở bậc Ảnh.
+     */
     private fun patchesOf(s: Session, pid: String): List<PatchRef> =
-        runCatching { EditorLogic.params(s, target, pid).patches }.getOrDefault(emptyList())
+        s.photos[pid]?.layer?.patches.orEmpty()
 
     private fun loadPreview(key: PreviewKey, file: File): PreviewImage? = try {
         _previewError.value = null
-        val decoded = fitLongEdge(ImageLoader.decodeSampled(file, PREVIEW_EDGE), PREVIEW_EDGE)
+        val decoded = fitLongEdge(ImageLoader.decodeSampled(file, PREVIEW_EDGE, key.patches.isNotEmpty()), PREVIEW_EDGE)
         // Mảnh vá dán lên ảnh đã xoay ở độ phân giải xem trước, trước mọi lượt dựng; mảnh hỏng thì bỏ qua (log).
-        val full = PatchApplier.apply(decoded, key.photoId, key.patches, app.patchStore(sessionId), app::log)
+        val full = PatchApplier.apply(decoded, key.photoId, key.patches, app.patchStore(sessionId), app::log).bitmap
         val small = Bitmap.createScaledBitmap(full, scaledW(full, THUMB_EDGE), scaledH(full, THUMB_EDGE), true)
         if (small.hasAlpha()) small.setHasAlpha(false)
         PreviewImage(key.photoId, full, small, key.patches.joinToString(",") { it.id })

@@ -103,9 +103,15 @@ class InpaintRunner(
         var savedId: String? = null
         val store = storeFor(sessionId)
         try {
+            // Chỉ đọc khung làm việc rồi đóng nguồn ngay (nhả bitmap đủ phân giải trước khi vá).
+            val w: Int
+            val h: Int
+            val rect: IntRect
+            val fullMask: ByteArray
+            var pixels: IntArray?
             opener.open(original).use { src ->
-                val w = src.width
-                val h = src.height
+                w = src.width
+                h = src.height
                 val bounds = maskBounds(mask) ?: return@withContext InpaintResult.EmptyMask
                 // Khung bao mặt nạ ở điểm ảnh đủ phân giải.
                 val fx = w.toFloat() / mask.w
@@ -116,46 +122,50 @@ class InpaintRunner(
                     ceil(bounds.right * fx).toInt().coerceIn(0, w),
                     ceil(bounds.bottom * fy).toInt().coerceIn(0, h),
                 )
-                val rect = InpaintRegion.workRect(fullBounds, w, h)
-                val rw = rect.width
-                val rh = rect.height
-                val fullMask = ByteArray(rw * rh)
-                for (y in 0 until rh) {
+                rect = InpaintRegion.workRect(fullBounds, w, h)
+                val rw0 = rect.width
+                fullMask = ByteArray(rw0 * rect.height)
+                for (y in 0 until rect.height) {
                     val my = (((rect.top + y + 0.5f) * mask.h) / h).toInt().coerceIn(0, mask.h - 1)
-                    for (x in 0 until rw) {
+                    for (x in 0 until rw0) {
                         val mx = (((rect.left + x + 0.5f) * mask.w) / w).toInt().coerceIn(0, mask.w - 1)
-                        if (mask.data[my * mask.w + mx].toInt() != 0) fullMask[y * rw + x] = -1
+                        if (mask.data[my * mask.w + mx].toInt() != 0) fullMask[y * rw0 + x] = -1
                     }
                     if (y % 64 == 0) ensureActive()
                 }
-                val pixels = src.read(rect)
-                ensureActive()
-                PatchLayers.applyToRegion(pixels, rect, w, h, existing, { store.load(photoId, it.id) }, log)
-
-                val scale = InpaintRegion.workScale(rect)
-                val sw = if (scale < 1f) (rw * scale).roundToInt().coerceAtLeast(1) else rw
-                val sh = if (scale < 1f) (rh * scale).roundToInt().coerceAtLeast(1) else rh
-                val workPixels = if (scale < 1f) Resample.downColors(pixels, rw, rh, sw, sh) else pixels
-                val workMask = if (scale < 1f) Resample.downMask(fullMask, rw, rh, sw, sh) else fullMask
-                ensureActive()
-
-                val inpainted = PatchMatch.inpaint(workPixels, sw, sh, workMask, isCancelled = { !isActive }, progress = progress)
-                    ?: return@withContext InpaintResult.NoSource
-                ensureActive()
-                val full = if (scale < 1f) Resample.upColors(inpainted, sw, sh, rw, rh) else inpainted
-                val patch = InpaintRegion.toPatch(full, fullMask, rw, rh)
-                ensureActive()
-
-                val id = newId()
-                val ref = PatchRef(id, rect.left.toFloat() / w, rect.top.toFloat() / h, rw.toFloat() / w, rh.toFloat() / h)
-                running += id
-                savedId = id
-                store.save(photoId, id, patch, rw, rh)
-                ensureActive()
-                log("Xóa vật thể ảnh $photoId: vùng ${rw}x$rh tại (${rect.left},${rect.top}), mảnh $id" + if (scale < 1f) ", vá ở ${sw}x$sh" else "")
-                savedId = null
-                InpaintResult.Done(ref)
+                pixels = src.read(rect)
             }
+            val rw = rect.width
+            val rh = rect.height
+            ensureActive()
+            PatchLayers.applyToRegion(pixels!!, rect, w, h, existing, { store.load(photoId, it.id) }, log)
+
+            val scale = InpaintRegion.workScale(rect)
+            val sw = if (scale < 1f) (rw * scale).roundToInt().coerceAtLeast(1) else rw
+            val sh = if (scale < 1f) (rh * scale).roundToInt().coerceAtLeast(1) else rh
+            var workPixels: IntArray? = if (scale < 1f) Resample.downColors(pixels!!, rw, rh, sw, sh) else pixels
+            pixels = null
+            val workMask = if (scale < 1f) Resample.downMask(fullMask, rw, rh, sw, sh) else fullMask
+            ensureActive()
+
+            var inpainted: IntArray? = PatchMatch.inpaint(workPixels!!, sw, sh, workMask, isCancelled = { !isActive }, progress = progress)
+                ?: return@withContext InpaintResult.NoSource
+            workPixels = null
+            ensureActive()
+            val full = if (scale < 1f) Resample.upColors(inpainted!!, sw, sh, rw, rh) else inpainted!!
+            inpainted = null
+            val patch = InpaintRegion.toPatch(full, fullMask, rw, rh)
+            ensureActive()
+
+            val id = newId()
+            val ref = PatchRef(id, rect.left.toFloat() / w, rect.top.toFloat() / h, rw.toFloat() / w, rh.toFloat() / h)
+            running += id
+            savedId = id
+            store.save(photoId, id, patch, rw, rh)
+            ensureActive()
+            log("Xóa vật thể ảnh $photoId: vùng ${rw}x$rh tại (${rect.left},${rect.top}), mảnh $id" + if (scale < 1f) ", vá ở ${sw}x$sh" else "")
+            savedId = null
+            InpaintResult.Done(ref)
         } catch (e: CancellationException) {
             discard(store, photoId, savedId)
             throw e

@@ -38,7 +38,8 @@ object PatchLayers {
         patches: List<PatchRef>,
         load: (PatchRef) -> StoredPatch?,
         log: (String) -> Unit = {},
-    ) {
+    ): List<String> {
+        val skipped = ArrayList<String>()
         val rw = region.width.toFloat()
         val rh = region.height.toFloat()
         for (ref in patches) {
@@ -48,6 +49,7 @@ object PatchLayers {
                 val stored = load(ref)
                 if (stored == null) {
                     log("Bỏ qua mảnh vá ${ref.id}: không đọc được")
+                    skipped += ref.id
                     continue
                 }
                 // Khung của mảnh theo hệ tọa độ của vùng (chuẩn hóa theo kích thước vùng).
@@ -57,8 +59,21 @@ object PatchLayers {
                 throw e
             } catch (t: Throwable) {
                 log("Bỏ qua mảnh vá ${ref.id}: $t")
+                skipped += ref.id
             }
         }
+        return skipped
+    }
+
+    const val EXPORT_PATCH_FAILED = "Không áp được vùng xóa vật thể, ảnh chưa được lưu"
+
+    /**
+     * Chính sách xuất: ảnh lưu ra không được lặng lẽ thiếu vùng đã xóa vật thể (khóa render sẽ nói là có), nên nếu có
+     * mảnh nào ([skipped]) không áp được thì Lưu thất bại bằng một `IllegalStateException` tiếng Việt (câu này được
+     * `EditorLogic.saveErrorMessage` hiện nguyên văn). Xem trước và ảnh thu nhỏ chỉ bỏ qua + log.
+     */
+    fun requireAllApplied(skipped: List<String>) {
+        check(skipped.isEmpty()) { EXPORT_PATCH_FAILED }
     }
 
     /**

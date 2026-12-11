@@ -18,12 +18,12 @@ import com.tetherlut.edit.Adjust
  */
 class SliderEdits {
     sealed interface Action {
-        data class Commit(val adjust: Adjust, val value: Float, val face: Int? = null) : Action
-        data class CommitLater(val token: Int, val adjust: Adjust, val value: Float, val face: Int? = null) : Action
-        data class Reset(val adjust: Adjust, val face: Int? = null) : Action
+        data class Commit(val adjust: Adjust, val value: Float, val subject: Int? = null) : Action
+        data class CommitLater(val token: Int, val adjust: Adjust, val value: Float, val subject: Int? = null) : Action
+        data class Reset(val adjust: Adjust, val subject: Int? = null) : Action
     }
 
-    private data class Pending(val adjust: Adjust, val value: Float, val face: Int?)
+    private data class Pending(val adjust: Adjust, val value: Float, val subject: Int?)
 
     private var pending: Pending? = null
     private var tap = false
@@ -42,9 +42,9 @@ class SliderEdits {
     }
 
     /** false = bị bỏ qua (Slider đổi giá trị sau khi đã chạm 2 lần trong cùng thao tác): không cập nhật xem trước. */
-    fun change(a: Adjust, v: Float, face: Int? = null): Boolean {
+    fun change(a: Adjust, v: Float, subject: Int? = null): Boolean {
         if (ignoring) return false
-        pending = Pending(a, v, face)
+        pending = Pending(a, v, subject)
         return true
     }
 
@@ -56,39 +56,39 @@ class SliderEdits {
         if (ignoring || p == null) return emptyList()
         val out = flush()
         return if (wasTap) {
-            val d = Action.CommitLater(++nextToken, p.adjust, p.value, p.face)
+            val d = Action.CommitLater(++nextToken, p.adjust, p.value, p.subject)
             delayed = d
             out + d
         } else {
-            out + Action.Commit(p.adjust, p.value, p.face)
+            out + Action.Commit(p.adjust, p.value, p.subject)
         }
     }
 
-    fun reset(a: Adjust, face: Int? = null): List<Action> {
+    fun reset(a: Adjust, subject: Int? = null): List<Action> {
         pending = null
         tap = false
         ignoring = true
         val d = delayed
-        val before = if (d != null && d.adjust == a && d.face == face) {
+        val before = if (d != null && d.adjust == a && d.subject == subject) {
             delayed = null // Lần chạm đầu của chạm 2 lần: không ghi.
             emptyList()
         } else {
             flush()
         }
-        return before + Action.Reset(a, face)
+        return before + Action.Reset(a, subject)
     }
 
     /** Hết thời gian chờ của [token]: trả lần ghi trễ nếu nó vẫn đang chờ. */
     fun fire(token: Int): List<Action> {
         val d = delayed?.takeIf { it.token == token } ?: return emptyList()
         delayed = null
-        return listOf(Action.Commit(d.adjust, d.value, d.face))
+        return listOf(Action.Commit(d.adjust, d.value, d.subject))
     }
 
     /** Ghi ngay lần chạm đang chờ (trước một thay đổi khác, khi chuyển ảnh/khuôn mặt hoặc rời màn hình). */
     fun flush(): List<Action> {
         val d = delayed ?: return emptyList()
         delayed = null
-        return listOf(Action.Commit(d.adjust, d.value, d.face))
+        return listOf(Action.Commit(d.adjust, d.value, d.subject))
     }
 }

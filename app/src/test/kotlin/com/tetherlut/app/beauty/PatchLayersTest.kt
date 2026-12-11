@@ -59,6 +59,23 @@ class PatchLayersTest {
     }
 
     @Test
+    fun `applyToRegion tra id manh bi bo qua va chinh sach xuat bat Luu that bai`() {
+        val px = IntArray(100) { grey }
+        val all = PatchRef("x", 0f, 0f, 1f, 1f)
+        val skipped = PatchLayers.applyToRegion(
+            px, IntRect(0, 0, 10, 10), 10, 10,
+            listOf(all.copy(id = "ok"), all.copy(id = "missing"), all.copy(id = "boom")),
+            { when (it.id) { "ok" -> solid(2, 2, red); "boom" -> error("hỏng"); else -> null } },
+        )
+        assertEquals(listOf("missing", "boom"), skipped)
+        PatchLayers.requireAllApplied(emptyList())
+        val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) { PatchLayers.requireAllApplied(skipped) }
+        assertEquals("Không áp được vùng xóa vật thể, ảnh chưa được lưu", e.message)
+        // Câu này được hiện nguyên văn cho người dùng.
+        assertEquals(e.message, com.tetherlut.app.ui.editor.EditorLogic.saveErrorMessage(e))
+    }
+
+    @Test
     fun `applyToRegion bo qua manh ngoai vung va manh load nem loi`() {
         val px = IntArray(100) { grey }
         PatchLayers.applyToRegion(px, IntRect(0, 0, 10, 10), 100, 100, listOf(PatchRef("far", 0.5f, 0.5f, 0.1f, 0.1f)), { error("không được gọi") })

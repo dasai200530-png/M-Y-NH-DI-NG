@@ -81,13 +81,13 @@ class BeautyLogicTest {
     @Test
     fun `thao tac theo mat ghi vao faces va reset chi bo de cua mat do`() {
         val committed = EditorLogic.applyAction(
-            session, EditTarget.PHOTO, "p2", SliderEdits.Action.Commit(Adjust.NOSE_SLIM, 20f, face = 0),
+            session, EditTarget.PHOTO, "p2", SliderEdits.Action.Commit(Adjust.NOSE_SLIM, 20f, subject = 0),
         )
         assertEquals(mapOf(0 to mapOf(Adjust.NOSE_SLIM to 20f)), committed.photos.getValue("p2").layer.faces)
         assertEquals(20f, BeautyLogic.sliderValue(committed, EditTarget.PHOTO, "p2", 0, Adjust.NOSE_SLIM), 0f)
         assertEquals(0f, BeautyLogic.sliderValue(committed, EditTarget.PHOTO, "p2", null, Adjust.NOSE_SLIM), 0f)
 
-        val reset = EditorLogic.applyAction(committed, EditTarget.PHOTO, "p2", SliderEdits.Action.Reset(Adjust.NOSE_SLIM, face = 0))
+        val reset = EditorLogic.applyAction(committed, EditTarget.PHOTO, "p2", SliderEdits.Action.Reset(Adjust.NOSE_SLIM, subject = 0))
         assertTrue(reset.photos.getValue("p2").layer.isEmpty)
         // Reset "Tất cả" khi chỉ mặt đè: không sửa, không thêm lịch sử.
         assertEquals(committed, EditorLogic.applyAction(committed, EditTarget.PHOTO, "p2", SliderEdits.Action.Reset(Adjust.NOSE_SLIM)))
