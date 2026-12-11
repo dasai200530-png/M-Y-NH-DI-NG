@@ -138,3 +138,16 @@ Hành vi:
 - [ ] Test `BrushLogicTest` (thuần): một nét kéo → `PushStroke` đúng chuẩn hóa và kẹp; nét khôi phục dài → chấm cách nhau `r/2`, cắt ở 256; đổi tọa độ màn hình ↔ ảnh khi đang phóng/dời đúng; mặt nạ tô → khung bao đúng.
 - [ ] Lệnh test đầy đủ + `assembleDebug` → PASS; commit `feat(app): giao diện dáng người, công cụ cọ, xóa vật thể`.
 - [ ] Chép APK ra `/home/user/tetherlut/TetherLUT-ban-thu-4.apk` (không commit). Danh sách thử: thon người/eo/tay 100 vẫn tự nhiên, nền (cửa, cột) không cong; ảnh hai người chỉnh riêng "Người 2"; kéo chân 100 và dời điểm bắt đầu; chân chạm mép dưới → có gợi ý; là phẳng áo trên áo nhăn; cọ đẩy chỉnh một chỗ rồi cọ khôi phục trả lại; xóa một vật nhỏ trên nền cỏ/tường, thử hủy giữa chừng; Lưu → giống trên app; GPU tự kiểm OK; gửi log.
+
+## Cập nhật sau soát cuối (2026-12-11)
+
+Các quy định dưới đây thay thế công thức/ghi chú cũ ở trên khi mâu thuẫn.
+
+- **R6 – kéo chân (công thức 4):** `ya` = điểm thấp nhất (y lớn nhất) trong các điểm THẤY ĐƯỢC của 27–32 (cổ chân, gót, mũi bàn chân); không có thì 0.95 H. `f = min(1 + 0.10·s, 1 + 0.13·(H − ya)/(ya − y0))` (hệ số 0.13 thay 0.5: bàn chân bị nén tối đa ≈ 1.15). Quy tắc chặn giữ nguyên (f < 1.005 hoặc ya ≤ y0 + 0.05 H → không kéo + gợi ý). Chỉ đổi ở planner, GPU không đổi.
+- **R7 – bảo vệ người bên cạnh:** sau khi tìm viền E của một phép (thân hoặc tay) bán kính R, quét tiếp từ E ra ngoài qua nền tới khoảng R (đổi px mặt nạ ↔ px ảnh); gặp ô người ở khoảng g < R thì R' = g và V nhân g/R (giữ hướng). Ô thuộc chi của chính người đó (gần xương tay/chân) không tính là người khác. Áp dụng trước khi chuẩn hóa nhóm.
+- **I1 – rìa ảnh không phải viền người:** `Silhouette.edge` ra khỏi mặt nạ khi còn là người → null (không có viền phía đó). Thân bị cắt bởi khung thì bỏ qua tại mức t đó (cần cả hai bên); tay vẫn theo quy tắc một viền.
+- **I2 – toạ độ cọ:** chế độ Xóa vật thể xem trước KHÔNG kèm làm đẹp (nét đỏ nằm trên toạ độ gốc mà `InpaintRunner` dùng), thoát chế độ thì khôi phục. Cọ đẩy/khôi phục đổi điểm màn hình về không gian p1 bằng `BeautyMath.legInverse` của kế hoạch hiện tại: tâm y → `legInverse(y)`; nét đẩy đổi riêng điểm đầu và điểm cuối (V = cuối' − đầu'); chấm khôi phục đổi từng chấm.
+- **I3 – mảnh vá:** `InpaintRunner` lưu mảnh ở độ phân giải PatchMatch (sw×sh ≤ 2048², `toPatch` trên mặt nạ làm việc), không phóng lại về cỡ khung; `PatchComposite` co giãn khi dán. `PatchStore.save` kiểm MAX_PIXELS và kích thước dương như `load`.
+- **I4 – lỗi pose:** pose ném lỗi (khác "tìm thấy 0 người") thì lưu phân tích `version = 1` (bodies rỗng) để lần cần dáng sau thử lại; mỗi ảnh chỉ thử lại tối đa một lần mỗi tiến trình (`AnalysisRepository`). "0 người" vẫn là v2.
+- **R8 – `legStart`:** `applyPhotoToScene` giữ `legStart` ở ảnh (hình học của ảnh như khuôn mặt); giá trị LEG_LENGTHEN vẫn đi lên cảnh theo các giá trị.
+- **m1:** khóa render: có nét đẩy hoặc chấm khôi phục thì tính là làm đẹp (thêm `analysisKey`); khóa cũ không đổi. **MAX_POSES = 6** (trần thân 128 phép vẫn đúng: ≤ 20 phép/người). Gợi ý cọ đẩy nói rõ chỉ dời phần người; gợi ý khôi phục: "trả lại hình dáng gốc".
