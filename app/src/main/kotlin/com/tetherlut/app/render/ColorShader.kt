@@ -165,6 +165,26 @@ internal fun createSourceTexture(bitmap: Bitmap): Int {
     return ids[0]
 }
 
+/**
+ * Creates an RGBA8 NEAREST texture of [w] x [h] attached to a new framebuffer, which is left bound; the names go to
+ * [tex] and [fbo] (so the caller can delete them even if the completeness check throws). GL thread only.
+ */
+internal fun createRenderTarget(w: Int, h: Int, tex: IntArray, fbo: IntArray) {
+    GLES30.glGenTextures(1, tex, 0)
+    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
+    GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, w, h)
+    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    GLES30.glGenFramebuffers(1, fbo, 0)
+    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
+    GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex[0], 0)
+    val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+    check(status == GLES30.GL_FRAMEBUFFER_COMPLETE) {
+        "FBO ${w}x$h không hoàn chỉnh (0x${Integer.toHexString(status)})"
+    }
+}
+
 /** Compiled color program. Create, use and [release] only on the thread that owns the GL context. */
 class ColorShader {
     private val program: Int = linkProgram(ShaderSource.VERTEX, ShaderSource.FRAGMENT)
@@ -221,7 +241,8 @@ class ColorShader {
         GLES30.glDeleteProgram(program)
     }
 
-    private companion object {
+    /** Compile/link helpers, shared with [BeautyShader]. GL thread only. */
+    internal companion object {
         fun compile(type: Int, source: String): Int {
             val shader = GLES30.glCreateShader(type)
             check(shader != 0) { "glCreateShader thất bại (lỗi GL 0x${Integer.toHexString(GLES30.glGetError())})" }

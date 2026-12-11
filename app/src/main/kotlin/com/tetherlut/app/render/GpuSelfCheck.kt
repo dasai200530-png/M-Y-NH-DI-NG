@@ -3,6 +3,11 @@ package com.tetherlut.app.render
 import android.graphics.Bitmap
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.beauty.BeautyMath
+import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.beauty.SkinMasks
+import com.tetherlut.edit.beauty.Vec2
+import com.tetherlut.edit.beauty.WarpOp
 import com.tetherlut.edit.lut.BuiltInLuts
 import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.render.ColorMath
@@ -11,10 +16,12 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * Compares the GPU pipeline with the CPU reference [ColorMath] on a 32x32 test image: 4 parameter sets, plus one
- * run with 16-pixel tiles to catch seams. [Result.detail] is ready to log after "GPU tự kiểm: ":
- * "OK (sai số tối đa N)" or "LỆCH …" with the failing case, pixel and both colors. [Result.maxDiff] is -1 when
- * the GPU could not render at all.
+ * Compares the GPU pipeline with the CPU reference on test images. Color: [ColorMath] on a 32x32 image, 4 parameter
+ * sets plus one run with 16-pixel tiles to catch seams (tolerance 3). Beauty: [BeautyMath] then [ColorMath] on a
+ * 64x64 image with a hand-made plan (1 Scale + 1 Move, skin mask on the left half, one face-id cell, smooth 80,
+ * whiten 60), once whole and once with 24-pixel tiles (tolerance 6). [Result.detail] is ready to log after
+ * "GPU tự kiểm: ": "OK (sai số tối đa N)" or "LỆCH …" with the failing case, pixel and both colors.
+ * [Result.maxDiff] is -1 when the GPU could not render at all.
  */
 object GpuSelfCheck {
     data class Result(val ok: Boolean, val maxDiff: Int, val detail: String)
@@ -22,30 +29,40 @@ object GpuSelfCheck {
     private const val SIZE = 32
     private const val TOLERANCE = 3
     private const val SMALL_TILE = 16
+    private const val BEAUTY_SIZE = 64
+    private const val BEAUTY_TOLERANCE = 6
+    private const val BEAUTY_TILE = 24
 
-    private class Case(val name: String, val params: EditParams, val lut: CubeLut?, val maxTile: Int?)
+    private class Case(
+        val name: String,
+        val size: Int,
+        val input: RenderInput,
+        val maxTile: Int?,
+        val tolerance: Int,
+    )
 
     suspend fun run(r: OffscreenRenderer): Result {
-        val pixels = testImage()
-        val bitmap = Bitmap.createBitmap(pixels, SIZE, SIZE, Bitmap.Config.ARGB_8888)
         var maxDiff = 0
         val failures = ArrayList<String>()
+        val images = HashMap<Int, Pair<IntArray, Bitmap>>()
         try {
             for (case in cases()) {
-                val gpu = if (case.maxTile == null) {
-                    r.render(bitmap, case.params, case.lut)
-                } else {
-                    r.renderTiled(bitmap, case.params, case.lut, case.maxTile)
+                val n = case.size
+                val (pixels, bitmap) = images.getOrPut(n) {
+                    val px = testImage(n)
+                    px to Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
                 }
-                if (gpu.width != SIZE || gpu.height != SIZE) {
-                    failures += "${case.name}: ảnh ra ${gpu.width}x${gpu.height}, cần ${SIZE}x$SIZE"
+                val gpu = if (case.maxTile == null) r.render(bitmap, case.input) else r.renderTiled(bitmap, case.input, case.maxTile)
+                if (gpu.width != n || gpu.height != n) {
+                    failures += "${case.name}: ảnh ra ${gpu.width}x${gpu.height}, cần ${n}x$n"
                     gpu.recycle()
                     continue
                 }
-                val got = IntArray(SIZE * SIZE)
-                gpu.getPixels(got, 0, SIZE, 0, 0, SIZE, SIZE)
+                val got = IntArray(n * n)
+                gpu.getPixels(got, 0, n, 0, 0, n, n)
                 gpu.recycle()
-                val want = ColorMath.render(pixels, SIZE, SIZE, case.params, case.lut)
+                val beautified = case.input.beauty?.let { BeautyMath.render(pixels, n, n, it) } ?: pixels
+                val want = ColorMath.render(beautified, n, n, case.input.params, case.input.lut)
 
                 var worst = 0
                 var worstAt = 0
@@ -57,8 +74,8 @@ object GpuSelfCheck {
                     }
                 }
                 maxDiff = maxOf(maxDiff, worst)
-                if (worst > TOLERANCE) {
-                    failures += "${case.name}: sai số $worst tại (${worstAt % SIZE},${worstAt / SIZE}) " +
+                if (worst > case.tolerance) {
+                    failures += "${case.name}: sai số $worst > ${case.tolerance} tại (${worstAt % n},${worstAt / n}) " +
                         "GPU ${hex(got[worstAt])} CPU ${hex(want[worstAt])}"
                 }
             }
@@ -67,15 +84,14 @@ object GpuSelfCheck {
         } catch (e: Exception) {
             return Result(false, -1, "LỆCH – GPU không dựng được ảnh: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
-            bitmap.recycle()
+            images.values.forEach { it.second.recycle() }
         }
         return if (failures.isEmpty()) {
             Result(true, maxDiff, "OK (sai số tối đa $maxDiff)")
         } else {
             Result(
                 false, maxDiff,
-                "LỆCH (sai số tối đa $maxDiff > $TOLERANCE, GL_MAX_TEXTURE_SIZE ${r.maxTextureSize}) – " +
-                    failures.joinToString("; "),
+                "LỆCH (sai số tối đa $maxDiff, GL_MAX_TEXTURE_SIZE ${r.maxTextureSize}) – " + failures.joinToString("; "),
             )
         }
     }
@@ -91,29 +107,58 @@ object GpuSelfCheck {
             "Ấm áp",
             mapOf(Adjust.SHARPNESS to 60f, Adjust.NOISE_REDUCTION to 40f, Adjust.LUT_STRENGTH to 70f),
         )
+        fun color(name: String, p: EditParams, lut: CubeLut?, tile: Int?) =
+            Case(name, SIZE, RenderInput(p, lut, null), tile, TOLERANCE)
+        // Sharpening reads the 3x3 neighborhood of the beauty output, so the tiled case also tests that seam.
+        val beauty = RenderInput(params(Adjust.SHARPNESS to 40f, Adjust.EXPOSURE to 10f), null, beautyPlan())
         return listOf(
-            Case("mặc định", EditParams.DEFAULT, null, null),
-            Case("phơi sáng+tương phản+bão hòa", exposure, null, null),
-            Case("nhiệt độ+tông+tối/sáng+độ rực", balance, null, null),
-            Case("nét+giảm nhiễu+LUT Ấm áp 70", detail, warm, null),
-            Case("nét+giảm nhiễu+LUT Ấm áp 70, khối $SMALL_TILE", detail, warm, SMALL_TILE),
+            color("mặc định", EditParams.DEFAULT, null, null),
+            color("phơi sáng+tương phản+bão hòa", exposure, null, null),
+            color("nhiệt độ+tông+tối/sáng+độ rực", balance, null, null),
+            color("nét+giảm nhiễu+LUT Ấm áp 70", detail, warm, null),
+            color("nét+giảm nhiễu+LUT Ấm áp 70, khối $SMALL_TILE", detail, warm, SMALL_TILE),
+            Case("làm đẹp (phóng+dời, mịn 80, trắng 60)", BEAUTY_SIZE, beauty, null, BEAUTY_TOLERANCE),
+            Case("làm đẹp, khối $BEAUTY_TILE", BEAUTY_SIZE, beauty, BEAUTY_TILE, BEAUTY_TOLERANCE),
         )
     }
 
     private fun params(vararg v: Pair<Adjust, Float>) = EditParams(null, mapOf(*v))
 
+    /**
+     * Hand-made plan for a 64x64 image (coordinates normalized as in ruling R1). Warp reach about 3 px and rho 1.5 px
+     * keep `marginPx` at 8, so 24-pixel tiles still have 6-pixel steps. Skin mask 32x32: left half skin; face id 1
+     * on mask cells 4..11 (image pixels 8..23), which uses the face values instead of the "Tất cả" values.
+     */
+    private fun beautyPlan(): BeautyPlan {
+        val s = BEAUTY_SIZE.toFloat()
+        val ops = listOf(
+            WarpOp.Scale(Vec2(20.3f / s, 24.7f / s), 9.5f / s, 0.15f),
+            WarpOp.Move(Vec2(34.2f / s, 40.6f / s), 11f / s, Vec2(1.1f / s, -0.9f / s)),
+        )
+        val mw = BEAUTY_SIZE / 2
+        val skin = ByteArray(mw * mw) { if (it % mw < mw / 2) 255.toByte() else 0 }
+        val faceId = ByteArray(mw * mw) { if (it % mw in 4..11 && it / mw in 4..11) 1 else 0 }
+        return BeautyPlan(
+            ops, SkinMasks(mw, mw, skin, faceId),
+            smoothAll = 80f, whitenAll = 60f,
+            smoothFace = floatArrayOf(40f), whitenFace = floatArrayOf(20f),
+            radiusNorm = 1.5f / s,
+        )
+    }
+
     /** Top: color gradient. Bottom-left: 4x4 black/white checker (hard edges). Bottom-right: seeded noise. */
-    private fun testImage(): IntArray {
+    private fun testImage(size: Int): IntArray {
         val rnd = Random(20261210)
-        val px = IntArray(SIZE * SIZE)
-        for (y in 0 until SIZE) {
-            for (x in 0 until SIZE) {
+        val step = 256 / size
+        val px = IntArray(size * size)
+        for (y in 0 until size) {
+            for (x in 0 until size) {
                 val (r, g, b) = when {
-                    y < SIZE / 2 -> Triple(x * 8, y * 16, 255 - x * 8)
-                    x < SIZE / 2 -> if (((x / 4) + (y / 4)) % 2 == 0) Triple(0, 0, 0) else Triple(255, 255, 255)
+                    y < size / 2 -> Triple(x * step, y * 2 * step, 255 - x * step)
+                    x < size / 2 -> if (((x / 4) + (y / 4)) % 2 == 0) Triple(0, 0, 0) else Triple(255, 255, 255)
                     else -> Triple(rnd.nextInt(256), rnd.nextInt(256), rnd.nextInt(256))
                 }
-                px[y * SIZE + x] = (255 shl 24) or (r shl 16) or (g shl 8) or b
+                px[y * size + x] = (255 shl 24) or (r shl 16) or (g shl 8) or b
             }
         }
         return px
