@@ -14,7 +14,7 @@ class ShaderSourceTest {
 
     @Test
     fun `shader khai bao uniform cho moi muc Adjust`() {
-        val missing = Adjust.entries.map(::expectedUniform).filterNot { fragment.contains("uniform float $it;") }
+        val missing = Adjust.color.map(::expectedUniform).filterNot { fragment.contains("uniform float $it;") }
         assertTrue("Thiếu uniform: $missing", missing.isEmpty())
     }
 
@@ -22,14 +22,14 @@ class ShaderSourceTest {
     fun `moi uniform Adjust duoc dung trong main`() {
         val body = fragment.substringAfter("void main()", missingDelimiterValue = "")
         assertTrue("Không tìm thấy void main()", body.isNotEmpty())
-        val unused = Adjust.entries.map(::expectedUniform).filterNot { Regex("\\b$it\\b").containsMatchIn(body) }
+        val unused = Adjust.color.map(::expectedUniform).filterNot { Regex("\\b$it\\b").containsMatchIn(body) }
         assertTrue("Uniform khai báo nhưng không dùng trong main(): $unused", unused.isEmpty())
     }
 
     @Test
     fun `so muc Adjust khop voi shader`() {
         // Adding a slider must come with its formula in the shader (and in ColorMath): update this count then.
-        assertEquals(11, Adjust.entries.size)
+        assertEquals(11, Adjust.color.size)
     }
 
     @Test

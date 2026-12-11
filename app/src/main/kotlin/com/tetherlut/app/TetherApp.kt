@@ -3,6 +3,8 @@ package com.tetherlut.app
 import android.app.Application
 import android.os.Build
 import com.tetherlut.BuildConfig
+import com.tetherlut.app.beauty.AnalysisRepository
+import com.tetherlut.app.beauty.FaceAnalyzer
 import com.tetherlut.app.camera.CameraHub
 import com.tetherlut.app.data.SessionRepository
 import com.tetherlut.app.log.FileLogger
@@ -10,6 +12,7 @@ import com.tetherlut.app.media.PhotoExporter
 import com.tetherlut.app.render.GpuSelfCheck
 import com.tetherlut.app.render.OffscreenRenderer
 import com.tetherlut.app.ui.common.Thumbnails
+import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.store.RecipeStore
 import com.tetherlut.edit.store.SessionStore
@@ -87,6 +90,15 @@ class TetherApp : Application() {
 
     fun showMessage(text: String) {
         _messages.trySend(text)
+    }
+
+    // Nạp mô hình MediaPipe tốn thời gian: FaceAnalyzer chỉ được tạo khi có ảnh cần phân tích, trên luồng IO
+    // của AnalysisRepository; mô hình nạp trên luồng MediaPipe riêng ở lần phân tích đầu.
+    private val faceAnalyzer by lazy { FaceAnalyzer(this, ::log) }
+
+    /** Kết quả phân tích khuôn mặt/da theo ảnh (cache trong `<buổi>/analysis/`). */
+    val analysis: AnalysisRepository by lazy {
+        AnalysisRepository({ faceAnalyzer }, { id -> AnalysisStore(store.sessionDir(id), ::log) }, ::log)
     }
 
     private val _gpuStatus = MutableStateFlow<String?>(null)

@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -26,6 +27,7 @@ import kotlin.math.roundToInt
  * Một thanh chỉnh: nhãn (đậm khi bậc đang sửa đặt mục này), giá trị, thanh kéo.
  * Kéo → [onChange] (chỉ xem trước); thả tay → [onChangeFinished] (ghi một lần); chạm 2 lần → [onReset].
  * [onPress]/[onTap] báo chạm xuống / nhả một lần chạm đứng yên (xem [detectSliderTaps]).
+ * `enabled = false`: thanh bị khóa (mờ, không báo thao tác nào).
  */
 @Composable
 fun AdjustSlider(
@@ -38,25 +40,36 @@ fun AdjustSlider(
     onTap: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val press by rememberUpdatedState(onPress)
     val tap by rememberUpdatedState(onTap)
     val reset by rememberUpdatedState(onReset)
+    val active by rememberUpdatedState(enabled)
+    val textColor = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     Column(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .pointerInput(Unit) { detectSliderTaps(onPress = { press() }, onTap = { tap() }, onDoubleTap = { reset() }) },
+            .pointerInput(Unit) {
+                detectSliderTaps(
+                    onPress = { if (active) press() },
+                    onTap = { if (active) tap() },
+                    onDoubleTap = { if (active) reset() },
+                )
+            },
     ) {
         Row(Modifier.fillMaxWidth()) {
             Text(
                 adjust.labelVi,
+                color = textColor,
                 fontWeight = if (overridden) FontWeight.Bold else FontWeight.Normal,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 value.roundToInt().toString(),
+                color = textColor,
                 fontWeight = if (overridden) FontWeight.Bold else FontWeight.Normal,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -66,6 +79,7 @@ fun AdjustSlider(
             onValueChange = onChange,
             onValueChangeFinished = onChangeFinished,
             valueRange = adjust.min..adjust.max,
+            enabled = enabled,
         )
     }
 }
