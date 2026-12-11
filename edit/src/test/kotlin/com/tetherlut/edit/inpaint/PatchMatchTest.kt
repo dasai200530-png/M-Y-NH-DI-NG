@@ -1,0 +1,123 @@
+package com.tetherlut.edit.inpaint
+
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class PatchMatchTest {
+    private fun gray(v: Int) = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+    private fun lum(p: Int) = ((p shr 16 and 255) + (p shr 8 and 255) + (p and 255)) / 3.0
+
+    private fun stripe(x: Int) = (128 + 100 * sin(2 * Math.PI * x / 10.0)).toInt()
+
+    private fun maskRect(w: Int, h: Int, x0: Int, y0: Int, x1: Int, y1: Int): ByteArray {
+        val m = ByteArray(w * h)
+        for (y in y0 until y1) for (x in x0 until x1) m[y * w + x] = 255.toByte()
+        return m
+    }
+
+    @Test
+    fun stripesAreContinuedWithMatchingMeanAndColumnCorrelation() {
+        val w = 96
+        val h = 96
+        val src = IntArray(w * h) { gray(stripe(it % w)) }
+        val mask = maskRect(w, h, 36, 36, 60, 60)
+        val out = PatchMatch.inpaint(src, w, h, mask)
+        val holeMean = (36 until 60).flatMap { y -> (36 until 60).map { x -> lum(out[y * w + x]) } }.average()
+        val refMean = (36 until 60).map { stripe(it).toDouble() }.average()
+        assertTrue(abs(holeMean - refMean) <= 0.05 * 255, "mean $holeMean vs $refMean")
+        val a = (36 until 60).map { x -> (36 until 60).map { y -> lum(out[y * w + x]) }.average() }
+        val b = (36 until 60).map { stripe(it).toDouble() }
+        assertTrue(corr(a, b) >= 0.8, "corr ${corr(a, b)}")
+    }
+
+    private fun corr(a: List<Double>, b: List<Double>): Double {
+        val ma = a.average()
+        val mb = b.average()
+        var sab = 0.0
+        var saa = 0.0
+        var sbb = 0.0
+        for (i in a.indices) {
+            sab += (a[i] - ma) * (b[i] - mb)
+            saa += (a[i] - ma) * (a[i] - ma)
+            sbb += (b[i] - mb) * (b[i] - mb)
+        }
+        return sab / sqrt(saa * sbb)
+    }
+
+    @Test
+    fun flatBackgroundStaysFlatAndKnownPixelsUntouched() {
+        val w = 80
+        val h = 64
+        val src = IntArray(w * h) { gray(120) }
+        val mask = maskRect(w, h, 20, 20, 50, 44)
+        val out = PatchMatch.inpaint(src, w, h, mask)
+        for (i in out.indices) {
+            val v = out[i] and 255
+            if (mask[i].toInt() == 0) assertEquals(src[i], out[i]) else assertTrue(abs(v - 120) <= 2, "px $i = $v")
+        }
+    }
+
+    @Test
+    fun holesTouchingEdgesWork() {
+        val w = 64
+        val h = 64
+        val src = IntArray(w * h) { gray(stripe(it % w)) }
+        for (m in listOf(maskRect(w, h, 0, 0, 20, 20), maskRect(w, h, 0, 20, 12, 44), maskRect(w, h, 50, 50, 64, 64))) {
+            val out = PatchMatch.inpaint(src, w, h, m)
+            assertEquals(w * h, out.size)
+            for (i in out.indices) if (m[i].toInt() == 0) assertEquals(src[i], out[i])
+        }
+    }
+
+    @Test
+    fun sameSeedSameResult() {
+        val w = 64
+        val h = 64
+        val src = IntArray(w * h) { gray((it * 7919) % 251) }
+        val mask = maskRect(w, h, 24, 24, 40, 40)
+        assertContentEquals(PatchMatch.inpaint(src, w, h, mask, seed = 5), PatchMatch.inpaint(src, w, h, mask, seed = 5))
+    }
+
+    @Test
+    fun cancelThrowsCancellationException() {
+        val w = 64
+        val h = 64
+        val src = IntArray(w * h) { gray(stripe(it % w)) }
+        var calls = 0
+        assertFailsWith<CancellationException> {
+            PatchMatch.inpaint(src, w, h, maskRect(w, h, 20, 20, 40, 40), isCancelled = { ++calls > 50 })
+        }
+    }
+
+    @Test
+    fun progressIsMonotonicAndReachesOne() {
+        val w = 64
+        val h = 64
+        val src = IntArray(w * h) { gray(stripe(it % w)) }
+        val seen = mutableListOf<Float>()
+        PatchMatch.inpaint(src, w, h, maskRect(w, h, 20, 20, 40, 40), progress = { seen += it })
+        assertTrue(seen.isNotEmpty() && seen.last() == 1f)
+        for (i in 1 until seen.size) assertTrue(seen[i] >= seen[i - 1])
+        assertTrue(seen.all { it in 0f..1f })
+    }
+
+    @Test
+    fun workAreaOf512WithHundredHoleIsFast() {
+        val w = 512
+        val h = 512
+        val src = IntArray(w * h) { gray(stripe(it % w)) }
+        val mask = maskRect(w, h, 206, 206, 306, 306)
+        val t0 = System.nanoTime()
+        PatchMatch.inpaint(src, w, h, mask)
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        println("PATCHMATCH_512_100 ms=$ms")
+        assertTrue(ms < 30_000, "took $ms ms")
+    }
+}

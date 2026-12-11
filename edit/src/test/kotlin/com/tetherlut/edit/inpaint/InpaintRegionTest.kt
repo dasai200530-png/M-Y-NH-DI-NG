@@ -1,0 +1,44 @@
+package com.tetherlut.edit.inpaint
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class InpaintRegionTest {
+    @Test
+    fun expandsByMax32OrHalfLongSide() {
+        // 20x20 box: margin = max(32, 10) = 32
+        assertEquals(IntRect(68, 68, 152, 152), InpaintRegion.workRect(IntRect(100, 100, 120, 120), 1000, 1000))
+        // 200x100 box: margin = max(32, 100) = 100
+        assertEquals(IntRect(200, 400, 600, 700), InpaintRegion.workRect(IntRect(300, 500, 500, 600), 1000, 1000))
+    }
+
+    @Test
+    fun clampsToImage() {
+        assertEquals(IntRect(0, 0, 52, 52), InpaintRegion.workRect(IntRect(5, 5, 20, 20), 400, 400))
+        assertEquals(IntRect(0, 0, 400, 400), InpaintRegion.workRect(IntRect(0, 0, 400, 400), 400, 400))
+    }
+
+    @Test
+    fun scaleFor2048() {
+        assertEquals(1f, InpaintRegion.workScale(IntRect(0, 0, 2048, 100)))
+        assertEquals(0.5f, InpaintRegion.workScale(IntRect(0, 0, 4096, 100)))
+        assertEquals(0.5f, InpaintRegion.workScale(IntRect(0, 0, 100, 4096)))
+    }
+
+    @Test
+    fun featheredPatchAlphaIsOneInsideMaskAndFadesOutside() {
+        val w = 40
+        val h = 40
+        val mask = ByteArray(w * h)
+        for (y in 15 until 25) for (x in 15 until 25) mask[y * w + x] = 255.toByte()
+        val img = IntArray(w * h) { 0xFF102030.toInt() }
+        val p = InpaintRegion.toPatch(img, mask, w, h)
+        fun a(x: Int, y: Int) = p[y * w + x] ushr 24
+        assertEquals(255, a(15, 15))
+        assertEquals(255, a(20, 20))
+        assertTrue(a(13, 20) in 1..254)
+        assertEquals(0, a(2, 2))
+        assertEquals(0x102030, p[20 * w + 20] and 0xFFFFFF)
+    }
+}
