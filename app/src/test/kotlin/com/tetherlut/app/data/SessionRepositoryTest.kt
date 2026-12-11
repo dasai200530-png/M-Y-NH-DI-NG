@@ -155,6 +155,8 @@ class SessionRepositoryTest {
         listOf("old", "kept", "fresh").forEach { File(originals, "$it.jpg").writeText(it) }
         val thumbs = File(store.sessionDir(s.id), "thumbs")
         File(thumbs, "old_abc.jpg").writeText("t")
+        val analysis = File(store.sessionDir(s.id), "analysis").apply { mkdirs() }
+        listOf("old.json", "old.mask", "kept.json", "kept.mask").forEach { File(analysis, it).writeText("a") }
 
         now = old + Cleanup.UNSAVED_TTL_MS + 1
         val removed = r.cleanupExpired()
@@ -162,6 +164,10 @@ class SessionRepositoryTest {
         assertEquals(1, removed)
         assertFalse(File(originals, "old.jpg").exists())
         assertFalse(File(thumbs, "old_abc.jpg").exists())
+        assertFalse(File(analysis, "old.json").exists())
+        assertFalse(File(analysis, "old.mask").exists())
+        assertTrue(File(analysis, "kept.json").exists())
+        assertTrue(File(analysis, "kept.mask").exists())
         assertTrue(File(originals, "kept.jpg").exists())
         assertTrue(File(originals, "fresh.jpg").exists())
         val after = r.observe(s.id).value!!
