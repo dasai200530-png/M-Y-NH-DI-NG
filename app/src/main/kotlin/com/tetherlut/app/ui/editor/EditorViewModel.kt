@@ -496,7 +496,10 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             val pid = _photoId.value
             val s = rawScan.value
             // Đồng bộ, trước khi quét lại chạy: ảnh v1 hiện "Đang nhận diện dáng người…" ngay.
-            if (s != null && s.photoId == pid && s.result != null && !s.bodiesAnalyzed) bodyPending.update { it + pid }
+            // Chỉ khi quét lại thật sự sắp chạy (ảnh chưa chốt cần dáng); đã chốt mà vẫn v1 = lần thử trước đã hỏng.
+            if (s != null && s.photoId == pid && s.result != null && !s.bodiesAnalyzed && pid !in bodiesLatched.value) {
+                bodyPending.update { it + pid }
+            }
         }
         _bodiesSectionOpen.value = open
     }

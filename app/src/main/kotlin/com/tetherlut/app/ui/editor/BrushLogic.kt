@@ -130,7 +130,7 @@ object BrushLogic {
     fun previewBeauty(plan: BeautyPlan?, tool: BrushTool?): BeautyPlan? = if (tool == BrushTool.ERASE) null else plan
 
     /**
-     * Một nét đẩy từ [startScreen] tới [end] (px của ảnh [imageW]x[imageH]) với bán kính [rPx] (px ảnh): tâm chuẩn hóa theo
+     * Một nét đẩy từ [startScreen] tới [endScreen] (px của ảnh [imageW]x[imageH]) với bán kính [rPx] (px ảnh): tâm chuẩn hóa theo
      * (W,H), r và V theo cạnh dài, |V| kẹp ở 0.8 R. Không dời (hoặc đầu vào lỗi) → null.
      */
     fun pushStroke(startScreen: Vec2, endScreen: Vec2, rPx: Float, imageW: Int, imageH: Int, legs: LegRemap? = null): PushStroke? {
