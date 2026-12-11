@@ -4,6 +4,7 @@ import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.beauty.CategoryMask
 import com.tetherlut.edit.beauty.PhotoAnalysis
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -42,6 +43,9 @@ class AnalysisRepository(
     private val lock = Any()
     private val inFlight = HashMap<String, Deferred<Pair<PhotoAnalysis, CategoryMask>?>>()
 
+    // Kết quả phân tích của một ảnh không đổi sau khi có, nên khóa của nó được nhớ (không đọc lại mặt nạ).
+    private val keys = ConcurrentHashMap<String, String>()
+
     /** Đọc cache trên đĩa; chưa có thì phân tích, lưu và trả về. Lỗi → null (đã ghi log). */
     suspend fun get(sessionId: String, photoId: String, original: File): Pair<PhotoAnalysis, CategoryMask>? {
         val key = "$sessionId/$photoId"
@@ -62,7 +66,7 @@ class AnalysisRepository(
     /** Chỉ đọc đĩa, không phân tích. */
     fun cached(sessionId: String, photoId: String): Pair<PhotoAnalysis, CategoryMask>? =
         try {
-            storeFor(sessionId).load(photoId)
+            storeFor(sessionId).load(photoId)?.also { remember(sessionId, photoId, it.first) }
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
@@ -103,8 +107,26 @@ class AnalysisRepository(
             // Vẫn dùng được kết quả trong lần này; lần sau sẽ phân tích lại.
             log("Không lưu được kết quả phân tích ảnh $photoId: $t")
         }
+        remember(sessionId, photoId, result.first)
         setStatus(photoId, AnalysisStatus.DONE)
         return result
+    }
+
+    /**
+     * Khóa (`PhotoAnalysis.key`) của kết quả đã có của ảnh, null nếu chưa phân tích. Không phân tích; đọc đĩa
+     * (qua [cached]) chỉ lần đầu, sau đó nhớ trong bộ nhớ.
+     */
+    fun cachedKey(sessionId: String, photoId: String): String? =
+        keys["$sessionId/$photoId"] ?: cached(sessionId, photoId)?.let { keys["$sessionId/$photoId"] }
+
+    private fun remember(sessionId: String, photoId: String, a: PhotoAnalysis) {
+        val key = try {
+            a.key
+        } catch (t: Throwable) {
+            log("Không tính được khóa phân tích ảnh $photoId: $t")
+            return
+        }
+        keys["$sessionId/$photoId"] = key
     }
 
     private fun fail(photoId: String, original: File, t: Throwable): Nothing? {

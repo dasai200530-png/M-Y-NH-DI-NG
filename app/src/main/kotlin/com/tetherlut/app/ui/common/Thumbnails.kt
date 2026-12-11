@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -14,9 +15,14 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.MaterialTheme
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.media.ImageLoader
-import com.tetherlut.edit.lut.LutLibrary
-import com.tetherlut.edit.render.RenderKey
+import com.tetherlut.app.render.RenderInput
+import com.tetherlut.app.render.RenderKeys
+import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.beauty.BeautyPlanner
+import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import java.io.File
@@ -24,20 +30,16 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-/** Khóa render hiện tại của ảnh, tính giống hệt `PhotoExporter` (để so với `SavedInfo.renderKey`). */
-fun currentRenderKey(s: Session, photoId: String, luts: LutLibrary): String {
-    val params = SessionOps.resolvedParams(s, photoId)
-    val lutHash = params.lutId?.let { id -> luts.entries.firstOrNull { it.id == id }?.contentHash }
-    return RenderKey.of(params, lutHash)
-}
-
 /**
  * Ảnh thu nhỏ **đã chỉnh** (cạnh dài 320 px) dựng bằng `OffscreenRenderer`, cache trong bộ nhớ và ở
- * `<buổi>/thumbs/<photoId>_<hash renderKey>.jpg`. Chạy ngoài main thread; mọi lỗi (kể cả hết bộ nhớ) chỉ ghi log.
+ * `<buổi>/thumbs/<photoId>_<hash renderKey>.jpg`. Làm đẹp chỉ dùng kết quả phân tích đã có
+ * (`AnalysisRepository.cached`), không tự phân tích hàng loạt. Chạy ngoài main thread; mọi lỗi (kể cả hết bộ nhớ)
+ * chỉ ghi log.
  */
 class Thumbnails(private val app: TetherApp) {
     private val memory = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
@@ -46,6 +48,9 @@ class Thumbnails(private val app: TetherApp) {
     private val gate = Semaphore(2)
 
     @Volatile private var lastError: String? = null
+
+    /** Trạng thái phân tích theo ảnh: ảnh thu nhỏ có làm đẹp dựng lại khi phân tích xong. */
+    val analysisStatus: StateFlow<Map<String, AnalysisStatus>> get() = app.analysis.status
 
     suspend fun get(session: Session, photoId: String): Bitmap? = withContext(Dispatchers.IO) {
         try {
@@ -61,39 +66,64 @@ class Thumbnails(private val app: TetherApp) {
     private suspend fun load(session: Session, photoId: String): Bitmap? {
         val photo = session.photos[photoId] ?: return null
         val params = SessionOps.resolvedParams(session, photoId)
-        val (key, lut) = app.withLuts { l -> currentRenderKey(session, photoId, l) to params.lutId?.let { l.get(it) } }
+        val analysisKey = if (RenderKeys.hasBeauty(params)) app.analysis.cachedKey(session.id, photoId) else null
+        val (key, lut) = app.withLuts { l -> RenderKeys.of(params, l.entries) { analysisKey } to params.lutId?.let { l.get(it) } }
         val dir = File(app.store.sessionDir(session.id), "thumbs")
         val file = File(dir, "${photoId}_${sha16(key)}.jpg")
         memory.get(file.path)?.let { return it }
         return gate.withPermit {
             memory.get(file.path)?.let { return@withPermit it }
             val cached = if (file.isFile) BitmapFactory.decodeFile(file.path) else null
-            val bmp = cached ?: render(File(app.store.sessionDir(session.id), photo.file), params, lut, file)
+            val bmp = cached ?: run {
+                val beauty = analysisKey?.let { beautyPlan(session.id, photoId, params) }
+                render(File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, file)
+            }
             if (bmp != null) memory.put(file.path, bmp)
             bmp
         }
     }
 
+    /** Kế hoạch làm đẹp từ kết quả phân tích đã lưu; lỗi → null (ảnh thu nhỏ chỉ chỉnh màu). */
+    private fun beautyPlan(sessionId: String, photoId: String, params: EditParams): BeautyPlan? = try {
+        app.analysis.cached(sessionId, photoId)?.let { (analysis, mask) -> BeautyPlanner.plan(analysis, mask, params) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        logOnce("Ảnh thu nhỏ $photoId: không dựng được làm đẹp: $e")
+        null
+    }
+
     private suspend fun render(
         original: File,
-        params: com.tetherlut.edit.EditParams,
-        lut: com.tetherlut.edit.lut.CubeLut?,
+        params: EditParams,
+        lut: CubeLut?,
+        beauty: BeautyPlan?,
         target: File,
     ): Bitmap? {
         val src = scaled(ImageLoader.decodeSampled(original, SIZE))
         val out = try {
-            app.renderer().render(src, params, lut)
+            app.renderer().render(src, RenderInput(params, lut, beauty))
         } catch (e: CancellationException) {
             src.recycle()
             throw e
         } catch (e: Exception) {
-            // GPU hỏng: vẫn hiện ảnh gốc thu nhỏ (không ghi cache đĩa).
             logOnce("Dựng ảnh thu nhỏ lỗi: $e")
-            return src
+            // Làm đẹp lỗi: thử chỉ chỉnh màu; GPU hỏng hẳn: vẫn hiện ảnh gốc thu nhỏ. Không ghi cache đĩa.
+            return if (beauty == null) src else colorOnly(src, params, lut)
         }
         src.recycle()
         write(out, target)
         return out
+    }
+
+    private suspend fun colorOnly(src: Bitmap, params: EditParams, lut: CubeLut?): Bitmap = try {
+        app.renderer().render(src, RenderInput(params, lut, null)).also { src.recycle() }
+    } catch (e: CancellationException) {
+        src.recycle()
+        throw e
+    } catch (e: Exception) {
+        logOnce("Dựng ảnh thu nhỏ lỗi: $e")
+        src
     }
 
     private fun scaled(bmp: Bitmap): Bitmap {
@@ -143,11 +173,13 @@ class Thumbnails(private val app: TetherApp) {
     }
 }
 
-/** Ảnh thu nhỏ đã chỉnh của [photoId]; tải lại khi thông số hiệu lực của ảnh đổi. */
+/** Ảnh thu nhỏ đã chỉnh của [photoId]; tải lại khi thông số hiệu lực của ảnh đổi hoặc ảnh vừa phân tích xong. */
 @Composable
 fun PhotoThumbnail(thumbnails: Thumbnails, session: Session, photoId: String, modifier: Modifier = Modifier) {
     val params = runCatching { SessionOps.resolvedParams(session, photoId) }.getOrNull()
-    val bitmap by produceState<Bitmap?>(null, session.id, photoId, params) {
+    val status by thumbnails.analysisStatus.collectAsState()
+    val analyzed = status[photoId] == AnalysisStatus.DONE
+    val bitmap by produceState<Bitmap?>(null, session.id, photoId, params, analyzed) {
         value = thumbnails.get(session, photoId)
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {

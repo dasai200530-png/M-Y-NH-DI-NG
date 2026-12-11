@@ -103,6 +103,22 @@ class AnalysisRepositoryTest {
         assertEquals(sample().first, got!!.first)
     }
 
+    @Test fun `cachedKey tra khoa phan tich da luu, nho trong bo nho`() = runBlocking {
+        val fake = FakeAnalyzer({ sample() })
+        val r = repo(fake)
+
+        assertNull(r.cachedKey("s1", "p1"))
+
+        r.get("s1", "p1", original)
+        assertEquals(sample().first.key, r.cachedKey("s1", "p1"))
+        // Một repo mới đọc từ đĩa; sau đó nhớ khóa, không đọc lại tệp.
+        val fresh = repo(fake)
+        assertEquals(sample().first.key, fresh.cachedKey("s1", "p1"))
+        File(dir, "s1/analysis/p1.mask").delete()
+        assertEquals(sample().first.key, fresh.cachedKey("s1", "p1"))
+        assertEquals(1, fake.calls.get())
+    }
+
     @Test fun `5 loi goi get song song chi phan tich mot lan`() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         val fake = FakeAnalyzer({ sample() }, gate)

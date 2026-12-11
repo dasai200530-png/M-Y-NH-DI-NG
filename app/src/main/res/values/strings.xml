@@ -105,6 +105,14 @@
     <string name="photo_missing">Ảnh này không còn trong buổi</string>
     <string name="hold_hint">Giữ ngón tay trên ảnh để xem ảnh gốc</string>
 
+    <!-- Làm đẹp -->
+    <string name="face_detecting">Đang nhận diện khuôn mặt…</string>
+    <string name="face_none">Không nhận ra khuôn mặt</string>
+    <string name="face_failed">Không phân tích được ảnh – xem log</string>
+    <string name="face_all">Tất cả</string>
+    <string name="face_n">Mặt %1$d</string>
+    <string name="saved_without_beauty">Không phân tích được ảnh – đã lưu không làm đẹp</string>
+
     <!-- Thư viện LUT -->
     <string name="luts_title">Thư viện LUT</string>
     <string name="tab_luts">LUT</string>
