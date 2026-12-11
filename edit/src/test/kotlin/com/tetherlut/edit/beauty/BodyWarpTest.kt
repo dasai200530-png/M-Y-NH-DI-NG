@@ -6,6 +6,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -232,6 +233,26 @@ class BodyWarpTest {
             // only the outer edge of each arm: left arm outer edge x < arm line, right arm outer edge x > arm line
             if (it.c.x < 500f) assertTrue(it.c.x < 500f - p.armOff) else assertTrue(it.c.x > 500f + p.armOff)
         }
+    }
+
+    @Test
+    fun isSidePoseFollowsTheTorsoRule() {
+        assertTrue(BodyWarpPlanner.isSidePose(SynthPerson(500f, sideView = true).body(w, h), w, h))
+        assertFalse(BodyWarpPlanner.isSidePose(SynthPerson(500f).body(w, h), w, h))
+        // Exactly at 0.25 T is not side (strict <); just under it is.
+        val t = 350f
+        fun shoulderWidth(width: Float): BodyData {
+            val lm = SynthPerson(500f).body(w, h).landmarks.copyOf()
+            lm[3 * PoseMesh.L_SHOULDER] = (500f - width / 2) / w
+            lm[3 * PoseMesh.R_SHOULDER] = (500f + width / 2) / w
+            return BodyData(lm)
+        }
+        assertFalse(BodyWarpPlanner.isSidePose(shoulderWidth(0.26f * t), w, h))
+        assertTrue(BodyWarpPlanner.isSidePose(shoulderWidth(0.24f * t), w, h))
+        // Torso points not visible: not reported as side (the torso is simply skipped elsewhere).
+        val hidden = SynthPerson(500f, sideView = true).body(w, h).landmarks.copyOf()
+        hidden[3 * PoseMesh.L_HIP + 2] = 0.1f
+        assertFalse(BodyWarpPlanner.isSidePose(BodyData(hidden), w, h))
     }
 
     @Test

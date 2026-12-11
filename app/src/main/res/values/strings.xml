@@ -115,6 +115,30 @@
     <string name="saved_without_beauty_gpu">Lỗi GPU khi làm đẹp – đã lưu không làm đẹp</string>
     <string name="preview_beauty_failed">Không dựng được làm đẹp trên màn hình – ảnh Lưu vẫn có làm đẹp</string>
     <string name="face_turned">Mặt nghiêng – không bóp mặt</string>
+    <string name="section_face">Mặt</string>
+    <string name="section_body">Dáng</string>
+    <string name="section_skin">Da &amp; áo</string>
+    <string name="section_tools">Công cụ</string>
+    <string name="person_n">Người %1$d</string>
+    <string name="body_detecting">Đang nhận diện dáng người…</string>
+    <string name="body_none">Không nhận ra dáng người</string>
+    <string name="body_side">Người nghiêng – không bóp thân</string>
+    <string name="leg_start_edit">Chỉnh điểm bắt đầu</string>
+    <string name="leg_start_auto">Tự động</string>
+    <string name="leg_start_label">Điểm bắt đầu kéo chân</string>
+    <string name="tools_photo_only">Công cụ chỉ dùng cho từng ảnh</string>
+    <string name="tool_push">Cọ đẩy</string>
+    <string name="tool_restore">Cọ khôi phục</string>
+    <string name="tool_erase">Xóa vật thể</string>
+    <string name="tool_brush_size">Cỡ cọ</string>
+    <string name="tool_done">Xong</string>
+    <string name="tool_hint_push">Kéo một ngón để đẩy; hai ngón để phóng to/dời ảnh</string>
+    <string name="tool_hint_restore">Tô lên chỗ đã chỉnh để trả về như ảnh gốc; hai ngón để phóng to/dời ảnh</string>
+    <string name="tool_hint_erase">Tô đỏ vật cần xóa rồi bấm \"Xóa\"; hai ngón để phóng to/dời ảnh</string>
+    <string name="tool_erase_run">Xóa</string>
+    <string name="tool_erase_clear">Bỏ vùng tô</string>
+    <string name="tool_erasing">Đang xóa… %1$d%%</string>
+    <string name="tool_erase_cancel">Hủy</string>
 
     <!-- Thư viện LUT -->
     <string name="luts_title">Thư viện LUT</string>

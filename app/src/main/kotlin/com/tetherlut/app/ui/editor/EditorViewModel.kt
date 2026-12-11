@@ -28,6 +28,8 @@ import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.TextSearch
 import com.tetherlut.edit.beauty.BeautyPlan
 import com.tetherlut.edit.beauty.BeautyPlanner
+import com.tetherlut.edit.beauty.BodyWarpPlanner
+import com.tetherlut.edit.beauty.sortedLeftToRight
 import com.tetherlut.edit.beauty.CategoryMask
 import com.tetherlut.edit.beauty.PhotoAnalysis
 import com.tetherlut.edit.beauty.SkinMask
@@ -258,6 +260,13 @@ data class FaceScan(
 
     /** Số người (dáng) đã phát hiện, đánh số trái→phải; 0 khi chưa có kết quả v2 hoặc không thấy ai. */
     val bodyCount: Int get() = result?.first?.bodies?.size ?: 0
+
+    /** Kết quả đã có phần dáng người (phân tích v2); bản v1 cũ chưa biết có ai không. */
+    val bodiesAnalyzed: Boolean get() = (result?.first?.version ?: 0) >= PhotoAnalysis.CURRENT_VERSION
+
+    /** Người k nghiêng ([BodyWarpPlanner.isSidePose]: không bóp thân), thứ tự trái→phải; rỗng khi chưa có kết quả. */
+    val sidePoses: List<Boolean>
+        get() = result?.first?.let { a -> a.bodies.sortedLeftToRight().map { BodyWarpPlanner.isSidePose(it, a.imageW, a.imageH) } }.orEmpty()
 }
 
 /** Kế hoạch làm đẹp đã dựng cho ảnh [photoId] (null = không làm đẹp). */

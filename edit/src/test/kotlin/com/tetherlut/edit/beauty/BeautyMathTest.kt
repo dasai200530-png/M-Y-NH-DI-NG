@@ -371,6 +371,18 @@ class BeautyMathTest {
     private fun red(c: Int) = ch(c, 16)
 
     @Test
+    fun autoLegStartIsTheLowestHipOrDefault() {
+        assertEquals(0.55f, BeautyPlanner.autoLegStart(emptyList()), 1e-6f)
+        assertEquals(0.6f, BeautyPlanner.autoLegStart(listOf(legBody(0.5f, 0.9f), legBody(0.6f, 0.95f))), 1e-6f)
+        // Hông không thấy → bỏ qua người đó.
+        val hidden = legBody(0.7f, 0.9f).landmarks.copyOf().also { it[3 * PoseMesh.L_HIP + 2] = 0.1f }
+        assertEquals(0.5f, BeautyPlanner.autoLegStart(listOf(legBody(0.5f, 0.9f), BodyData(hidden))), 1e-6f)
+        // Cùng giá trị với y0 của kế hoạch khi chưa đặt legStart.
+        val plan = BeautyPlanner.plan(legAnalysis(100, 0.5f, 0.8f), null, EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 100f)))
+        assertEquals(BeautyPlanner.autoLegStart(listOf(legBody(0.5f, 0.8f))), plan.legs!!.y0, 1e-6f)
+    }
+
+    @Test
     fun legLengthenStretchesBelowTheHipsAndKeepsHeightAndTop() {
         val n = 100
         val src = IntArray(n * n) { rgb(2 * (it / n), 0, 0) } // red = 2 * row, linear in y

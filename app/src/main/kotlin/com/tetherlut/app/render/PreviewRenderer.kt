@@ -39,6 +39,9 @@ class PreviewRenderer(
     private var imageDirty = false
     private var input = RenderInput(EditParams.DEFAULT, null, null)
     private var original = false
+    private var zoom = 1f // viewport: zoom >= 1 and the image centre's offset from the view centre (view px)
+    private var panX = 0f
+    private var panY = 0f
 
     // GL thread only.
     private var shader: ColorShader? = null
@@ -73,6 +76,19 @@ class PreviewRenderer(
 
     fun setParams(p: EditParams, lut: CubeLut?) = setInput(RenderInput(p, lut, null))
 
+    /**
+     * Zoom (>= 1) and pan of the preview: [panX]/[panY] = offset of the image centre from the view centre in view px
+     * (y down). The editor keeps the image covering the view (see `ViewTransform`).
+     */
+    fun setViewport(zoom: Float, panX: Float, panY: Float) {
+        synchronized(lock) {
+            this.zoom = zoom
+            this.panX = panX
+            this.panY = panY
+        }
+        requestRender()
+    }
+
     fun showOriginal(on: Boolean) {
         synchronized(lock) { original = on }
         requestRender()
@@ -105,7 +121,13 @@ class PreviewRenderer(
         val p: EditParams
         val wantedLut: CubeLut?
         val beauty: BeautyPlan?
+        val z: Float
+        val px: Float
+        val py: Float
         synchronized(lock) {
+            z = zoom
+            px = panX
+            py = panY
             bitmap = image
             upload = imageDirty
             imageDirty = false
@@ -153,9 +175,12 @@ class PreviewRenderer(
         val viewAspect = viewW.toFloat() / viewH
         val sx = if (imageAspect > viewAspect) 1f else imageAspect / viewAspect
         val sy = if (imageAspect > viewAspect) viewAspect / imageAspect else 1f
+        // Zoom about the view centre, then shift by the pan (NDC: x right, y up; pan is in view px, y down).
+        val dx = 2f * px / viewW
+        val dy = -2f * py / viewH
         s.draw(
             colorSrc, glLut, p,
-            posRect = floatArrayOf(-sx, sy, sx, -sy),
+            posRect = floatArrayOf(-sx * z + dx, sy * z + dy, sx * z + dx, -sy * z + dy),
             texRect = floatArrayOf(offset, offset, offset + imageW, offset + imageH),
         )
     }

@@ -58,6 +58,19 @@ object BodyWarpPlanner {
         return keep.flatten()
     }
 
+    /**
+     * Người nghiêng (không bóp thân/eo): 4 điểm vai/hông thấy được và `|P11 − P12| < 0.25·T` (T = độ dài thân, px của
+     * ảnh [w] x [h]). Thiếu điểm thân → false (thân bị bỏ qua vì lý do khác).
+     */
+    fun isSidePose(b: BodyData, w: Int, h: Int): Boolean {
+        val ids = intArrayOf(PoseMesh.L_SHOULDER, PoseMesh.R_SHOULDER, PoseMesh.L_HIP, PoseMesh.R_HIP)
+        if (!ids.all { b.visible(it) }) return false
+        val t = torsoLength(b, w, h)
+        if (!(t > 1e-3f)) return false
+        val shoulderW = (b.point(PoseMesh.L_SHOULDER, w, h) - b.point(PoseMesh.R_SHOULDER, w, h)).length()
+        return shoulderW < 0.25f * t
+    }
+
     private fun finite(op: WarpOp): Boolean =
         op is WarpOp.Move && op.c.x.isFinite() && op.c.y.isFinite() && op.r.isFinite() &&
             op.v.x.isFinite() && op.v.y.isFinite()
@@ -96,9 +109,8 @@ object BodyWarpPlanner {
         val axisV = hip - s
         val t = axisV.length()
         if (!(t > 1e-3f) || !t.isFinite()) return emptyList()
-        val shoulderW = (b.point(PoseMesh.L_SHOULDER, w, h) - b.point(PoseMesh.R_SHOULDER, w, h)).length()
-        if (shoulderW < 0.25f * t) {
-            log("Body: person ${k + 1} is turned (shoulder width $shoulderW < 0.25 * $t), no torso ops")
+        if (isSidePose(b, w, h)) {
+            log("Body: person ${k + 1} is turned (shoulder width < 0.25 * torso $t), no torso ops")
             return emptyList()
         }
         val a = axisV * (1f / t)

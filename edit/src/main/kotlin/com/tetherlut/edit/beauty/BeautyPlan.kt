@@ -104,6 +104,20 @@ object BeautyPlanner {
 
     const val LEG_BLOCKED_HINT = "Không đủ khoảng trống dưới chân để kéo"
 
+    /**
+     * Điểm bắt đầu kéo chân tự động (y chuẩn hóa theo chiều cao ảnh): y hông thấp nhất (trung điểm 23/24 thấy được) của
+     * mọi người; không có thì 0.55. UI dùng nó làm vị trí ban đầu của vạch "Chỉnh điểm bắt đầu".
+     */
+    fun autoLegStart(bodies: List<BodyData>): Float {
+        var hipY = -1f
+        for (b in bodies) {
+            if (b.visible(PoseMesh.L_HIP) && b.visible(PoseMesh.R_HIP)) {
+                hipY = max(hipY, (b.landmarks[3 * PoseMesh.L_HIP + 1] + b.landmarks[3 * PoseMesh.R_HIP + 1]) / 2f)
+            }
+        }
+        return if (hipY >= 0f) hipY else DEFAULT_HIP_Y
+    }
+
     /** UI hint of a plan: null unless the leg stretch was requested but blocked (feet too near the bottom edge). */
     fun legHint(plan: BeautyPlan): String? = if (plan.legBlocked) LEG_BLOCKED_HINT else null
 
@@ -193,17 +207,13 @@ object BeautyPlanner {
      * the room below the ankles gives f < 1.005. The caller only reports it when LEG_LENGTHEN > 0.
      */
     private fun legRemap(analysis: PhotoAnalysis, p: EditParams, s: Float): Pair<LegRemap?, Boolean> {
-        var hipY = -1f
         var ankleY = -1f
         for (b in analysis.bodies) {
-            if (b.visible(PoseMesh.L_HIP) && b.visible(PoseMesh.R_HIP)) {
-                hipY = max(hipY, (b.landmarks[3 * PoseMesh.L_HIP + 1] + b.landmarks[3 * PoseMesh.R_HIP + 1]) / 2f)
-            }
             for (i in intArrayOf(PoseMesh.L_ANKLE, PoseMesh.R_ANKLE)) {
                 if (b.visible(i)) ankleY = max(ankleY, b.landmarks[3 * i + 1])
             }
         }
-        val y0 = p.legStart?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: if (hipY >= 0f) hipY else DEFAULT_HIP_Y
+        val y0 = p.legStart?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: autoLegStart(analysis.bodies)
         val ya = if (ankleY >= 0f) ankleY else DEFAULT_ANKLE_Y
         if (!(ya > y0 + LEG_MIN_GAP)) return null to true
         val f = min(1f + LEG_MAX_GAIN * s, 1f + 0.5f * (1f - ya) / (ya - y0))
