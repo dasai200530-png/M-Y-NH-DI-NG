@@ -16,7 +16,7 @@ object RenderKeys {
     /** Có ít nhất một giá trị làm đẹp khác mặc định (chung hoặc theo khuôn mặt). */
     fun hasBeauty(p: EditParams): Boolean =
         Adjust.beauty.any { p[it] != it.default } ||
-            p.faces.values.any { m -> m.any { (a, v) -> a.group == AdjustGroup.BEAUTY && v != a.default } }
+            (p.faces.values + p.people.values).any { m -> m.any { (a, v) -> a.group == AdjustGroup.BEAUTY && v != a.default } }
 
     /**
      * `RenderKey.of(p, hash LUT, khóa phân tích)`. [analysisKey] chỉ được gọi khi có làm đẹp (nên ảnh chỉ chỉnh màu

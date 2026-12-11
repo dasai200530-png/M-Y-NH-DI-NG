@@ -12,7 +12,7 @@ import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.Adjust
-import com.tetherlut.edit.AdjustGroup
+import com.tetherlut.edit.BeautyScope
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.LutRef
@@ -323,7 +323,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val beautyFor = combine(paramsFor.filterNotNull(), faceScan) { (pid, p), scan ->
-        BeautyInputs(pid, Adjust.beauty.associateWith { p[it] }, p.faces, scan?.takeIf { it.photoId == pid }?.result)
+        BeautyInputs(pid, Adjust.beauty.filter { it.scope == BeautyScope.FACE }.associateWith { p[it] }, p.faces, scan?.takeIf { it.photoId == pid }?.result)
     }
         .distinctUntilChanged()
         .mapLatest { BeautyFor(it.photoId, planFor(it)) }
@@ -396,7 +396,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     /** Khuôn mặt mà thao tác trên [a] nhắm tới: chỉ mục làm đẹp, chỉ khi sửa ảnh, chỉ mặt có trong ảnh. */
     private fun faceFor(a: Adjust): Int? {
-        if (a.group != AdjustGroup.BEAUTY || target != EditTarget.PHOTO) return null
+        if (a.scope != BeautyScope.FACE || target != EditTarget.PHOTO) return null
         val count = faceScan.value?.takeIf { it.photoId == _photoId.value }?.faceCount ?: 0
         return _face.value?.takeIf { it < count }
     }

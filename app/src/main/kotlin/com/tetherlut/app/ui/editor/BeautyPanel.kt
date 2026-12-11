@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.tetherlut.R
 import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.edit.Adjust
+import com.tetherlut.edit.BeautyScope
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Session
@@ -80,7 +81,7 @@ fun BeautyPanel(vm: EditorViewModel, s: Session, photoId: String, p: EditParams,
                 }
             }
         }
-        Adjust.beauty.forEach { a ->
+        Adjust.beauty.filter { it.scope == BeautyScope.FACE }.forEach { a ->
             // Bậc cảnh/công thức áp cho cả các ảnh khác nên chỉ khóa theo ảnh đang mở khi sửa chính ảnh đó.
             val enabled = !editingPhoto ||
                 (current?.status != AnalysisStatus.FAILED && BeautyLogic.faceEnabled(a, faceCount))

@@ -3,6 +3,9 @@ package com.tetherlut.edit.session
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.LutRef
+import com.tetherlut.edit.PatchRef
+import com.tetherlut.edit.PushStroke
+import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.resolve
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -107,6 +110,58 @@ class SessionOpsTest {
         val layer = SessionOps.sceneOf(s, "b").layer
         assertEquals(9f, layer.values[Adjust.CONTRAST])
         assertEquals(30f, layer.values[Adjust.EXPOSURE])
+    }
+
+    private fun stroke(i: Int) = PushStroke(i.toFloat(), 0f, 0.1f, 0.01f, 0.01f)
+
+    @Test
+    fun addPushRejectsThe65thAndUndoRemovesOne() {
+        var s = base()
+        repeat(64) { s = SessionOps.addPush(s, "a", stroke(it)) }
+        assertEquals(64, s.photos.getValue("a").layer.pushes.size)
+        assertSame(s, SessionOps.addPush(s, "a", stroke(99)))
+        s = SessionOps.undo(s, "a")
+        assertEquals(63, s.photos.getValue("a").layer.pushes.size)
+        s = SessionOps.redo(s, "a")
+        assertEquals(64, s.photos.getValue("a").layer.pushes.size)
+    }
+
+    @Test
+    fun addRestoresCapsAt256AndIsOneHistoryEntry() {
+        var s = SessionOps.addRestores(base(), "a", List(300) { RestoreDot(it.toFloat(), 0f, 1f) })
+        assertEquals(256, s.photos.getValue("a").layer.restores.size)
+        s = SessionOps.addRestores(s, "a", listOf(RestoreDot(0f, 0f, 1f)))
+        assertEquals(256, s.photos.getValue("a").layer.restores.size)
+        assertEquals(0, SessionOps.undo(s, "a").photos.getValue("a").layer.restores.size)
+    }
+
+    @Test
+    fun addAndRemovePatch() {
+        val ref = PatchRef("p1", 0.1f, 0.1f, 0.2f, 0.2f)
+        var s = SessionOps.addPatch(base(), "a", ref)
+        assertEquals(listOf(ref), s.photos.getValue("a").layer.patches)
+        s = SessionOps.removePatch(s, "a", "p1")
+        assertTrue(s.photos.getValue("a").layer.patches.isEmpty())
+        s = SessionOps.undo(s, "a")
+        assertEquals(listOf(ref), s.photos.getValue("a").layer.patches)
+    }
+
+    @Test
+    fun applyPhotoToSceneKeepsPeopleAndBrushDataOnPhoto() {
+        var s = SessionOps.edit(base(), EditTarget.PHOTO, "a") {
+            it.with(Adjust.BODY_SLIM, 30f).withPerson(1, Adjust.BODY_SLIM, 60f)
+        }
+        s = SessionOps.addPush(s, "a", stroke(1))
+        s = SessionOps.addRestores(s, "a", listOf(RestoreDot(0f, 0f, 1f)))
+        s = SessionOps.addPatch(s, "a", PatchRef("p", 0f, 0f, 1f, 1f))
+        s = SessionOps.applyPhotoToScene(s, "a")
+        val photo = s.photos.getValue("a").layer
+        assertEquals(mapOf(1 to mapOf(Adjust.BODY_SLIM to 60f)), photo.people)
+        assertEquals(1, photo.pushes.size)
+        assertEquals(1, photo.restores.size)
+        assertEquals(1, photo.patches.size)
+        assertTrue(photo.values.isEmpty())
+        assertEquals(30f, SessionOps.sceneOf(s, "b").layer.values[Adjust.BODY_SLIM])
     }
 
     @Test

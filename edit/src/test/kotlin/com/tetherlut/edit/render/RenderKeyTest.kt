@@ -2,6 +2,9 @@ package com.tetherlut.edit.render
 
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.PatchRef
+import com.tetherlut.edit.PushStroke
+import com.tetherlut.edit.RestoreDot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -27,6 +30,42 @@ class RenderKeyTest {
     fun colorOnlyKeyUnchangedFromPlan2() {
         val p = EditParams("x", mapOf(Adjust.EXPOSURE to 25f, Adjust.CONTRAST to -10f, Adjust.SHARPNESS to 40f, Adjust.TINT to 0f))
         assertEquals("lut=h;CONTRAST=-10.0;EXPOSURE=25.0;SHARPNESS=40.0", RenderKey.of(p, "h"))
+    }
+
+    @Test
+    fun faceBeautyKeyUnchangedFromPlan3() {
+        val p = EditParams(
+            "x",
+            mapOf(Adjust.SKIN_SMOOTH to 30f, Adjust.FACE_SLIM to 10f),
+            mapOf(1 to mapOf(Adjust.FACE_SLIM to 25f), 0 to mapOf(Adjust.CHIN_V to 40f)),
+        )
+        assertEquals(
+            "lut=h;FACE_SLIM=10.0;SKIN_SMOOTH=30.0;face0.CHIN_V=40.0;face1.FACE_SLIM=25.0;analysis=a1",
+            RenderKey.of(p, "h", "a1"),
+        )
+    }
+
+    @Test
+    fun newFieldsChangeKey() {
+        val base = EditParams("x", emptyMap())
+        val keys = listOf(
+            base,
+            base.copy(values = mapOf(Adjust.BODY_SLIM to 40f)),
+            base.copy(people = mapOf(1 to mapOf(Adjust.WAIST_SLIM to 30f))),
+            base.copy(legStart = 0.55f),
+            base.copy(pushes = listOf(PushStroke(1f, 2f, 0.1f, 0.01f, -0.02f))),
+            base.copy(restores = listOf(RestoreDot(1f, 2f, 0.1f))),
+            base.copy(patches = listOf(PatchRef("p1", 0.1f, 0.2f, 0.3f, 0.4f))),
+        ).map { RenderKey.of(it, "h", "a1") }
+        assertEquals(keys.size, keys.toSet().size, keys.toString())
+        assertEquals("lut=h;BODY_SLIM=40.0;analysis=a1", keys[1])
+    }
+
+    @Test
+    fun peopleOrderDoesNotMatter() {
+        val a = EditParams("x", emptyMap(), people = linkedMapOf(0 to mapOf(Adjust.ARM_SLIM to 5f), 1 to mapOf(Adjust.BODY_SLIM to 9f)))
+        val b = EditParams("x", emptyMap(), people = linkedMapOf(1 to mapOf(Adjust.BODY_SLIM to 9f), 0 to mapOf(Adjust.ARM_SLIM to 5f)))
+        assertEquals(RenderKey.of(a, "h", "a"), RenderKey.of(b, "h", "a"))
     }
 
     @Test
