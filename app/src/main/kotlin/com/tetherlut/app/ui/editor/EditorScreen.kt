@@ -261,7 +261,7 @@ private fun PreviewSurface(app: TetherApp, image: android.graphics.Bitmap?, stat
     val (view, renderer) = remember {
         val v = GLSurfaceView(context)
         v.setEGLContextClientVersion(3)
-        val r = PreviewRenderer(v::requestRender)
+        val r = PreviewRenderer(v::requestRender, log = app::log)
         v.setRenderer(
             SafeRenderer(r) { e ->
                 app.log("Xem trước GPU lỗi: $e")

@@ -166,13 +166,14 @@ internal fun createSourceTexture(bitmap: Bitmap): Int {
 }
 
 /**
- * Creates an RGBA8 NEAREST texture of [w] x [h] attached to a new framebuffer, which is left bound; the names go to
- * [tex] and [fbo] (so the caller can delete them even if the completeness check throws). GL thread only.
+ * Creates a NEAREST texture of [w] x [h] ([format], default RGBA8) attached to a new framebuffer, which is left
+ * bound; the names go to [tex] and [fbo] (so the caller can delete them even if the completeness check throws).
+ * GL thread only.
  */
-internal fun createRenderTarget(w: Int, h: Int, tex: IntArray, fbo: IntArray) {
+internal fun createRenderTarget(w: Int, h: Int, tex: IntArray, fbo: IntArray, format: Int = GLES30.GL_RGBA8) {
     GLES30.glGenTextures(1, tex, 0)
     GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
-    GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, w, h)
+    GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, format, w, h)
     GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
     GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
     GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)

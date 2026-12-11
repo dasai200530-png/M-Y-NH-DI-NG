@@ -26,8 +26,9 @@ import kotlin.coroutines.coroutineContext
  * Full-resolution renderer for export: an EGL14 pbuffer context + FBO on its own HandlerThread. Every GL call
  * runs on that thread. The image is processed in tiles from [TilePlanner] (margin 1, so the 3x3 neighborhood is
  * seamless across tiles) with the same shader as the preview. With a beauty plan the margin grows by
- * `BeautyPlan.marginPx` (warp + smoothing reach) and each tile first runs [BeautyShader] over the tile plus 1 px
- * into an intermediate texture, which the color pass then reads; all beauty coordinates are full-image pixels.
+ * `BeautyPlan.marginPx` (warp + smoothing reach) and each tile first runs [BeautyPasses] (warp, then smooth +
+ * whiten) over the tile plus 1 px into an intermediate texture, which the color pass then reads; all beauty
+ * coordinates are full-image pixels.
  *
  * The constructor initializes EGL synchronously (short). If that fails the error is logged, [maxTextureSize] is 0
  * and [render] throws with the reason.
@@ -42,7 +43,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
     private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var shader: ColorShader? = null
-    private var beautyShader: BeautyShader? = null // compiled on first beauty render
+    private var beautyPasses: BeautyPasses? = null // shaders compiled, RGBA16F support checked on first beauty render
 
     @Volatile
     private var closed = false
@@ -100,11 +101,11 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
      */
     private fun tileMargin(w: Int, h: Int, input: RenderInput): Int = 1 + (input.activeBeauty?.marginPx(w, h) ?: 0)
 
-    /** 2048 px tiles, grown up to GL_MAX_TEXTURE_SIZE when a large beauty margin would leave tiles too small. */
-    private fun tileSize(margin: Int): Int {
-        val base = minOf(2048, maxTextureSize)
-        return if (base - 2 * margin >= 256) base else minOf(maxTextureSize, 2 * margin + 1024)
-    }
+    /**
+     * 2048 px tiles, grown so each tile keeps at least a 1024 px step past a large beauty margin (otherwise every
+     * tile would re-upload mostly margin), capped at GL_MAX_TEXTURE_SIZE.
+     */
+    private fun tileSize(margin: Int): Int = minOf(maxTextureSize, maxOf(minOf(2048, maxTextureSize), 2 * margin + 1024))
 
     fun close() {
         if (closed) return
@@ -125,20 +126,17 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
         var masks: GlSkinMasks? = null
         val fbo = IntArray(1)
         val target = IntArray(1)
-        val beautyFbo = IntArray(1)
-        val beautyTarget = IntArray(1)
         var srcTexture = 0
         try {
             glLut = input.lut?.let { GlLut.upload(it) }
 
-            // Beauty pass: full-image uniforms, masks uploaded once, an intermediate target of tile + 1 px per side.
-            var bs: BeautyShader? = null
+            // Beauty passes: full-image uniforms, masks uploaded once, targets sized by the first (largest) tile.
+            var bp: BeautyPasses? = null
             var u: BeautyUniforms? = null
             if (beauty != null) {
-                bs = beautyShader ?: BeautyShader().also { beautyShader = it }
+                bp = beautyPasses ?: BeautyPasses(BeautyShader(), halfFloatRenderable(), log).also { beautyPasses = it }
                 u = BeautyUniforms(beauty, src.width, src.height)
                 if (u.hasSkin) masks = GlSkinMasks.upload(beauty.masks!!)
-                createRenderTarget(tileW + 2, tileH + 2, beautyTarget, beautyFbo)
             }
             createRenderTarget(tileW, tileH, target, fbo)
             GLES30.glDisable(GLES30.GL_DITHER)
@@ -157,19 +155,10 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
                 val colorSrc: Int
                 val ox: Float
                 val oy: Float
-                if (bs != null && u != null) {
-                    // Pass 1: full-image pixels (t.x-1, t.y-1) .. (t.x+t.w+1, t.y+t.h+1); the shader clamps to the
-                    // image, so outside rows/columns repeat the edge like the color pass's own clamp.
-                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, beautyFbo[0])
-                    GLES30.glViewport(0, 0, t.w + 2, t.h + 2)
-                    bs.draw(
-                        srcTexture, t.srcX, t.srcY, u, masks,
-                        posRect = floatArrayOf(-1f, -1f, 1f, 1f),
-                        texRect = floatArrayOf(
-                            (t.x - 1).toFloat(), (t.y - 1).toFloat(), (t.x + t.w + 1).toFloat(), (t.y + t.h + 1).toFloat(),
-                        ),
-                    )
-                    colorSrc = beautyTarget[0]
+                if (bp != null && u != null) {
+                    // Beauty output: full-image pixels (t.x-1, t.y-1) .. (t.x+t.w+1, t.y+t.h+1); the shaders clamp
+                    // to the image, so outside rows/columns repeat the edge like the color pass's own clamp.
+                    colorSrc = bp.run(u, masks, srcTexture, t.srcX, t.srcY, t.x - 1, t.y - 1, t.w + 2, t.h + 2)
                     ox = 1f
                     oy = 1f
                 } else {
@@ -188,7 +177,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
                 GLES30.glReadPixels(0, 0, t.w, t.h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, readBuf)
                 val err = GLES30.glGetError()
                 check(err == GLES30.GL_NO_ERROR) {
-                    "Lỗi GL 0x${Integer.toHexString(err)} ở khối (${t.x},${t.y})" + if (bs != null) " (có lượt làm đẹp)" else ""
+                    "Lỗi GL 0x${Integer.toHexString(err)} ở khối (${t.x},${t.y})" + if (bp != null) " (có lượt làm đẹp)" else ""
                 }
                 GLES30.glDeleteTextures(1, intArrayOf(srcTexture), 0)
                 srcTexture = 0
@@ -210,8 +199,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             if (fbo[0] != 0) GLES30.glDeleteFramebuffers(1, fbo, 0)
             if (target[0] != 0) GLES30.glDeleteTextures(1, target, 0)
-            if (beautyFbo[0] != 0) GLES30.glDeleteFramebuffers(1, beautyFbo, 0)
-            if (beautyTarget[0] != 0) GLES30.glDeleteTextures(1, beautyTarget, 0)
+            beautyPasses?.deleteTargets()
             masks?.delete()
             glLut?.delete()
         }
@@ -259,8 +247,8 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
     private fun releaseGl() {
         shader?.release()
         shader = null
-        beautyShader?.release()
-        beautyShader = null
+        beautyPasses?.release()
+        beautyPasses = null
         if (display != EGL14.EGL_NO_DISPLAY) {
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)

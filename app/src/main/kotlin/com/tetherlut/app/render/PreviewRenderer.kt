@@ -19,12 +19,17 @@ import javax.microedition.khronos.opengles.GL10
  * be re-uploaded after a context loss: do not recycle it while it is set. It should fit GL_MAX_TEXTURE_SIZE
  * (callers pass a screen-sized preview bitmap).
  *
- * With a beauty plan that is not identity, [BeautyShader] first renders the image (in pixels of the preview bitmap,
- * ruling R1) into a texture of the same size, which the color pass then draws to the screen. That texture is kept
- * until the image or the plan instance changes, so color-only changes skip the beauty pass. Errors are thrown on
- * the GL thread (the editor's SafeRenderer catches them).
+ * With a beauty plan that is not identity, [BeautyPasses] first renders the image (in pixels of the preview bitmap,
+ * ruling R1) plus a 1 px edge into a texture, which the color pass then draws to the screen. That texture is kept
+ * until the image or the plan instance changes, so color-only changes skip the beauty passes. If the beauty passes
+ * fail (shader, framebuffer, ...), the failure is logged once through [log] and, until the next GL context, the
+ * preview shows the color pass on the source image: color editing keeps working. Other errors are thrown on the GL
+ * thread (the editor's SafeRenderer catches them).
  */
-class PreviewRenderer(private val requestRender: () -> Unit) : GLSurfaceView.Renderer {
+class PreviewRenderer(
+    private val requestRender: () -> Unit,
+    private val log: (String) -> Unit = {},
+) : GLSurfaceView.Renderer {
     private val lock = Any()
 
     // State shared with the UI thread (guarded by lock).
@@ -42,13 +47,11 @@ class PreviewRenderer(private val requestRender: () -> Unit) : GLSurfaceView.Ren
     private var glLutSource: CubeLut? = null
     private var viewW = 0
     private var viewH = 0
-    private var beautyShader: BeautyShader? = null
+    private var beautyPasses: BeautyPasses? = null
+    private var beautyFailed = false // for the current GL context
     private var masks: GlSkinMasks? = null
     private var masksSource: SkinMasks? = null
-    private val beautyTexture = IntArray(1)
-    private val beautyFbo = IntArray(1)
-    private var beautyTexW = 0
-    private var beautyTexH = 0
+    private var beautyTexture = 0 // last beauty output, valid while beautyDrawn is set
     private var beautyDrawn: BeautyPlan? = null // plan whose result is in beautyTexture (for the current image)
 
     fun setImage(bitmap: Bitmap) {
@@ -77,13 +80,11 @@ class PreviewRenderer(private val requestRender: () -> Unit) : GLSurfaceView.Ren
         srcTexture = 0
         glLut = null
         glLutSource = null
-        beautyShader = null
+        beautyPasses = null
+        beautyFailed = false
         masks = null
         masksSource = null
-        beautyTexture[0] = 0
-        beautyFbo[0] = 0
-        beautyTexW = 0
-        beautyTexH = 0
+        beautyTexture = 0
         beautyDrawn = null
         synchronized(lock) { imageDirty = image != null }
     }
@@ -124,7 +125,16 @@ class PreviewRenderer(private val requestRender: () -> Unit) : GLSurfaceView.Ren
         GLES30.glDisable(GLES30.GL_DITHER)
         GLES30.glDisable(GLES30.GL_BLEND)
         val s = shader
-        val colorSrc = if (s != null && srcTexture != 0 && beauty != null) beautyPass(beauty) else srcTexture
+        // Color input: the beauty output (image + 1 px edge, so texel (1,1) = image pixel (0,0)) or the source.
+        var colorSrc = srcTexture
+        var offset = 0f
+        if (s != null && srcTexture != 0 && beauty != null && !beautyFailed) {
+            val t = beautyPass(beauty)
+            if (t != 0) {
+                colorSrc = t
+                offset = 1f
+            }
+        }
 
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, viewW, viewH)
@@ -141,48 +151,40 @@ class PreviewRenderer(private val requestRender: () -> Unit) : GLSurfaceView.Ren
         s.draw(
             colorSrc, glLut, p,
             posRect = floatArrayOf(-sx, sy, sx, -sy),
-            texRect = floatArrayOf(0f, 0f, imageW.toFloat(), imageH.toFloat()),
+            texRect = floatArrayOf(offset, offset, offset + imageW, offset + imageH),
         )
     }
 
-    /** Renders [plan] over the whole source image into [beautyTexture] (unless already there); returns it. */
+    /**
+     * Renders [plan] over the whole image plus a 1 px edge (unless already done) and returns the output texture,
+     * or 0 after logging if the beauty passes fail (then [beautyFailed] stays set until the next context).
+     */
     private fun beautyPass(plan: BeautyPlan): Int {
-        if (plan === beautyDrawn && beautyTexture[0] != 0) return beautyTexture[0]
-        val bs = beautyShader ?: BeautyShader().also { beautyShader = it }
-        val u = BeautyUniforms(plan, imageW, imageH)
-        if (u.hasSkin && (masks == null || masksSource !== plan.masks)) {
-            masks?.delete()
-            masks = null
-            masks = GlSkinMasks.upload(plan.masks!!)
-            masksSource = plan.masks
+        if (plan === beautyDrawn && beautyTexture != 0) return beautyTexture
+        return try {
+            val bp = beautyPasses ?: BeautyPasses(BeautyShader(), halfFloatRenderable(), log).also { beautyPasses = it }
+            val u = BeautyUniforms(plan, imageW, imageH)
+            if (u.hasSkin && (masks == null || masksSource !== plan.masks)) {
+                masks?.delete()
+                masks = null
+                masks = GlSkinMasks.upload(plan.masks!!)
+                masksSource = plan.masks
+            }
+            while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit // drop stale errors so the check below is ours
+            // Quad corner (0,0) = framebuffer row 0 = texel row 0 = image top row, as in a source texture.
+            val t = bp.run(u, masks, srcTexture, 0, 0, -1, -1, imageW + 2, imageH + 2)
+            val err = GLES30.glGetError()
+            check(err == GLES30.GL_NO_ERROR) {
+                "Lỗi GL 0x${Integer.toHexString(err)} ở lượt làm đẹp xem trước (${imageW}x$imageH)"
+            }
+            beautyTexture = t
+            beautyDrawn = plan
+            t
+        } catch (e: Exception) {
+            beautyFailed = true
+            beautyDrawn = null
+            log("Xem trước: lượt làm đẹp lỗi, chỉ hiện chỉnh màu: ${e.javaClass.simpleName}: ${e.message}")
+            0
         }
-        if (beautyTexture[0] == 0 || beautyTexW != imageW || beautyTexH != imageH) {
-            deleteBeautyTarget()
-            beautyTexW = imageW
-            beautyTexH = imageH
-            createRenderTarget(imageW, imageH, beautyTexture, beautyFbo)
-        }
-        while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit // drop stale errors so the check below is ours
-        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, beautyFbo[0])
-        GLES30.glViewport(0, 0, imageW, imageH)
-        // Quad corner (0,0) = framebuffer row 0 = texel row 0 = image top row, as in a source texture.
-        bs.draw(
-            srcTexture, 0, 0, u, masks,
-            posRect = floatArrayOf(-1f, -1f, 1f, 1f),
-            texRect = floatArrayOf(0f, 0f, imageW.toFloat(), imageH.toFloat()),
-        )
-        val err = GLES30.glGetError()
-        check(err == GLES30.GL_NO_ERROR) {
-            "Lỗi GL 0x${Integer.toHexString(err)} ở lượt làm đẹp xem trước (${imageW}x$imageH)"
-        }
-        beautyDrawn = plan
-        return beautyTexture[0]
-    }
-
-    private fun deleteBeautyTarget() {
-        if (beautyFbo[0] != 0) GLES30.glDeleteFramebuffers(1, beautyFbo, 0)
-        if (beautyTexture[0] != 0) GLES30.glDeleteTextures(1, beautyTexture, 0)
-        beautyFbo[0] = 0
-        beautyTexture[0] = 0
     }
 }
