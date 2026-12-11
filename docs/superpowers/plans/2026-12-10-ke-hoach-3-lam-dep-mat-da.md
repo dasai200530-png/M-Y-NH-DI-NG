@@ -228,3 +228,15 @@ Hành vi:
   5. "Sửa cảnh": Mịn da 40 cho cả cảnh → mọi ảnh trong cảnh mịn theo.
   6. Lưu → ảnh trong thư viện giống trên app (cả làm đẹp), đúng độ phân giải.
   7. Cài đặt → dòng "GPU tự kiểm" OK; chia sẻ log.
+
+## Cập nhật sau soát cuối (2026-12-11) – code là nguồn sự thật cho các điểm này
+
+Soát toàn nhánh tìm ra các lỗi "lộ chỉnh" khi làm đúng công thức ban đầu; đã sửa trong commit dd2e76a (CPU `BeautyMath` và shader thay đổi cùng nhau, GpuSelfCheck đã cập nhật):
+- **Mặt nạ đọc ở vị trí nguồn:** `M`, `F` và trọng số mặt đọc tại `q = p + d(p)` (không phải tại `p`), để nền trượt vào chỗ hàm cũ không bị làm trắng/mịn và mi mắt không lọt vào mặt nạ da.
+- **Giới hạn bóp:** các phép Move trong cùng nhóm (hàm phải, hàm trái, cằm) được chuẩn hóa theo tổng trọng số tại tâm, rồi giới hạn đỉnh dời của cả nhóm về đúng độ dài một phép (tính một lần trong `WarpPlanner`). Bán kính hàm `R = 0.22·Wf`. Mắt to `a = 0.18·s` (≈ 1.22× ở tâm mống mắt).
+- **Chỉ bóp người:** thêm mặt nạ người (lớp ≠ 0, box r2) nhân vào trọng số mỗi phép bóp tại điểm ra `p` → cửa, cột sát mặt không cong.
+- **Mặt nghiêng:** `yawRatio = min(d(4,234), d(4,454)) / max(...)`; dưới 0.4 thì không bóp mặt đó (vẫn mịn/trắng da), UI báo "Mặt nghiêng – không bóp mặt".
+- **Chỉnh theo từng người mượt:** `F` thành cặp (mã mặt có trọng số lớn nhất, trọng số 0..1) từ viền mặt nới xuống cổ (0.6·|152−168|) làm mềm box r4×2; giá trị = `all + (face − all)·weight`.
+- **Lề khối xuất:** lấy max trên mỗi phép của tổng biên các phép có đĩa giao nhau (thay vì tổng mọi phép).
+- APK chỉ đóng gói thư viện arm64-v8a.
+- Còn để thử trên máy: bật cùng lúc Thon mặt 100 và Cằm V 100 (hai nhóm chồng nhau có thể vượt trần một chút); ảnh hai người sát nhau với giá trị khác nhau (mã mặt ở biên).
