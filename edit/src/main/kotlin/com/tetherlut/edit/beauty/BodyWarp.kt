@@ -27,7 +27,7 @@ object BodyWarpPlanner {
             var ops: List<WarpOp> = emptyList()
             if (slim > 0f || waist > 0f || arm > 0f) {
                 try {
-                    val sc = Scan(cat, w, h)
+                    val sc = Scan(cat, w, h, b)
                     val r = ArrayList<WarpOp>()
                     if (slim > 0f || waist > 0f) r += torso(b, sc, slim, waist, k, log)
                     if (arm > 0f) {
@@ -85,9 +85,39 @@ object BodyWarpPlanner {
     private fun mid(b: BodyData, i: Int, j: Int, w: Int, h: Int) = (b.point(i, w, h) + b.point(j, w, h)) * 0.5f
 
     /** Quét viền: đổi giữa px ảnh và px mặt nạ, bước 1 ô mặt nạ. */
-    private class Scan(val cat: CategoryMask, val w: Int, val h: Int) {
+    private class Scan(val cat: CategoryMask, val w: Int, val h: Int, val body: BodyData? = null) {
         private val sx = cat.w.toFloat() / w
         private val sy = cat.h.toFloat() / h
+
+        // Own skeleton bones (image px) with tolerance: person cells near them are own limbs, not a neighbour.
+        private val bones: List<Pair<Vec2, Vec2>>
+        private val tol: Float
+
+        init {
+            val bl = ArrayList<Pair<Vec2, Vec2>>()
+            if (body != null) {
+                val pairs = arrayOf(
+                    11 to 12, 23 to 24, 11 to 23, 12 to 24, 11 to 13, 13 to 15, 12 to 14, 14 to 16,
+                    23 to 25, 25 to 27, 24 to 26, 26 to 28,
+                )
+                for ((a, b) in pairs) if (body.visible(a) && body.visible(b)) bl += body.point(a, w, h) to body.point(b, w, h)
+            }
+            bones = bl
+            val t = if (body != null) torsoLength(body, w, h) else 0f
+            tol = if (t > 0f) 0.15f * t else bl.maxOfOrNull { (it.first - it.second).length() }?.let { 0.2f * it } ?: 0f
+        }
+
+        private fun isOwn(mx: Float, my: Float): Boolean {
+            if (bones.isEmpty()) return false
+            val p = Vec2(mx / sx, my / sy)
+            for ((a, b) in bones) {
+                val ab = b - a
+                val l2 = ab.x * ab.x + ab.y * ab.y
+                val u = if (l2 > 0f) (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2).coerceIn(0f, 1f) else 0f
+                if ((p - (a + ab * u)).length() < tol) return true
+            }
+            return false
+        }
 
         /** Viền (px ảnh) từ [from] theo hướng đơn vị [dir] (px ảnh), tối đa [maxDist] (px ảnh). */
         fun edge(from: Vec2, dir: Vec2, maxDist: Float): Vec2? {
@@ -96,6 +126,19 @@ object BodyWarpPlanner {
             if (len < 1e-9f || !len.isFinite()) return null
             val e = Silhouette.edge(cat, Vec2(from.x * sx, from.y * sy), dm * (1f / len), maxDist * len) ?: return null
             return Vec2(e.x / sx, e.y / sy)
+        }
+
+        /**
+         * Phép Move tại viền [e] bán kính [r], vector [v], có bảo vệ người bên cạnh (R7): quét tiếp từ [e] theo hướng
+         * ra ngoài [out] qua nền tới [r]; gặp ô người ở khoảng g < r thì r' = g và v nhân g / r (giữ hướng).
+         */
+        fun move(e: Vec2, out: Vec2, r: Float, v: Vec2): WarpOp.Move {
+            val dm = Vec2(out.x * sx, out.y * sy)
+            val len = dm.length()
+            if (len < 1e-9f || !len.isFinite() || !(r > 0f)) return WarpOp.Move(e, r, v)
+            val gm = Silhouette.gap(cat, Vec2(e.x * sx, e.y * sy), dm * (1f / len), r * len, ::isOwn) ?: return WarpOp.Move(e, r, v)
+            val g = gm / len
+            return if (g < r) WarpOp.Move(e, g, v * (g / r)) else WarpOp.Move(e, r, v)
         }
     }
 
@@ -124,8 +167,8 @@ object BodyWarpPlanner {
             val wLoc = (e1 - e2).length()
             if (!(wLoc > 0f)) return
             val l = len * wLoc
-            sides[0] += WarpOp.Move(e1, r * wLoc, -n * l)
-            sides[1] += WarpOp.Move(e2, r * wLoc, n * l)
+            sides[0] += sc.move(e1, n, r * wLoc, -n * l)
+            sides[1] += sc.move(e2, -n, r * wLoc, n * l)
             for (i in 0..1) if (l > sideLen[i]) sideLen[i] = l
         }
         if (slim > 0f) for (tt in floatArrayOf(0.35f, 0.62f, 0.9f)) at(tt, 0.04f * slim, 0.5f)
@@ -158,8 +201,8 @@ object BodyWarpPlanner {
             }
             if (!(wLoc > 0f)) return
             val l = 0.06f * arm * wLoc
-            if (e1 != null) group += WarpOp.Move(e1, 0.6f * wLoc, -n * l)
-            if (e2 != null) group += WarpOp.Move(e2, 0.6f * wLoc, n * l)
+            if (e1 != null) group += sc.move(e1, n, 0.6f * wLoc, -n * l)
+            if (e2 != null) group += sc.move(e2, -n, 0.6f * wLoc, n * l)
             if (l > gl) gl = l
         }
         seg(sh, el, 0.3f)

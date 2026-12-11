@@ -391,17 +391,19 @@ class BeautyMathTest {
         val legs = plan.legs!!
         assertEquals(0.5f, legs.y0, 1e-6f)
         assertEquals(0.8f, legs.ya, 1e-6f)
-        assertEquals(1.10f, legs.f, 1e-5f)
+        assertEquals(1f + 0.13f * 0.2f / 0.3f, legs.f, 1e-5f)   // R6: room term wins over the 10% cap
+        val f = legs.f
+        val y1 = 50f + 30f * f
         assertEquals(null, BeautyPlanner.legHint(plan))
         val out = BeautyMath.render(src, n, n, plan)
         assertEquals(n * n, out.size)
         for (y in 0 until 50) assertEquals(src[y * n], out[y * n], "row $y above y0 changed")
         // y0 <= y < y1 = 83: source y0 + (y - y0) / f; row 72 has its centre at 72.5.
-        assertEquals(2f * (50f + 22.5f / 1.1f - 0.5f), red(out[72 * n]).toFloat(), 1f)
+        assertEquals(2f * (50f + 22.5f / f - 0.5f), red(out[72 * n]).toFloat(), 1f)
         // y >= y1: source ya + (y - y1) (H - ya) / (H - y1); row 90 -> 80 + 7.5 * 20 / 17.
-        assertEquals(2f * (80f + 7.5f * 20f / 17f - 0.5f), red(out[90 * n]).toFloat(), 1f)
+        assertEquals(2f * (80f + (90.5f - y1) * 20f / (100f - y1) - 0.5f), red(out[90 * n]).toFloat(), 1f)
         // The ankle row of the source (y = 80) lands at y1 = 83.
-        assertEquals(2f * (80f + 0.5f * 20f / 17f - 0.5f), red(out[83 * n]).toFloat(), 1f)
+        assertEquals(2f * (80f + (83.5f - y1) * 20f / (100f - y1) - 0.5f), red(out[83 * n]).toFloat(), 1f)
     }
 
     @Test
@@ -415,9 +417,25 @@ class BeautyMathTest {
         assertContentEquals(src, BeautyMath.render(src, n, n, plan))
         // Nothing requested, nothing to hint.
         assertEquals(null, BeautyPlanner.legHint(BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.998f), null, EditParams.DEFAULT)))
-        // Room limits f below the 10% cap: f = 1 + 0.5 (1 - ya) / (ya - y0).
+        // Room limits f below the 10% cap: f = 1 + 0.13 (1 - ya) / (ya - y0).
         val tight = BeautyPlanner.plan(legAnalysis(n, 0.5f, 0.95f), null, p).legs!!
-        assertEquals(1f + 0.5f * 0.05f / 0.45f, tight.f, 1e-5f)
+        assertEquals(1f + 0.13f * 0.05f / 0.45f, tight.f, 1e-5f)
+    }
+
+    @Test
+    fun legAnkleLineUsesLowestVisibleFootPointAndCapsFootCompression() {
+        val n = 100
+        val b = legBody(0.5f, 0.8f)
+        // Heel (29) low at 0.9, foot index (32) invisible at 0.97: ya = 0.9.
+        b.landmarks[3 * 29] = 0.4f; b.landmarks[3 * 29 + 1] = 0.9f; b.landmarks[3 * 29 + 2] = 1f
+        b.landmarks[3 * 32] = 0.6f; b.landmarks[3 * 32 + 1] = 0.97f; b.landmarks[3 * 32 + 2] = 0.1f
+        val a = PhotoAnalysis(imageW = n, imageH = n, faces = emptyList(), maskW = n, maskH = n, bodies = listOf(b))
+        val legs = BeautyPlanner.plan(a, null, EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 100f))).legs!!
+        assertEquals(0.9f, legs.ya, 1e-6f)
+        assertEquals(1f + 0.13f * 0.1f / 0.4f, legs.f, 1e-5f)
+        // Foot compression (H - ya) / (H - y1) stays <= ~1.15 whatever the room.
+        val y1 = legs.y0 + (legs.ya - legs.y0) * legs.f
+        assertTrue((1f - legs.ya) / (1f - y1) <= 1.151f)
     }
 
     @Test
@@ -475,7 +493,7 @@ class BeautyMathTest {
         val d = BeautyPlanner.plan(none, null, EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 100f))).legs!!
         assertEquals(0.55f, d.y0, 1e-6f)
         assertEquals(0.95f, d.ya, 1e-6f)
-        assertEquals(1f + 0.5f * 0.05f / 0.4f, d.f, 1e-5f)
+        assertEquals(1f + 0.13f * 0.05f / 0.4f, d.f, 1e-5f)
         // Lowest hip over all bodies, lowest ankle.
         val two = PhotoAnalysis(
             imageW = n, imageH = n, faces = emptyList(), maskW = n, maskH = n,

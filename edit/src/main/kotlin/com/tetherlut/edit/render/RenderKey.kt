@@ -35,6 +35,7 @@ object RenderKey {
                 sb.append(";person").append(person).append('.').append(a.name).append('=').append(v)
             }
         }
+        if (p.pushes.isNotEmpty() || p.restores.isNotEmpty()) beauty = true
         p.legStart?.let { sb.append(";legStart=").append(it) }
         if (p.pushes.isNotEmpty()) {
             sb.append(";push=").append(p.pushes.joinToString("|") { "${it.cx},${it.cy},${it.r},${it.vx},${it.vy}" })

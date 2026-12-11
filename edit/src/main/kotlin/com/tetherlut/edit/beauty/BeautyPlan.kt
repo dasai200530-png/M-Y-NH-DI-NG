@@ -209,14 +209,14 @@ object BeautyPlanner {
     private fun legRemap(analysis: PhotoAnalysis, p: EditParams, s: Float): Pair<LegRemap?, Boolean> {
         var ankleY = -1f
         for (b in analysis.bodies) {
-            for (i in intArrayOf(PoseMesh.L_ANKLE, PoseMesh.R_ANKLE)) {
+            for (i in 27..32) {   // ankles, heels, foot index (R6)
                 if (b.visible(i)) ankleY = max(ankleY, b.landmarks[3 * i + 1])
             }
         }
         val y0 = p.legStart?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: autoLegStart(analysis.bodies)
         val ya = if (ankleY >= 0f) ankleY else DEFAULT_ANKLE_Y
         if (!(ya > y0 + LEG_MIN_GAP)) return null to true
-        val f = min(1f + LEG_MAX_GAIN * s, 1f + 0.5f * (1f - ya) / (ya - y0))
+        val f = min(1f + LEG_MAX_GAIN * s, 1f + 0.13f * (1f - ya) / (ya - y0))   // R6: foot compression <= ~1.15
         if (!(f >= LEG_MIN_F)) return null to true
         return LegRemap(y0, ya, f) to false
     }

@@ -165,6 +165,19 @@ class SessionOpsTest {
     }
 
     @Test
+    fun applyPhotoToSceneKeepsPhotoLegStartOnPhotoAndSceneLegStartUntouched() {
+        var s = SessionOps.edit(base(), EditTarget.SCENE, "a") { it.copy(legStart = 0.4f) }
+        s = SessionOps.edit(s, EditTarget.PHOTO, "a") { it.with(Adjust.LEG_LENGTHEN, 50f).copy(legStart = 0.7f) }
+        s = SessionOps.applyPhotoToScene(s, "a")
+        assertEquals(0.7f, s.photos.getValue("a").layer.legStart)
+        assertEquals(0.4f, SessionOps.sceneOf(s, "b").layer.legStart)
+        assertEquals(50f, SessionOps.sceneOf(s, "b").layer.values[Adjust.LEG_LENGTHEN])
+        assertNull(s.photos.getValue("a").layer.values[Adjust.LEG_LENGTHEN])
+        assertEquals(0.7f, SessionOps.resolvedParams(s, "a").legStart)
+        assertEquals(0.4f, SessionOps.resolvedParams(s, "b").legStart)
+    }
+
+    @Test
     fun applyPhotoToSceneKeepsPerFaceEditsOnPhoto() {
         var s = SessionOps.edit(base(), EditTarget.PHOTO, "a") {
             it.withLut(LutRef.Use("warm")).with(Adjust.SKIN_SMOOTH, 30f).withFace(1, Adjust.FACE_SLIM, 60f)

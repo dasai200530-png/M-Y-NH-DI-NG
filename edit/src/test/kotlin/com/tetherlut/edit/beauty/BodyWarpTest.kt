@@ -104,8 +104,8 @@ class BodyWarpTest {
         assertEquals(2.5f, l.x, 1e-4f)
         assertNull(Silhouette.edge(m, Vec2(4.5f, 5.5f), Vec2(1f, 0f), 1f))   // maxDist too short
         assertNull(Silhouette.edge(m, Vec2(0.5f, 0.5f), Vec2(1f, 0f), 5f))   // start is background
-        val edgeOfMask = assertNotNull(Silhouette.edge(CategoryMask(3, 1, byteArrayOf(1, 1, 1)), Vec2(0.5f, 0.5f), Vec2(1f, 0f), 10f))
-        assertEquals(2.5f, edgeOfMask.x, 1e-4f)   // out of the mask counts as not person
+        // The image border is not a body edge: leaving the mask while still on a person gives no edge (I1).
+        assertNull(Silhouette.edge(CategoryMask(3, 1, byteArrayOf(1, 1, 1)), Vec2(0.5f, 0.5f), Vec2(1f, 0f), 10f))
     }
 
     @Test
@@ -295,6 +295,42 @@ class BodyWarpTest {
         assertEquals(6, ops.size)
         val edgeA = a.cx + a.halfTorso
         assertTrue(ops.all { it.c.x <= edgeA + 4f }, "ops beyond own edge: ${ops.map { it.c.x }}")
+    }
+
+    @Test
+    fun torsoCutByTheFrameGetsNoOps() {
+        // Right half of the torso is outside the 1000 px frame: its right "edge" is the image border.
+        val p = SynthPerson(900f)
+        val ops = BodyWarpPlanner.plan(listOf(p.body(w, h)), mask(p), params(Adjust.BODY_SLIM to 100f, Adjust.WAIST_SLIM to 100f), w, h)
+        assertTrue(ops.isEmpty(), "ops: $ops")
+    }
+
+    @Test
+    fun neighbourWithinRadiusClampsRadiusAndVector() {
+        val bw = 1400
+        val a = SynthPerson(500f)
+        val gap = 25f                                 // between a's arm outer edge and b's arm outer edge
+        val bx0 = 500f + a.armOff + a.armHalf + gap + a.armOff + a.armHalf
+        val b = SynthPerson(bx0)
+        val m = mask(a, b, mw = 700, mh = 500, w = bw)
+        val only0 = params(Adjust.BODY_SLIM to 100f, people = mapOf(1 to mapOf(Adjust.BODY_SLIM to 0f)))
+        val ops = BodyWarpPlanner.plan(listOf(a.body(bw, h), b.body(bw, h)), m, only0, bw, h)
+        assertEquals(6, ops.size)
+        val right = ops.filter { it.c.x > 500f }.map { it as WarpOp.Move }
+        assertEquals(3, right.size)
+        val nb = 500f + a.armOff + a.armHalf + gap   // first neighbour pixel
+        for (op in right) assertTrue(op.r <= nb - (500f + a.halfTorso) + 3f && op.r < 0.8f * 300f, "R ${op.r}")
+        // The free (left) side keeps the full radius.
+        assertTrue(ops.filter { it.c.x < 500f }.all { it.r > 0.4f * 2f * a.halfTorso })
+        // Neighbour pixels (b's torso starts at a.cx + halfTorso + gap) are not displaced.
+        val d = FloatArray(2)
+        val bx = nb
+        for (dy in floatArrayOf(0.35f, 0.62f, 0.9f)) {
+            WarpField.displacement(bx + 1f, a.sy + dy * a.t, ops, d)
+            assertTrue(hypot(d[0], d[1]) < 0.5f, "displacement ${d[0]},${d[1]}")
+        }
+        val free = ops.filter { it.c.x < 500f }.maxOf { (it as WarpOp.Move).v.length() }
+        assertTrue(right.maxOf { it.v.length() } < free)
     }
 
     @Test

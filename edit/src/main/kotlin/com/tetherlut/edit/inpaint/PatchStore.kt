@@ -25,7 +25,7 @@ class PatchStore(sessionDir: File, private val log: (String) -> Unit) {
 
     fun save(photoId: String, patchId: String, argb: IntArray, w: Int, h: Int) {
         require(validId(photoId) && validId(patchId)) { "bad patch id" }
-        require(w > 0 && h > 0 && argb.size == w * h) { "bad patch size" }
+        require(w > 0 && h > 0 && w.toLong() * h <= MAX_PIXELS && argb.size == w * h) { "bad patch size ${w}x$h" }
         val raw = ByteArray(w * h * 4)
         for (i in argb.indices) {
             val p = argb[i]

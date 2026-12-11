@@ -82,6 +82,17 @@ class PatchStoreTest {
     }
 
     @Test
+    fun saveEnforcesTheSameSizeCapAsLoad() {
+        val over = 4097   // 4097 * 4097 > MAX_PIXELS
+        assertFailsWith<IllegalArgumentException> { store.save("p1", "big", IntArray(over * over), over, over) }
+        assertFailsWith<IllegalArgumentException> { store.save("p1", "zero", IntArray(0), 0, 5) }
+        assertNull(store.load("p1", "big"))
+        val ok = 2048
+        store.save("p1", "max", IntArray(ok * ok), ok, ok)
+        assertEquals(ok, store.load("p1", "max")!!.w)
+    }
+
+    @Test
     fun invalidIdsRejected() {
         assertFailsWith<IllegalArgumentException> { store.save("../x", "a", IntArray(1), 1, 1) }
         assertFailsWith<IllegalArgumentException> { store.save("p1", "a/b", IntArray(1), 1, 1) }

@@ -8,6 +8,8 @@ import com.tetherlut.edit.RestoreDot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class RenderKeyTest {
     @Test
@@ -59,6 +61,15 @@ class RenderKeyTest {
         ).map { RenderKey.of(it, "h", "a1") }
         assertEquals(keys.size, keys.toSet().size, keys.toString())
         assertEquals("lut=h;BODY_SLIM=40.0;analysis=a1", keys[1])
+    }
+
+    @Test
+    fun pushesAndRestoresCountAsBeautyForTheAnalysisKey() {
+        val base = EditParams("x", emptyMap())
+        assertTrue(RenderKey.of(base.copy(pushes = listOf(PushStroke(1f, 2f, 0.1f, 0.01f, -0.02f))), "h", "a1").endsWith(";analysis=a1"))
+        assertTrue(RenderKey.of(base.copy(restores = listOf(RestoreDot(1f, 2f, 0.1f))), "h", "a1").endsWith(";analysis=a1"))
+        assertFalse(";analysis=" in RenderKey.of(base.copy(patches = listOf(PatchRef("p1", 0.1f, 0.2f, 0.3f, 0.4f))), "h", "a1"))
+        assertFalse(";analysis=" in RenderKey.of(base, "h", "a1"))
     }
 
     @Test
