@@ -113,6 +113,36 @@ class QualityRunnerTest {
         a.join()
     }
 
+    @Test fun cancelThenRestartKeepsProgressAndNeverMeasuresTwice() = runBlocking {
+        val gate1 = CompletableDeferred<Unit>()
+        val gate2 = CompletableDeferred<Unit>()
+        var p2Calls = 0
+        val r = runner(analysis = { _, p ->
+            if (p.id == "p2") {
+                val call = synchronized(this@QualityRunnerTest) { ++p2Calls }
+                if (call == 1) {
+                    gate1.await()
+                } else {
+                    gate2.await()
+                }
+            }
+            null
+        }, luma = { f -> synchronized(lumaCalls) { lumaCalls += f.name }; gradient(f.name.hashCode()) })
+        val first = r.start(session(3))
+        while (p2Calls < 1) kotlinx.coroutines.delay(5)
+        r.cancel()
+        val second = r.start(session(3))
+        first.join()
+        while (p2Calls < 2) kotlinx.coroutines.delay(5)
+        // Lượt cũ đã kết thúc, lượt mới đang chạy: thanh tiến độ phải còn.
+        assertEquals(1, r.progress.value?.done)
+        gate2.complete(Unit)
+        second.join()
+        assertNull(r.progress.value)
+        assertEquals(lumaCalls.distinct(), lumaCalls.toList())
+        assertEquals(setOf("p1", "p2", "p3"), QualityStore(dir).load().infos.keys)
+    }
+
     @Test fun oneStorePerSession() = runBlocking {
         val r = runner()
         r.start(session(2)).join()

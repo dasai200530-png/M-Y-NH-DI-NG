@@ -54,6 +54,7 @@ class QualityRunner(
 
     private val lock = Any()
     private var job: Job? = null
+    private var generation = 0
     private var jobSession: String? = null
 
     private fun store(sessionId: String): QualityStore = stores.computeIfAbsent(sessionId) { storeFor(it) }
@@ -75,7 +76,8 @@ class QualityRunner(
             running.cancel()
         }
         jobSession = session.id
-        scope.launch(Dispatchers.Default) { run(session) }.also { job = it }
+        val gen = ++generation
+        scope.launch(Dispatchers.Default) { run(session, gen, running) }.also { job = it }
     }
 
     fun cancel() {
@@ -90,11 +92,13 @@ class QualityRunner(
         }
     }
 
-    private suspend fun run(session: Session) {
+    private suspend fun run(session: Session, gen: Int, previous: Job?) {
         val photos = session.photos.values.sortedBy { it.captureTimeMs }
         val st = store(session.id)
         val flow = dataFlow(session.id)
         try {
+            // Chờ lượt cũ (đã bị hủy) dừng hẳn rồi mới đo, để không đo trùng ảnh.
+            previous?.join()
             _progress.value = QualityProgress(session.id, 0, photos.size)
             var done = 0
             for (p in photos) {
@@ -118,7 +122,8 @@ class QualityRunner(
         } catch (e: Exception) {
             log("Lọc ảnh hỏng lỗi: $e")
         } finally {
-            _progress.value = null
+            // Chỉ lượt hiện hành được xóa tiến độ; lượt cũ bị hủy kết thúc muộn không được xóa của lượt mới.
+            synchronized(lock) { if (gen == generation) _progress.value = null }
         }
     }
 
