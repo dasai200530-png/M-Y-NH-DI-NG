@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +40,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tetherlut.R
 import com.tetherlut.app.ai.GateResult
 import com.tetherlut.app.ai.SuggestionRunner
+import com.tetherlut.app.ui.icons.CloudOutlined
 
 /** Lý do làm mờ nút cloud (chỉ chưa có khóa / mất mạng; chạm giới hạn thì hỏi lại thay vì làm mờ). */
 internal fun gateReason(g: GateResult?): String? = when (g) {
@@ -139,7 +138,7 @@ fun AiPanel(vm: EditorViewModel) {
 @Composable
 private fun CloudButton(label: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier) {
-        Icon(Icons.Outlined.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(CloudOutlined, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(stringResource(label), maxLines = 1)
     }
@@ -168,7 +167,7 @@ private fun AllDialog(clothesAvailable: Boolean, onDismiss: () -> Unit, onConfir
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(clothes && clothesAvailable) }) {
-                Icon(Icons.Outlined.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(CloudOutlined, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("☁ " + stringResource(R.string.ai_send))
             }

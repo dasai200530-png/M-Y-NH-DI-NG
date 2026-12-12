@@ -4,17 +4,15 @@ import com.tetherlut.edit.ai.HttpResponse
 import com.tetherlut.edit.ai.HttpTransport
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * POST bằng HttpURLConnection. Không thử lại, không log thân/tiêu đề yêu cầu (có ảnh và khóa API).
- * Lỗi mạng ném IOException cho GeminiClient.
+ * Lỗi mạng ném IOException cho GeminiClient. Hủy coroutine = ngắt kết nối ngay (xem [cancellableBlocking]).
  */
 class UrlConnectionTransport : HttpTransport {
-    override suspend fun post(url: String, headers: Map<String, String>, body: String, timeoutMs: Int): HttpResponse =
-        withContext(Dispatchers.IO) {
-            val conn = URL(url).openConnection() as HttpURLConnection
+    override suspend fun post(url: String, headers: Map<String, String>, body: String, timeoutMs: Int): HttpResponse {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return cancellableBlocking(onCancel = { conn.disconnect() }) {
             try {
                 conn.requestMethod = "POST"
                 conn.connectTimeout = CONNECT_TIMEOUT_MS
@@ -30,6 +28,7 @@ class UrlConnectionTransport : HttpTransport {
                 conn.disconnect()
             }
         }
+    }
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 15_000

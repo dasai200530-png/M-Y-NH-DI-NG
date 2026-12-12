@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.ai.GateResult
+import com.tetherlut.app.ai.RunToken
 import com.tetherlut.app.ai.SuggestionRunner
 import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.beauty.BeautyNeeds
@@ -688,6 +689,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         SuggestionRunner(app.cloudGate, app.gemini, { app.aiStore.config() }, SuggestionRunner::thumbnail)
     }
     private var aiJob: Job? = null
+    private val aiRuns = RunToken()
     private val _ai = MutableStateFlow(AiUi())
 
     /** Thẻ phương án AI của ảnh đang mở và việc đang chạy. */
@@ -725,7 +727,9 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun dismissLimit() = _ai.update { it.copy(limitAsk = null) }
 
     fun cancelAi() {
-        aiJob?.cancel()
+        aiRuns.invalidate() // bỏ mọi kết quả muộn của lượt này
+        aiJob?.cancel() // ngắt kết nối
+        _ai.update { it.copy(running = null) } // nhả vòng quay ngay
     }
 
     private fun startAi(all: Boolean, clothes: Boolean, confirmedLimit: Boolean) {
@@ -735,11 +739,13 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val original = File(app.store.sessionDir(sessionId), photo.file)
         val base = photo.layer
         val kind = if (all) AiRun.ALL else AiRun.SUGGEST
+        val token = aiRuns.begin()
         _ai.update { it.copy(running = kind) }
         aiJob = viewModelScope.launch(safe) {
             try {
                 val gateNow = withContext(Dispatchers.IO) { app.cloudGate.check() }
                 _gate.value = gateNow
+                if (!aiRuns.isCurrent(token)) return@launch
                 if (gateNow is GateResult.OverLimit && !confirmedLimit) {
                     _ai.update { it.copy(limitAsk = LimitAsk(gateNow.used, gateNow.limit, all, clothes)) }
                     return@launch
@@ -748,18 +754,20 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
                 _ai.update { it.copy(photoId = pid, base = base, options = emptyList(), applied = null) }
                 app.log("UI: AI ${if (all) "làm hết" else "gợi ý"} ảnh $pid")
                 val result = suggestionRunner.suggest(original, lutChoices())
+                if (!aiRuns.isCurrent(token)) return@launch
                 result.onFailure { _aiMessages.tryEmit(SuggestionRunner.messageOf(it)) }
                 val options = result.getOrNull() ?: return@launch
                 _ai.update { it.copy(options = options) }
                 if (all) {
                     applyOption(pid, base, options, 0)
                     val step = clothesStep
-                    if (clothes && step != null) {
+                    if (clothes && step != null && aiRuns.isCurrent(token)) {
                         step().onFailure { _aiMessages.tryEmit(SuggestionRunner.messageOf(it)) }
                     }
                 }
             } finally {
-                _ai.update { it.copy(running = null) }
+                // Chỉ lượt hiện hành được đụng trạng thái: lượt đã hủy/đổi ảnh không xóa `running` của lượt sau.
+                if (aiRuns.isCurrent(token)) _ai.update { it.copy(running = null) }
                 refreshGate()
             }
         }
@@ -905,6 +913,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         _face.value = null
         _person.value = null
         visited += next
+        aiRuns.invalidate() // lượt cũ không được đụng trạng thái của ảnh mới
         aiJob?.cancel() // thẻ AI gắn với ảnh đã hỏi
         _ai.value = AiUi()
         _photoId.value = next
