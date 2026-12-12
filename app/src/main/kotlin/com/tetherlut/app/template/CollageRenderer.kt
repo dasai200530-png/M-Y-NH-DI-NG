@@ -20,6 +20,7 @@ import com.tetherlut.edit.template.Template
 import com.tetherlut.edit.template.TemplateCell
 import com.tetherlut.edit.template.TemplateShape
 import com.tetherlut.edit.template.TemplateText
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -58,6 +59,20 @@ object CollageRendererLogic {
 
     fun requireFilled(t: Template, filled: Set<Int>) {
         if (missingSlots(t, filled).isNotEmpty()) throw IllegalStateException(EMPTY_SLOT_MESSAGE)
+    }
+
+    /**
+     * Khóa nội dung ảnh ghép: mẫu ([templateFingerprint]), ảnh/zoom/dịch từng ô kèm khóa render của ảnh đó
+     * ([slotKeys] theo số ô, null = ảnh không còn), chữ và logo. Đổi bất kỳ thứ gì ở trên thì khóa đổi.
+     */
+    fun key(c: Collage, templateFingerprint: String, slotKeys: Map<Int, String?>, logoKey: String?): String {
+        val sb = StringBuilder("collage2|").append(c.templateId).append('|').append(templateFingerprint)
+        c.slots.toSortedMap().forEach { (i, s) ->
+            sb.append("|$i:${s.photoId},${s.zoom},${s.panX},${s.panY},${slotKeys[i] ?: "-"}")
+        }
+        c.texts.toSortedMap().forEach { (k, v) -> sb.append("|t:$k=$v") }
+        if (logoKey != null) sb.append("|logo:").append(logoKey)
+        return MessageDigest.getInstance("SHA-256").digest(sb.toString().toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
     }
 
     /** `"<tên Buổi>_ghep_<yyyyMMdd_HHmmss>.jpg"`; tên Buổi bỏ ký tự cấm, rỗng thì thành "TetherLUT". */

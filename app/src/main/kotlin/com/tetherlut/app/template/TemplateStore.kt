@@ -85,6 +85,19 @@ class TemplateStore(
         return t
     }
 
+    /**
+     * Dấu vân tay nội dung mẫu: băm JSON của mẫu, thêm tên/cỡ/giờ sửa của các ảnh đi kèm nếu là mẫu nhập. Mẫu nhập lại
+     * cùng mã nhưng khác nội dung cho dấu vân tay khác.
+     */
+    fun fingerprint(t: Template): String {
+        val sb = StringBuilder(EditJson.encodeToString(Template.serializer(), t))
+        if (BuiltInTemplates.byId(t.id) == null && ID.matches(t.id)) {
+            File(root, t.id).listFiles()?.sortedBy { it.name }?.forEach { sb.append('|').append(it.name).append(':').append(it.length()).append(':').append(it.lastModified()) }
+        }
+        return java.security.MessageDigest.getInstance("SHA-256").digest(sb.toString().toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(16)
+    }
+
     /** Xóa mẫu đã nhập; mẫu dựng sẵn và mã lạ bị bỏ qua. */
     fun delete(id: String) {
         if (BuiltInTemplates.byId(id) != null || !ID.matches(id)) return

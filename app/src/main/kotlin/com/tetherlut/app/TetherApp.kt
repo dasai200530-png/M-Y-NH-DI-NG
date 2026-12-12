@@ -126,7 +126,7 @@ class TetherApp : Application() {
 
     /** Lưu ảnh ghép vào thư viện ảnh. */
     val collageExporter: CollageExporter by lazy {
-        CollageExporter(this, templates, photoRenderer, logos, settings, store, ::log)
+        CollageExporter(this, templates, photoRenderer, logos, settings, store, { luts.entries }, { sid, pid -> analysis.cachedKey(sid, pid) }, ::log)
     }
 
     /** Tăng mỗi khi cài đặt logo đổi, để màn buổi tính lại "chưa lưu thay đổi". */

@@ -32,7 +32,6 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -79,7 +78,7 @@ class PhotoExporter(
     private val log: (String) -> Unit,
 ) {
     /** Một lần xuất tại một thời điểm cho cả app: mỗi lần tính cỡ ảnh từ bộ nhớ trống lúc nó thực sự chạy. */
-    private val exportGate = Mutex()
+    private val exportGate = ExportGate.mutex
 
     /**
      * Xuất [photo] với [params] và kế hoạch làm đẹp [beauty] (null = không làm đẹp) dựng từ kết quả phân tích có

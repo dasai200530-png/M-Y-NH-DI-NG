@@ -6,6 +6,7 @@ import com.tetherlut.edit.template.Template
 import com.tetherlut.edit.template.TemplateCell
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -62,6 +63,24 @@ class CollageRendererLogicTest {
         val e = assertThrows(IllegalStateException::class.java) { CollageRendererLogic.requireFilled(t, setOf(0)) }
         assertEquals("Còn ô chưa có ảnh", e.message)
         CollageRendererLogic.requireFilled(t, setOf(0, 1))
+    }
+
+    @Test
+    fun keyChangesWithSlotPhotoKeyTemplateFingerprintAndOtherInputs() {
+        val c = collage(0 to CollageSlot("a"), 1 to CollageSlot("b", zoom = 2f)).copy(texts = mapOf("x" to "Xin chào"))
+        val base = CollageRendererLogic.key(c, "fp1", mapOf(0 to "ka", 1 to "kb"), null)
+        // ổn định
+        assertEquals(base, CollageRendererLogic.key(c, "fp1", mapOf(0 to "ka", 1 to "kb"), null))
+        // khóa render của một ảnh trong ô đổi (đã sửa ảnh)
+        assertNotEquals(base, CollageRendererLogic.key(c, "fp1", mapOf(0 to "ka", 1 to "kb2"), null))
+        // ảnh trong ô bị xóa
+        assertNotEquals(base, CollageRendererLogic.key(c, "fp1", mapOf(0 to "ka", 1 to null), null))
+        // mẫu nhập lại cùng mã nhưng nội dung khác
+        assertNotEquals(base, CollageRendererLogic.key(c, "fp2", mapOf(0 to "ka", 1 to "kb"), null))
+        // chữ, zoom, logo
+        assertNotEquals(base, CollageRendererLogic.key(c.copy(texts = mapOf("x" to "Khác")), "fp1", mapOf(0 to "ka", 1 to "kb"), null))
+        assertNotEquals(base, CollageRendererLogic.key(c.copy(slots = c.slots + (0 to CollageSlot("a", zoom = 1.5f))), "fp1", mapOf(0 to "ka", 1 to "kb"), null))
+        assertNotEquals(base, CollageRendererLogic.key(c, "fp1", mapOf(0 to "ka", 1 to "kb"), "logo1"))
     }
 
     @Test

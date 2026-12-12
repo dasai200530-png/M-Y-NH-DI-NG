@@ -7,10 +7,13 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.tetherlut.app.logo.LogoStore
+import com.tetherlut.app.media.ExportGate
 import com.tetherlut.app.media.ExportNaming
 import com.tetherlut.app.media.MediaStoreWriter
 import com.tetherlut.app.media.PhotoRenderer
+import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.logo.LogoLayout
+import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.session.Collage
 import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.Session
@@ -18,11 +21,9 @@ import com.tetherlut.edit.store.LogoSettings
 import com.tetherlut.edit.store.SessionStore
 import com.tetherlut.edit.store.SettingsStore
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -34,10 +35,12 @@ class CollageExporter(
     private val logos: LogoStore,
     private val settings: SettingsStore,
     private val store: SessionStore,
+    private val lutEntries: () -> List<LutEntry>,
+    private val analysisKey: (sessionId: String, photoId: String) -> String?,
     private val log: (String) -> Unit,
 ) {
     /** Một lần lưu ảnh ghép tại một thời điểm: mỗi ô dựng lại cả ảnh gốc nên rất nặng bộ nhớ. */
-    private val gate = Mutex()
+    private val gate = ExportGate.mutex
 
     /**
      * Lưu [collage] của [session]: ném `IllegalStateException("Còn ô chưa có ảnh")` khi còn ô trống (kể cả ô trỏ tới ảnh
@@ -98,21 +101,31 @@ class CollageExporter(
                 )
             }
             log("Đã lưu ảnh ghép ${collage.id} -> $uri")
-            return SavedInfo(uri.toString(), renderKey(collage, logo?.second), now)
+            return SavedInfo(uri.toString(), keyFor(session, collage, logo?.let { LogoLayout.key(it.second) }) ?: "", now)
         } finally {
             tmp.delete()
         }
     }
 
     /**
-     * Khóa nội dung ảnh ghép (mẫu, ảnh/zoom/dịch từng ô, chữ, logo) để biết "đã đổi sau khi lưu". Chưa tính chỉnh sửa
-     * bên trong từng ảnh của ô.
+     * Khóa hiện tại của [collage] (null khi không còn mẫu): so với `collage.saved?.renderKey` để biết "đã đổi sau khi lưu".
+     * Rẻ: không dựng ảnh, khóa phân tích lấy từ bộ nhớ đệm như chỉ báo của ảnh đơn.
      */
-    private fun renderKey(c: Collage, logo: LogoSettings?): String {
-        val sb = StringBuilder("collage1|").append(c.templateId)
-        c.slots.toSortedMap().forEach { (i, s) -> sb.append("|$i:${s.photoId},${s.zoom},${s.panX},${s.panY}") }
-        c.texts.toSortedMap().forEach { (k, v) -> sb.append("|t:$k=$v") }
-        if (logo != null) sb.append("|logo:").append(LogoLayout.key(logo))
-        return MessageDigest.getInstance("SHA-256").digest(sb.toString().toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+    fun currentKey(session: Session, collage: Collage): String? {
+        val logo = settings.get().logo
+        val logoKey = if (logo.onSave && logo.fileHash != null) LogoLayout.key(logo) else null
+        return keyFor(session, collage, logoKey)
+    }
+
+    private fun keyFor(session: Session, collage: Collage, logoKey: String?): String? {
+        val template = templates.all().firstOrNull { it.template.id == collage.templateId }?.template ?: return null
+        val slotKeys = collage.slots.mapValues { (_, s) ->
+            if (session.photos[s.photoId] == null) {
+                null
+            } else {
+                RenderKeys.current(session, s.photoId, lutEntries(), null) { analysisKey(session.id, s.photoId) }
+            }
+        }
+        return CollageRendererLogic.key(collage, templates.fingerprint(template), slotKeys, logoKey)
     }
 }
