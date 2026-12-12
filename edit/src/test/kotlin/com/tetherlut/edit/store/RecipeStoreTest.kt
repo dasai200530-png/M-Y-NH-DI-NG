@@ -39,4 +39,17 @@ class RecipeStoreTest {
         store.update { it.copy(sceneGapMinutes = 0) }
         assertEquals(1, store.get().sceneGapMinutes)
     }
+
+    @Test
+    fun logoSettingsClampAndOldJsonStillReads() {
+        val sf = file.resolveSibling("settings-logo.json")
+        sf.writeText("""{"sceneGapMinutes":7}""")
+        val store = SettingsStore(sf)
+        assertEquals(LogoSettings(), store.get().logo)
+        assertEquals(7, store.get().sceneGapMinutes)
+        store.update { it.copy(logo = LogoSettings(sizePct = 99, opacityPct = 1, marginPct = 40)) }
+        assertEquals(Triple(50, 10, 15), store.get().logo.let { Triple(it.sizePct, it.opacityPct, it.marginPct) })
+        sf.writeText("""{"logo":{"sizePct":1,"opacityPct":500,"marginPct":-3}}""")
+        assertEquals(Triple(5, 100, 0), store.get().logo.let { Triple(it.sizePct, it.opacityPct, it.marginPct) })
+    }
 }

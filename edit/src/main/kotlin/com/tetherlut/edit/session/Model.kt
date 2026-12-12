@@ -41,6 +41,22 @@ data class Session(
     val recipeLayer: EditLayer = EditLayer(),
     val scenes: List<Scene> = emptyList(),
     val photos: Map<String, Photo> = emptyMap(),
+    val collages: List<Collage> = emptyList(),
+)
+
+/** Một ô của ảnh ghép: ảnh [photoId] với độ phóng [zoom] (1..5) và dịch [panX]/[panY] (−1..1). */
+@Serializable
+data class CollageSlot(val photoId: String, val zoom: Float = 1f, val panX: Float = 0f, val panY: Float = 0f)
+
+@Serializable
+data class Collage(
+    val id: String,
+    val templateId: String,
+    val slots: Map<Int, CollageSlot> = emptyMap(),
+    /** Chữ đã sửa, theo `TemplateText.id`. */
+    val texts: Map<String, String> = emptyMap(),
+    val createdAtMs: Long,
+    val saved: SavedInfo? = null,
 )
 
 enum class EditTarget { SESSION, SCENE, PHOTO }

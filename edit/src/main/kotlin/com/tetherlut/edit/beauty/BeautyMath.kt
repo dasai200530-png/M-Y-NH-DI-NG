@@ -73,19 +73,7 @@ object BeautyMath {
                     buf[o] = planar[o]; buf[o + 1] = planar[o + 1]; buf[o + 2] = planar[o + 2]
                     continue
                 }
-                // Formula 5: p -> p1 = legInverse(p) -> d = sum(ops)(p1) * person(p1) * (1 - restore(p1)); q = p1 + d.
-                val px = x + 0.5f
-                var py = y + 0.5f
-                var legShift = 0f
-                if (legs != null) {
-                    val p1y = legInverse(py, legs, h)
-                    legShift = p1y - py
-                    py = p1y
-                }
-                var factor = if (masks == null) 1f else samplePlane(masks, masks.person, px / w, py / h)
-                if (dots.isNotEmpty()) factor *= 1f - restoreAt(px, py, dots)
-                WarpField.displacement(px, py, ops, d, factor)
-                d[1] += legShift
+                sourcePoint(x + 0.5f, y + 0.5f, w, h, ops, legs, dots, masks, d)
                 disp[2 * (y * w + x)] = d[0]
                 disp[2 * (y * w + x) + 1] = d[1]
                 // q = p + d (continuous); index coordinate = q - 0.5 = x + d.
@@ -162,6 +150,29 @@ object BeautyMath {
     }
 
     /**
+     * Formula 5 inverse map of the pixel centre (px, py0) of an image of size w x h: p -> p1 = legInverse(p) ->
+     * d = sum(ops)(p1) * person(p1) * (1 - restore(p1)); the pixel is read from q = p + d. Writes d (leg shift
+     * included) to d[0], d[1]. [ops] and [dots] are in pixels of the w x h image, [legs] is normalized (as in the
+     * plan), person comes from [masks] (null = 1). Shared by [render] and by grids of any other size (effects stage).
+     */
+    fun sourcePoint(
+        px: Float, py0: Float, w: Int, h: Int, ops: List<WarpOp>, legs: LegRemap?, dots: List<RestoreDot>,
+        masks: SkinMasks?, d: FloatArray,
+    ) {
+        var py = py0
+        var legShift = 0f
+        if (legs != null) {
+            val p1y = legInverse(py, legs, h)
+            legShift = p1y - py
+            py = p1y
+        }
+        var factor = if (masks == null) 1f else samplePlane(masks, masks.person, px / w, py / h)
+        if (dots.isNotEmpty()) factor *= 1f - restoreAt(px, py, dots)
+        WarpField.displacement(px, py, ops, d, factor)
+        d[1] += legShift
+    }
+
+    /**
      * Formula 4 inverse, in pixels of an image of height [h]: output y -> intermediate y (x is unchanged).
      * y0 = legs.y0 h, ya = legs.ya h, y1 = y0 + (ya - y0) f; y < y0: y; y < y1: y0 + (y - y0) / f;
      * else ya + (y - y1) (h - ya) / (h - y1).
@@ -233,16 +244,19 @@ object BeautyMath {
     }
 
     /** A 0..255 mask plane of [m] (skin, face weight, person) as 0..1: bilinear lookup at normalized (u, v). */
-    private fun samplePlane(m: SkinMasks, plane: ByteArray, u: Float, v: Float): Float {
-        val x = (u * m.w - 0.5f).coerceIn(0f, (m.w - 1).toFloat())
-        val y = (v * m.h - 0.5f).coerceIn(0f, (m.h - 1).toFloat())
+    private fun samplePlane(m: SkinMasks, plane: ByteArray, u: Float, v: Float): Float = samplePlane(plane, m.w, m.h, u, v)
+
+    /** Bilinear lookup of a [mw] x [mh] 0..255 plane at normalized (u, v): grid u * mw - 0.5, clamped. */
+    internal fun samplePlane(plane: ByteArray, mw: Int, mh: Int, u: Float, v: Float): Float {
+        val x = (u * mw - 0.5f).coerceIn(0f, (mw - 1).toFloat())
+        val y = (v * mh - 0.5f).coerceIn(0f, (mh - 1).toFloat())
         val x0 = floor(x).toInt()
         val y0 = floor(y).toInt()
-        val x1 = min(x0 + 1, m.w - 1)
-        val y1 = min(y0 + 1, m.h - 1)
+        val x1 = min(x0 + 1, mw - 1)
+        val y1 = min(y0 + 1, mh - 1)
         val tx = x - x0
         val ty = y - y0
-        fun at(xx: Int, yy: Int) = (plane[yy * m.w + xx].toInt() and 0xFF) / 255f
+        fun at(xx: Int, yy: Int) = (plane[yy * mw + xx].toInt() and 0xFF) / 255f
         val top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * tx
         val bot = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * tx
         return top + (bot - top) * ty

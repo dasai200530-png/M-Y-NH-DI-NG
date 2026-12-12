@@ -1,5 +1,6 @@
 package com.tetherlut.app.render
 
+import com.tetherlut.app.beauty.BeautyNeeds
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.AdjustGroup
 import com.tetherlut.edit.EditParams
@@ -24,15 +25,24 @@ object RenderKeys {
             p.pushes.isNotEmpty() || p.restores.isNotEmpty()
 
     /**
-     * `RenderKey.of(p, hash LUT, khóa phân tích)`. [analysisKey] chỉ được gọi khi có làm đẹp (nên ảnh chỉ chỉnh màu
-     * không phải đọc kết quả phân tích, và khóa của chúng giữ như kế hoạch 2).
+     * `RenderKey.of(p, hash LUT, khóa phân tích)`. [analysisKey] chỉ được gọi khi cần phân tích
+     * ([BeautyNeeds.needAnalysis]: có làm đẹp hoặc Xóa phông), nên ảnh chỉ chỉnh màu hay chỉ có hiệu ứng khác không
+     * phải đọc kết quả phân tích, và khóa của chúng giữ như trước.
      */
-    fun of(p: EditParams, luts: List<LutEntry>, analysisKey: () -> String?): String {
+    fun of(p: EditParams, luts: List<LutEntry>, logoKey: String? = null, analysisKey: () -> String?): String {
         val lutHash = p.lutId?.let { id -> luts.firstOrNull { it.id == id }?.contentHash }
-        return RenderKey.of(p, lutHash, if (hasBeauty(p)) analysisKey() else null)
+        val key = RenderKey.of(p, lutHash, if (BeautyNeeds.needAnalysis(p)) analysisKey() else null)
+        return if (logoKey != null) "$key;$logoKey" else key
     }
 
-    /** Khóa hiện tại của ảnh [photoId] (thông số hiệu lực đủ ba bậc). */
-    fun current(s: Session, photoId: String, luts: List<LutEntry>, analysisKey: () -> String?): String =
-        of(SessionOps.resolvedParams(s, photoId), luts, analysisKey)
+    /**
+     * Khóa phân tích ghi vào `saved.renderKey` sau khi Lưu: bỏ khi lượt làm đẹp đã bị bỏ ([beautyDropped]) mà mặt nạ người
+     * cũng không được dùng ([personUsed] = false); còn dùng mặt nạ (Xóa phông) thì giữ để ảnh không bị coi là "đã đổi" mãi.
+     */
+    fun savedAnalysisKey(beautyDropped: Boolean, personUsed: Boolean, analysisKey: String?): String? =
+        if (beautyDropped && !personUsed) null else analysisKey
+
+    /** Khóa hiện tại của ảnh [photoId] (thông số hiệu lực đủ ba bậc); [logoKey] = `LogoLayout.key` của cài đặt. */
+    fun current(s: Session, photoId: String, luts: List<LutEntry>, logoKey: String? = null, analysisKey: () -> String?): String =
+        of(SessionOps.resolvedParams(s, photoId), luts, logoKey, analysisKey)
 }

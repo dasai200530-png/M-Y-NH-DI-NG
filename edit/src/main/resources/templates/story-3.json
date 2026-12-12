@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "id": "story-3",
+  "name": "Story 3 ảnh so le",
+  "category": "Story",
+  "width": 1080,
+  "height": 1920,
+  "background": "#1F2430",
+  "cells": [
+    {
+      "x": 0.0556,
+      "y": 0.0469,
+      "w": 0.5926,
+      "h": 0.25,
+      "slot": 0,
+      "radius": 0.04
+    },
+    {
+      "x": 0.3519,
+      "y": 0.3229,
+      "w": 0.5926,
+      "h": 0.25,
+      "slot": 1,
+      "radius": 0.04
+    },
+    {
+      "x": 0.0556,
+      "y": 0.599,
+      "w": 0.5926,
+      "h": 0.25,
+      "slot": 2,
+      "radius": 0.04
+    }
+  ],
+  "shapes": [
+    {
+      "type": "rect",
+      "x": 0.0704,
+      "y": 0.0552,
+      "w": 0.5926,
+      "h": 0.25,
+      "color": "#E0B65A",
+      "radius": 0.04,
+      "above": false
+    },
+    {
+      "type": "rect",
+      "x": 0.337,
+      "y": 0.3312,
+      "w": 0.5926,
+      "h": 0.25,
+      "color": "#E0B65A",
+      "radius": 0.04,
+      "above": false
+    },
+    {
+      "type": "rect",
+      "x": 0.0704,
+      "y": 0.6073,
+      "w": 0.5926,
+      "h": 0.25,
+      "color": "#E0B65A",
+      "radius": 0.04,
+      "above": false
+    }
+  ],
+  "texts": [
+    {
+      "id": "date",
+      "text": "{ngay}",
+      "x": 0.0556,
+      "y": 0.8802,
+      "w": 0.8889,
+      "h": 0.0521,
+      "size": 0.024,
+      "color": "#F2F2F2"
+    }
+  ]
+}

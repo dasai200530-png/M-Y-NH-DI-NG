@@ -10,6 +10,7 @@ import com.tetherlut.app.TetherApp
 import com.tetherlut.app.media.PhotoImporter
 import com.tetherlut.app.media.RawListExporter
 import com.tetherlut.app.render.RenderKeys
+import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.session.Session
@@ -46,19 +47,38 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
 
     /** Ảnh đã Lưu mà có chỉnh mới chưa Lưu (`saved.renderKey` ≠ khóa hiện tại). */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val unsaved: StateFlow<Set<String>> = combine(session, app.analysis.status) { s, _ -> s }
+    val unsaved: StateFlow<Set<String>> = combine(session, app.analysis.status, app.logoRevision) { s, _, _ -> s }
         .mapLatest { s ->
             if (s == null) return@mapLatest emptySet()
             val entries = app.withLuts { it.entries }
+            val logoKey = LogoLayout.key(app.settings.get().logo)
             s.photos.values.filter { p ->
                 val saved = p.saved ?: return@filter false
                 runCatching {
-                    RenderKeys.current(s, p.id, entries) { app.analysis.cachedKey(s.id, p.id) } != saved.renderKey
+                    RenderKeys.current(s, p.id, entries, logoKey) { app.analysis.cachedKey(s.id, p.id) } != saved.renderKey
                 }.getOrDefault(false)
             }.map { it.id }.toSet()
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /**
+     * Khóa hiện tại của từng ảnh ghép (null = mẫu không còn); so với `saved.renderKey` bằng
+     * `CollageViewModelLogic.changedSinceSaved` để biết "đã đổi sau khi lưu".
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val collageKeys: StateFlow<Map<String, String?>> =
+        combine(session, app.analysis.status, app.logoRevision, app.templates.revision) { s, _, _, _ -> s }
+            .mapLatest { s ->
+                if (s == null) return@mapLatest emptyMap()
+                // Chờ thư viện LUT nạp xong: `currentKey` đọc `luts.entries` (không bắt đợi thì khóa tính theo danh sách rỗng).
+                app.withLuts { }
+                s.collages.associate { c -> c.id to runCatching { app.collageExporter.currentKey(s, c) }.getOrNull() }
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun deleteCollage(collageId: String) = change { SessionOps.removeCollage(it, collageId) }
 
     private val _recipes = MutableStateFlow<List<Recipe>>(emptyList())
     val recipes: StateFlow<List<Recipe>> = _recipes.asStateFlow()

@@ -42,7 +42,22 @@ import androidx.core.content.FileProvider
 import com.tetherlut.BuildConfig
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.logo.LogoPainter
+import com.tetherlut.edit.logo.LogoPosition
 import com.tetherlut.edit.store.Cleanup
+import com.tetherlut.edit.store.LogoSettings
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -52,7 +67,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit) {
+fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTemplates: () -> Unit) {
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
     val gpu by app.gpuStatus.collectAsState()
@@ -88,6 +103,7 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Button(onClick = onLuts) { Text(stringResource(R.string.btn_lut_library)) }
+            Button(onClick = onTemplates) { Text(stringResource(R.string.btn_template_library)) }
             HorizontalDivider()
 
             if (gap > 0) {
@@ -128,6 +144,9 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit) {
             }) { Text(stringResource(R.string.btn_cleanup)) }
             HorizontalDivider()
 
+            LogoSection(app)
+            HorizontalDivider()
+
             Text(gpu ?: stringResource(R.string.gpu_checking))
             Button(onClick = {
                 app.log("UI: chia sẻ log")
@@ -144,6 +163,101 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit) {
             Text(stringResource(R.string.guide_untested), fontWeight = FontWeight.Bold)
         }
     }
+}
+
+/** Mục "Logo / chữ ký": chọn PNG, xem thử trên ảnh mẫu xám 3:2, vị trí, kích thước, độ đậm, lề, công tắc. */
+@Composable
+private fun LogoSection(app: TetherApp) {
+    val context = LocalContext.current
+    val uiScope = rememberCoroutineScope()
+    var logo by remember { mutableStateOf(LogoSettings()) }
+    var logoBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { logo = app.settings.get().logo } }
+    LaunchedEffect(logo.fileHash) { logoBitmap = withContext(Dispatchers.IO) { app.logos.load() } }
+
+    fun persist(change: (LogoSettings) -> LogoSettings) {
+        val next = change(logo)
+        logo = next
+        app.scope.launch(Dispatchers.IO) {
+            app.settings.update { it.copy(logo = change(it.logo)) }
+            app.logoRevision.value++
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        app.log("UI: chọn logo")
+        uiScope.launch {
+            try {
+                app.logos.import(uri)
+                logo = app.settings.get().logo
+                app.logoRevision.value++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Cả OutOfMemoryError: giải mã logo lớn có thể hết bộ nhớ, báo lỗi chứ không để app sập.
+                app.log("Nhập logo lỗi: $e")
+                Toast.makeText(context, R.string.logo_import_failed, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val preview = remember(logoBitmap, logo) {
+        Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).also { bmp ->
+            bmp.eraseColor(0xFF808080.toInt())
+            logoBitmap?.let { LogoPainter.draw(bmp, it, logo) }
+        }.asImageBitmap()
+    }
+
+    Text(stringResource(R.string.logo_title), style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { picker.launch("image/png") }) { Text(stringResource(R.string.logo_pick)) }
+        Button(enabled = logo.fileHash != null, onClick = {
+            app.log("UI: xóa logo")
+            uiScope.launch {
+                withContext(Dispatchers.IO) { app.logos.remove() }
+                logo = app.settings.get().logo
+                app.logoRevision.value++
+            }
+        }) { Text(stringResource(R.string.logo_remove)) }
+    }
+    Image(preview, contentDescription = null, modifier = Modifier.fillMaxWidth().aspectRatio(1.5f))
+
+    Text(stringResource(R.string.logo_position))
+    for (row in 0 until 3) {
+        Row {
+            for (col in 0 until 3) {
+                val pos = LogoPosition.entries[row * 3 + col]
+                RadioButton(selected = logo.position == pos, onClick = { persist { it.copy(position = pos) } })
+            }
+        }
+    }
+    LogoSlider(R.string.logo_size, logo.sizePct, 5..50) { v -> persist { it.copy(sizePct = v) } }
+    LogoSlider(R.string.logo_opacity, logo.opacityPct, 10..100) { v -> persist { it.copy(opacityPct = v) } }
+    LogoSlider(R.string.logo_margin, logo.marginPct, 0..15) { v -> persist { it.copy(marginPct = v) } }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Switch(checked = logo.onSave, onCheckedChange = { v -> persist { it.copy(onSave = v) } })
+        Text(stringResource(R.string.logo_on_save), Modifier.padding(start = 8.dp))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Switch(checked = logo.onClient, onCheckedChange = { v -> persist { it.copy(onClient = v) } })
+        Text(stringResource(R.string.logo_on_client), Modifier.padding(start = 8.dp))
+    }
+}
+
+/** Thanh kéo nguyên: đổi giá trị hiện ngay, chỉ ghi cài đặt khi thả tay. */
+@Composable
+private fun LogoSlider(label: Int, value: Int, range: IntRange, onDone: (Int) -> Unit) {
+    var live by remember(value) { mutableIntStateOf(value) }
+    Text(stringResource(label, live))
+    Slider(
+        value = live.toFloat(),
+        onValueChange = { live = it.roundToInt().coerceIn(range.first, range.last) },
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        onValueChangeFinished = { onDone(live) },
+    )
 }
 
 @Composable

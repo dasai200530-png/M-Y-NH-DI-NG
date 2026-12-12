@@ -11,8 +11,12 @@ import com.tetherlut.app.camera.CameraHub
 import com.tetherlut.app.data.SessionRepository
 import com.tetherlut.app.log.FileLogger
 import com.tetherlut.app.media.PhotoExporter
+import com.tetherlut.app.media.PhotoRenderer
+import com.tetherlut.app.template.CollageExporter
+import com.tetherlut.app.template.TemplateStore
 import com.tetherlut.app.render.GpuSelfCheck
 import com.tetherlut.app.render.OffscreenRenderer
+import com.tetherlut.app.ui.collage.CollageThumbnails
 import com.tetherlut.app.ui.common.Thumbnails
 import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.inpaint.PatchStore
@@ -20,6 +24,7 @@ import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.store.RecipeStore
 import com.tetherlut.edit.store.SessionStore
 import com.tetherlut.edit.store.SettingsStore
+import com.tetherlut.app.logo.LogoStore
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -51,6 +56,8 @@ class TetherApp : Application() {
         private set
     lateinit var settings: SettingsStore
         private set
+    lateinit var logos: LogoStore
+        private set
     lateinit var repository: SessionRepository
         private set
     lateinit var camera: CameraHub
@@ -71,7 +78,7 @@ class TetherApp : Application() {
         scope.async(Dispatchers.Default, CoroutineStart.LAZY) {
             // Xuất trước khi thư viện LUT nạp xong sẽ thấy `entries` rỗng và bỏ mất LUT.
             lutsJob.await()
-            PhotoExporter(this@TetherApp, renderer(), luts, store, ::log)
+            PhotoExporter(this@TetherApp, renderer(), luts, store, settings, logos, ::log)
         }
     }
     private val lutsJob by lazy {
@@ -110,6 +117,25 @@ class TetherApp : Application() {
     /** Xóa vật thể (PatchMatch); chạy ở `Dispatchers.Default`, hủy được. */
     val inpaint: InpaintRunner by lazy { InpaintRunner(::patchStore, BitmapInpaintOpener, ::log) }
 
+    /** Dựng ảnh đã chỉnh từ ảnh gốc (ô của ảnh ghép; phân tích làm đẹp khi Lưu). */
+    val photoRenderer: PhotoRenderer by lazy { PhotoRenderer(this) }
+
+    /** Kho mẫu ghép (dựng sẵn + nhập từ gói .zip). */
+    val templates: TemplateStore by lazy {
+        TemplateStore(filesDir, ::log) { uri -> contentResolver.openInputStream(uri) }
+    }
+
+    /** Lưu ảnh ghép vào thư viện ảnh. */
+    val collageExporter: CollageExporter by lazy {
+        CollageExporter(this, templates, photoRenderer, logos, settings, store, { luts.entries }, { sid, pid -> analysis.cachedKey(sid, pid) }, ::log)
+    }
+
+    /** Ảnh nhỏ của mẫu và của ảnh ghép (rộng 240), giữ trong bộ nhớ. */
+    val collageThumbnails: CollageThumbnails by lazy { CollageThumbnails(this) }
+
+    /** Tăng mỗi khi cài đặt logo đổi, để màn buổi tính lại "chưa lưu thay đổi". */
+    val logoRevision = MutableStateFlow(0)
+
     private val _gpuStatus = MutableStateFlow<String?>(null)
 
     /** Dòng "GPU tự kiểm" (null khi đang chạy). */
@@ -123,6 +149,7 @@ class TetherApp : Application() {
         luts = LutLibrary(File(filesDir, "luts"))
         recipes = RecipeStore(File(filesDir, "recipes.json"))
         settings = SettingsStore(File(filesDir, "settings.json"))
+        logos = LogoStore(filesDir, settings, ::log, contentResolver)
         repository = SessionRepository(store, settings, System::currentTimeMillis, ::log)
         thumbnails = Thumbnails(this)
         log(

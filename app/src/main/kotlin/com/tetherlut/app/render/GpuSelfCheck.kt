@@ -7,9 +7,12 @@ import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.beauty.BeautyMath
 import com.tetherlut.edit.beauty.BeautyPlan
 import com.tetherlut.edit.beauty.LegRemap
+import com.tetherlut.edit.beauty.PersonMask
 import com.tetherlut.edit.beauty.SkinMasks
 import com.tetherlut.edit.beauty.Vec2
 import com.tetherlut.edit.beauty.WarpOp
+import com.tetherlut.edit.effects.EffectMath
+import com.tetherlut.edit.effects.EffectSettings
 import com.tetherlut.edit.lut.BuiltInLuts
 import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.render.ColorMath
@@ -24,7 +27,9 @@ import kotlin.random.Random
  * a person mask that fades out under the Move, smooth 80, whiten 60), once whole and once with 24-pixel tiles
  * (tolerance 6). A second beauty plan ("dáng": 2 Moves + 1 Scale read from the ops texture, leg remap, 3 restore dots,
  * clothes smoothing after skin smoothing) is checked the same way, whole and in 24-pixel tiles (tolerance 6), so the
- * ops/restore textures, the leg uniforms and the clothes pass are compared with `BeautyMath` too.
+ * ops/restore textures, the leg uniforms and the clothes pass are compared with `BeautyMath` too. Effects: a 96x64
+ * image with every effect slider set and a synthetic person mask, once whole and once in 40-pixel tiles, against
+ * `ColorMath` -> `EffectMath.downscale/buildLow/apply` (tolerance 6).
  * [Result.detail] is ready to log after
  * "GPU tự kiểm: ": "OK (sai số tối đa N)" or "LỆCH …" with the failing case, pixel and both colors.
  * [Result.maxDiff] is -1 when the GPU could not render at all.
@@ -38,6 +43,13 @@ object GpuSelfCheck {
     private const val BEAUTY_SIZE = 64
     private const val BEAUTY_TOLERANCE = 6
     private const val BEAUTY_TILE = 24
+    private const val EFFECT_W = 96
+    private const val EFFECT_H = 64
+    private const val EFFECT_TILE = 40
+
+    /** Wide strip: long edge 1800 > 1600 so the low image has k < 1 (manual bilinear) and the grain cell is > 1 px. */
+    private const val EFFECT_WIDE_W = 1800
+    private const val EFFECT_WIDE_H = 48
 
     private class Case(
         val name: String,
@@ -46,30 +58,43 @@ object GpuSelfCheck {
         val maxTile: Int?,
         val tolerance: Int,
         val textured: Boolean = false,
+        val height: Int = size,
+        val effectImage: Boolean = false,
     )
 
     suspend fun run(r: OffscreenRenderer): Result {
         var maxDiff = 0
         val failures = ArrayList<String>()
         val images = HashMap<Int, Pair<IntArray, Bitmap>>()
+        val effectImages = HashMap<Pair<Int, Int>, Pair<IntArray, Bitmap>>()
         try {
             for (case in cases()) {
                 val n = case.size
-                val (pixels, bitmap) = images.getOrPut(if (case.textured) -n else n) {
-                    val px = if (case.textured) bodyImage(n) else testImage(n)
-                    px to Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+                val h = case.height
+                val (pixels, bitmap) = if (case.effectImage) {
+                    effectImages.getOrPut(n to h) {
+                        val px = effectImage(n, h)
+                        px to Bitmap.createBitmap(px, n, h, Bitmap.Config.ARGB_8888)
+                    }
+                } else {
+                    images.getOrPut(if (case.textured) -n else n) {
+                        val px = if (case.textured) bodyImage(n) else testImage(n)
+                        px to Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+                    }
                 }
                 val gpu = if (case.maxTile == null) r.render(bitmap, case.input) else r.renderTiled(bitmap, case.input, case.maxTile)
-                if (gpu.width != n || gpu.height != n) {
-                    failures += "${case.name}: ảnh ra ${gpu.width}x${gpu.height}, cần ${n}x$n"
+                if (gpu.width != n || gpu.height != h) {
+                    failures += "${case.name}: ảnh ra ${gpu.width}x${gpu.height}, cần ${n}x$h"
                     gpu.recycle()
                     continue
                 }
-                val got = IntArray(n * n)
-                gpu.getPixels(got, 0, n, 0, 0, n, n)
+                val got = IntArray(n * h)
+                gpu.getPixels(got, 0, n, 0, 0, n, h)
                 gpu.recycle()
-                val beautified = case.input.beauty?.let { BeautyMath.render(pixels, n, n, it) } ?: pixels
-                val want = ColorMath.render(beautified, n, n, case.input.params, case.input.lut)
+                val beautified = case.input.beauty?.let { BeautyMath.render(pixels, n, h, it) } ?: pixels
+                val want = withEffects(
+                    ColorMath.render(beautified, n, h, case.input.params, case.input.lut), n, h, case.input,
+                )
 
                 var worst = 0
                 var worstAt = 0
@@ -92,6 +117,7 @@ object GpuSelfCheck {
             return Result(false, -1, "LỆCH – GPU không dựng được ảnh: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             images.values.forEach { it.second.recycle() }
+            effectImages.values.forEach { it.second.recycle() }
         }
         return if (failures.isEmpty()) {
             Result(true, maxDiff, "OK (sai số tối đa $maxDiff)")
@@ -119,6 +145,7 @@ object GpuSelfCheck {
         // Sharpening reads the 3x3 neighborhood of the beauty output, so the tiled case also tests that seam.
         val beauty = RenderInput(params(Adjust.SHARPNESS to 40f, Adjust.EXPOSURE to 10f), null, beautyPlan())
         val body = RenderInput(params(Adjust.SHARPNESS to 40f, Adjust.EXPOSURE to 10f), null, bodyPlan())
+        val effects = effectInput()
         return listOf(
             color("mặc định", EditParams.DEFAULT, null, null),
             color("phơi sáng+tương phản+bão hòa", exposure, null, null),
@@ -129,7 +156,73 @@ object GpuSelfCheck {
             Case("làm đẹp, khối $BEAUTY_TILE", BEAUTY_SIZE, beauty, BEAUTY_TILE, BEAUTY_TOLERANCE),
             Case("dáng (thân+kéo chân+khôi phục+là áo)", BEAUTY_SIZE, body, null, BEAUTY_TOLERANCE, true),
             Case("dáng, khối $BEAUTY_TILE", BEAUTY_SIZE, body, BEAUTY_TILE, BEAUTY_TOLERANCE, true),
+            Case("hiệu ứng", EFFECT_W, effects, null, BEAUTY_TOLERANCE, height = EFFECT_H, effectImage = true),
+            Case(
+                "hiệu ứng nhiều khối $EFFECT_TILE", EFFECT_W, effects, EFFECT_TILE, BEAUTY_TOLERANCE,
+                height = EFFECT_H, effectImage = true,
+            ),
+            Case(
+                "hiệu ứng, ảnh dài ${EFFECT_WIDE_W}x$EFFECT_WIDE_H (k<1, hạt > 1 px)", EFFECT_WIDE_W, effects, null,
+                BEAUTY_TOLERANCE, height = EFFECT_WIDE_H, effectImage = true,
+            ),
         )
+    }
+
+    /** CPU expectation of the effects stage on the color result [colored] (w x h): the same steps as the renderer. */
+    private fun withEffects(colored: IntArray, w: Int, h: Int, input: RenderInput): IntArray {
+        var s = EffectSettings.from(input.params)
+        if (input.person == null && s.bgBlur != 0f) s = s.copy(bgBlur = 0f)
+        if (s.isIdentity) return colored
+        var low: com.tetherlut.edit.effects.EffectLow? = null
+        if (s.needsLow) {
+            val img = EffectMath.downscale(w, h) { y, out -> System.arraycopy(colored, y * w, out, 0, w) }
+            val person = input.person?.let { EffectMath.personLow(it, img.w, img.h, input.activeBeauty) }
+            low = EffectMath.buildLow(img, s, person)
+        }
+        return EffectMath.apply(colored, w, h, 0, 0, w, h, s, low)
+    }
+
+    /** Every effect slider set (background blur above 50, so both blur levels are used), plus a little exposure. */
+    private fun effectInput() = RenderInput(
+        params(
+            Adjust.EXPOSURE to 10f, Adjust.GRAIN to 50f, Adjust.VIGNETTE to 60f, Adjust.LIGHT_LEAK to 50f,
+            Adjust.BG_BLUR to 80f, Adjust.BLOOM to 60f, Adjust.HALATION to 60f, Adjust.BW to 40f,
+            Adjust.BW_TONE to 50f, Adjust.SPLIT_AMOUNT to 60f, Adjust.SPLIT_SHADOW_HUE to 220f,
+            Adjust.SPLIT_HIGHLIGHT_HUE to 40f,
+        ),
+        null, null, effectPerson(),
+    )
+
+    /** 48x32 person mask: a soft ellipse (255 inside, a ramp to 0 at its rim) left of the centre. */
+    internal fun effectPerson(): PersonMask {
+        val mw = EFFECT_W / 2
+        val mh = EFFECT_H / 2
+        val v = ByteArray(mw * mh) {
+            val dx = ((it % mw) + 0.5f - 0.4f * mw) / (0.22f * mw)
+            val dy = ((it / mw) + 0.5f - 0.5f * mh) / (0.42f * mh)
+            val d = kotlin.math.sqrt(dx * dx + dy * dy)
+            (255f * (1.5f - d).coerceIn(0f, 1f)).toInt().toByte()
+        }
+        return PersonMask(mw, mh, v)
+    }
+
+    /**
+     * Test image for the effects: a mid-grey/colour gradient with seeded noise, a bright block (x 64..84, y 8..28,
+     * near white, so bloom and halation have a source) and a dark band at the bottom.
+     */
+    internal fun effectImage(w: Int, h: Int): IntArray {
+        val rnd = Random(5150)
+        return IntArray(w * h) {
+            val x = it % w
+            val y = it / w
+            val n = rnd.nextInt(-10, 11)
+            val (r, g, b) = when {
+                x in 64..84 && y in 8..28 -> Triple(252 + n / 5, 250 + n / 5, 240 + n / 5)
+                y >= h - 12 -> Triple(30 + n, 40 + n, 55 + n)
+                else -> Triple(60 + x * 120 / w + n, 90 + y * 90 / h + n, 160 - x * 80 / w + n)
+            }
+            (255 shl 24) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+        }
     }
 
     /**

@@ -26,6 +26,16 @@ class RenderKeysTest {
     }
 
     @Test
+    fun `khoa logo noi cuoi chuoi, khong co thi giu nguyen`() {
+        val p = EditParams("warm", mapOf(Adjust.EXPOSURE to 10f))
+        val plain = RenderKeys.of(p, luts) { null }
+        assertEquals(plain, RenderKeys.of(p, luts, null) { null })
+        val withLogo = RenderKeys.of(p, luts, logoKey = "logo=x") { null }
+        assertEquals("$plain;logo=x", withLogo)
+        assertTrue(withLogo.endsWith(";logo=x"))
+    }
+
+    @Test
     fun `co lam dep thi khoa gom khoa phan tich`() {
         val p = EditParams(null, mapOf(Adjust.SKIN_SMOOTH to 40f))
         val withAnalysis = RenderKeys.of(p, luts) { "v1-abc" }
@@ -56,6 +66,34 @@ class RenderKeysTest {
         assertNotEquals(RenderKeys.of(leg, luts) { "v2-x" }, RenderKeys.of(leg.copy(legStart = 0.5f), luts) { "v2-x" })
         // Khóa phân tích đổi (v1 -> v2) thì khóa render đổi: ảnh thu nhỏ dựng lại.
         assertNotEquals(RenderKeys.of(leg, luts) { "v1-x" }, RenderKeys.of(leg, luts) { "v2-x" })
+    }
+
+    @Test
+    fun `chi co hat thi khong doc phan tich va khoa nhu truoc`() {
+        val p = EditParams(null, mapOf(Adjust.GRAIN to 50f))
+        var asked = 0
+        val key = RenderKeys.of(p, luts) { asked++; "v1-abc" }
+        assertEquals(RenderKey.of(p, null), key)
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun `xoa phong doc khoa phan tich nhu lam dep`() {
+        val p = EditParams(null, mapOf(Adjust.BG_BLUR to 30f))
+        var asked = 0
+        val key = RenderKeys.of(p, luts) { asked++; "v1-abc" }
+        assertEquals(1, asked)
+        assertTrue(key.endsWith(";analysis=v1-abc"))
+        assertEquals(RenderKey.of(p, null, "v1-abc"), key)
+        assertNotEquals(key, RenderKeys.of(p, luts) { "v2-abc" })
+    }
+
+    @Test
+    fun `khoa phan tich ghi sau khi luu giu lai khi mat na nguoi van duoc dung`() {
+        assertEquals("k", RenderKeys.savedAnalysisKey(false, false, "k"))
+        assertEquals("k", RenderKeys.savedAnalysisKey(false, true, "k"))
+        assertEquals(null, RenderKeys.savedAnalysisKey(true, false, "k"))
+        assertEquals("k", RenderKeys.savedAnalysisKey(true, true, "k"))
     }
 
     @Test

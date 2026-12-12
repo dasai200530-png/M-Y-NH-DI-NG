@@ -106,6 +106,21 @@ class RenderKeyTest {
     }
 
     @Test
+    fun effectKeysAndAnalysisOnlyForBgBlur() {
+        val base = EditParams("x", emptyMap())
+        val grain = base.copy(values = mapOf(Adjust.GRAIN to 30f))
+        assertEquals("lut=h;GRAIN=30.0", RenderKey.of(grain, "h", "a1"))
+        val blur = base.copy(values = mapOf(Adjust.BG_BLUR to 30f))
+        assertEquals("lut=h;BG_BLUR=30.0;analysis=a1", RenderKey.of(blur, "h", "a1"))
+        assertEquals("lut=h;BG_BLUR=30.0", RenderKey.of(blur, "h", null))
+        assertNotEquals(RenderKey.of(base, "h"), RenderKey.of(grain, "h"))
+        assertNotEquals(
+            RenderKey.of(base.copy(values = mapOf(Adjust.SPLIT_SHADOW_HUE to 100f)), "h"),
+            RenderKey.of(base, "h"),
+        )
+    }
+
+    @Test
     fun defaultEntriesIgnored() {
         val a = EditParams("x", mapOf(Adjust.EXPOSURE to 10f))
         val b = EditParams("x", mapOf(Adjust.EXPOSURE to 10f, Adjust.TINT to 0f, Adjust.LUT_STRENGTH to 100f))
