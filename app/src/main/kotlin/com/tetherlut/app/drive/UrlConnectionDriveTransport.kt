@@ -18,6 +18,8 @@ import kotlinx.coroutines.CancellationException
  */
 class UrlConnectionDriveTransport : DriveTransport {
     override suspend fun execute(req: DriveRequest, timeoutMs: Int): DriveResponse {
+        // Token đi trong header: chỉ gửi qua HTTPS (kể cả URL Location do máy chủ trả về).
+        if (!req.url.startsWith("https://", ignoreCase = true)) throw IOException("non-https url")
         val conn = URL(req.url).openConnection() as HttpURLConnection
         return cancellableBlocking(onCancel = { conn.disconnect() }) { isCancelled ->
             try {

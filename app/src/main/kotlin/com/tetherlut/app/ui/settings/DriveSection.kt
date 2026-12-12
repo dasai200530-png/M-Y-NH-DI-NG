@@ -76,11 +76,16 @@ internal fun DriveSection(app: TetherApp) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         busy = false
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult // hủy: giữ nguyên
-        try {
-            app.driveAuth.completeSignIn(result.data)
-            errorRes = null
-        } catch (e: Exception) {
-            failed(e)
+        val data = result.data
+        uiScope.launch {
+            try {
+                app.driveAuth.completeSignIn(data)
+                errorRes = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed(e)
+            }
         }
     }
 

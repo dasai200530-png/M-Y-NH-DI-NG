@@ -14,14 +14,22 @@ import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.drive.DriveError
 import com.tetherlut.edit.drive.TokenSource
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -34,6 +42,9 @@ import kotlinx.serialization.json.jsonPrimitive
  *
  * `AuthorizationClient` ở play-services-auth 21.3.0 không có `clearToken`/`revokeAccess`: làm mới token dùng
  * `GoogleAuthUtil.clearToken`, còn đăng xuất chỉ quên trạng thái cục bộ (quyền còn trong tài khoản Google).
+ *
+ * Mọi đọc/ghi `auth.json` chạy trên IO (đọc ban đầu ở nền; các StateFlow bắt đầu false rồi cập nhật), ghi tuần tự
+ * qua [mutex]. Chỉ [beginSignIn]/[completeSignIn] thành công mới đặt "đã đăng nhập"; [token] không tự đăng nhập lại.
  */
 class DriveAuth(
     private val context: Context,
@@ -41,14 +52,16 @@ class DriveAuth(
     private val log: (String) -> Unit,
 ) : TokenSource {
     private val client get() = Identity.getAuthorizationClient(context)
-    private val _signedIn = MutableStateFlow(readFlag("signedIn"))
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val state = MutableStateFlow(AuthState())
+    private val mutex = Mutex()
+    private val loaded = ioScope.async { mutex.withLock { state.value = readState() } }
 
-    /** Đã đăng nhập (bền qua lần mở app); false khi token báo cần đăng nhập lại. */
-    val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+    /** Đã đăng nhập (bền qua lần mở app). */
+    val signedIn: StateFlow<Boolean> = state.map { it.signedIn }.stateIn(ioScope, SharingStarted.Eagerly, false)
 
-    /** Cần đăng nhập lại: từng đăng nhập nhưng lần lấy token gần nhất đòi người dùng thao tác. */
-    private val _needsReauth = MutableStateFlow(readFlag("needsReauth"))
-    val needsReauth: StateFlow<Boolean> = _needsReauth.asStateFlow()
+    /** Cần đăng nhập lại: từng đăng nhập nhưng Google đòi người dùng thao tác. */
+    val needsReauth: StateFlow<Boolean> = state.map { it.needsReauth }.stateIn(ioScope, SharingStarted.Eagerly, false)
 
     @Volatile private var lastToken: String? = null
 
@@ -56,6 +69,8 @@ class DriveAuth(
         AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DRIVE_FILE))).build()
 
     override suspend fun token(forceRefresh: Boolean): String {
+        loaded.await()
+        if (!state.value.mayRequestToken()) throw DriveError.NeedsSignIn()
         if (forceRefresh) clearCached()
         val result = try {
             client.authorize(request).await()
@@ -71,7 +86,6 @@ class DriveAuth(
         val token = result.accessToken
         if (result.hasResolution() || token.isNullOrEmpty()) throw needsSignIn()
         lastToken = token
-        setSigned(true)
         return token
     }
 
@@ -84,21 +98,21 @@ class DriveAuth(
     }
 
     /** Xử lý kết quả của PendingIntent; ném [ApiException] khi lỗi (mã 10 = chưa đăng ký app). */
-    fun completeSignIn(data: Intent?) {
+    suspend fun completeSignIn(data: Intent?) {
         accept(client.getAuthorizationResultFromIntent(data))
     }
 
     /** Quên đăng nhập cục bộ; xóa token đệm của Google Play services nếu có. */
     suspend fun signOut() {
         clearCached()
-        setSigned(false)
+        update { it.afterSignOut() }
     }
 
-    private fun accept(result: AuthorizationResult) {
+    private suspend fun accept(result: AuthorizationResult) {
         val token = result.accessToken
         if (token.isNullOrEmpty()) throw DriveError.NeedsSignIn()
         lastToken = token
-        setSigned(true)
+        update { it.afterSignIn() }
     }
 
     private suspend fun clearCached() {
@@ -113,29 +127,43 @@ class DriveAuth(
         }
     }
 
-    private fun needsSignIn(): DriveError {
-        if (_signedIn.value) persist(signed = false, reauth = true)
+    private suspend fun needsSignIn(): DriveError {
+        update { it.afterNeedsSignIn() }
         return DriveError.NeedsSignIn()
     }
 
-    private fun setSigned(value: Boolean) = persist(signed = value, reauth = false)
-
-    private fun persist(signed: Boolean, reauth: Boolean) {
-        if (_signedIn.value == signed && _needsReauth.value == reauth) return
-        _signedIn.value = signed
-        _needsReauth.value = reauth
-        try {
-            AtomicFiles.writeText(stateFile, "{\"signedIn\":$signed,\"needsReauth\":$reauth}")
-        } catch (e: Exception) {
-            log("Drive: không ghi được trạng thái đăng nhập: ${e.javaClass.simpleName}")
+    /** Đổi trạng thái và ghi `auth.json` (IO, tuần tự: lần ghi cuối thắng). */
+    private suspend fun update(change: (AuthState) -> AuthState) {
+        loaded.await()
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val next = change(state.value)
+                if (next == state.value) return@withLock
+                state.value = next
+                try {
+                    AtomicFiles.writeText(
+                        stateFile,
+                        "{\"signedIn\":${next.signedIn},\"needsReauth\":${next.needsReauth}}",
+                    )
+                } catch (e: Exception) {
+                    log("Drive: không ghi được trạng thái đăng nhập: ${e.javaClass.simpleName}")
+                }
+            }
         }
     }
 
-    private fun readFlag(key: String): Boolean = try {
-        stateFile.exists() && (Json.parseToJsonElement(stateFile.readText()) as JsonObject)[key]
-            ?.jsonPrimitive?.booleanOrNull == true
+    private fun readState(): AuthState = try {
+        if (!stateFile.exists()) {
+            AuthState()
+        } else {
+            val o = Json.parseToJsonElement(stateFile.readText()) as JsonObject
+            AuthState(
+                signedIn = o["signedIn"]?.jsonPrimitive?.booleanOrNull == true,
+                needsReauth = o["needsReauth"]?.jsonPrimitive?.booleanOrNull == true,
+            )
+        }
     } catch (e: Exception) {
-        false
+        AuthState()
     }
 
     companion object {
@@ -153,5 +181,6 @@ class DriveAuth(
 private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
     addOnSuccessListener { if (cont.isActive) cont.resume(it) }
     addOnFailureListener { if (cont.isActive) cont.resumeWithException(it) }
-    addOnCanceledListener { cont.cancel() }
+    // Task bị Google hủy không phải là hủy coroutine của người gọi: báo như lỗi mạng tạm thời.
+    addOnCanceledListener { if (cont.isActive) cont.resumeWithException(IOException("task cancelled")) }
 }
