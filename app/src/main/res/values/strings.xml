@@ -71,6 +71,7 @@
     <string name="ai_key_clear">Xóa khóa</string>
     <string name="ai_key_present">Đã có khóa (…%1$s)</string>
     <string name="ai_key_absent">Chưa có khóa</string>
+    <string name="ai_key_invalid">Khóa API không hợp lệ</string>
     <string name="ai_key_save_failed">Không lưu được khóa</string>
     <string name="ai_model_suggest">Model gợi ý</string>
     <string name="ai_model_image">Model sửa ảnh</string>
@@ -128,6 +129,7 @@
     <string name="ai_fill_remove">Bỏ</string>
     <string name="ai_bg_title">Đổi nền</string>
     <string name="ai_bg_hint">Chạm một nền để đặt sau người, hoặc chọn ảnh trong máy. Làm trên máy, không gửi ảnh đi. Có thể hoàn tác.</string>
+    <string name="ai_bg_hint_cloud">Lần đổi nền kế tiếp sẽ gửi ảnh đã ghép lên Gemini (☁) để hòa ánh sáng, rồi ô tự bỏ tick. Có thể hoàn tác.</string>
     <string name="ai_bg_gallery">Ảnh trong máy…</string>
     <string name="ai_bg_remove">Xóa nền</string>
     <string name="ai_bg_cloud">☁ Hòa ánh sáng nền bằng AI</string>

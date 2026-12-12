@@ -12,7 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import java.util.Base64
 
 /**
@@ -86,7 +86,11 @@ class GeminiClient(
         onRequestSent()
         val resp = try {
             transport.post(url, headers, body.toString(), timeoutMs)
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Any transport failure (IOException, or e.g. IllegalArgumentException for a bad header value) maps to a
+            // message-free error: the exception text may echo the header value, i.e. the key.
             throw GeminiError.Network()
         }
         when (resp.code) {

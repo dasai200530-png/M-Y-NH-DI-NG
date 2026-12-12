@@ -168,10 +168,21 @@ fun AiPanel(vm: EditorViewModel, tools: ToolState, image: PreviewImage?) {
             onDismissRequest = vm::dismissLimit,
             title = { Text(stringResource(R.string.ai_limit_title)) },
             text = { Text(stringResource(R.string.ai_limit_body, ask.used, ask.limit)) },
-            confirmButton = { TextButton(onClick = vm::confirmLimit) { Text(stringResource(R.string.ai_limit_go)) } },
+            confirmButton = {
+                TextButton(onClick = vm::confirmLimit) {
+                    CloudMark()
+                    Text(stringResource(R.string.ai_limit_go))
+                }
+            },
             dismissButton = { TextButton(onClick = vm::dismissLimit) { Text(stringResource(R.string.ai_cancel)) } },
         )
     }
+}
+
+@Composable
+private fun CloudMark() {
+    Icon(CloudOutlined, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.width(4.dp))
 }
 
 @Composable
@@ -266,20 +277,19 @@ private fun CompareRow(vm: EditorViewModel, ai: AiUi, photo: Photo?) {
 
 /**
  * "Đổi nền": 6 nền dựng sẵn, "Ảnh trong máy…" (Photo Picker) và "Xóa nền" (= Trắng). Ô "☁ Hòa ánh sáng nền bằng AI"
- * mặc định tắt; chỉ khi tick thì lần đổi nền này mới gửi ảnh đã ghép lên Gemini. Chưa có khóa/mất mạng → ô mờ (lý do ở
+ * mặc định tắt và chỉ dùng một lần (tự bỏ tick sau mỗi lần đổi nền và khi đổi ảnh); khi tick, lần đổi nền kế tiếp mới gửi ảnh đã ghép lên Gemini. Chưa có khóa/mất mạng → ô mờ (lý do ở
  * đầu tab) nhưng đổi nền trên máy vẫn chạy.
  */
 @Composable
 private fun BackgroundSection(vm: EditorViewModel, ai: AiUi, cloudAvailable: Boolean) {
-    var cloudChecked by rememberSaveable { mutableStateOf(false) }
-    val cloud = cloudChecked && cloudAvailable
+    val cloud = ai.bgCloud && cloudAvailable
     val cloudNow by rememberUpdatedState(cloud)
     val running = ai.running != null
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.aiBackground(BackgroundChoice.Gallery(uri.toString()), cloudNow)
     }
     Text(stringResource(R.string.ai_bg_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
-    Text(stringResource(R.string.ai_bg_hint), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+    Text(stringResource(if (cloud) R.string.ai_bg_hint_cloud else R.string.ai_bg_hint), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
     Backgrounds.builtIn.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { bg ->
@@ -293,7 +303,10 @@ private fun BackgroundSection(vm: EditorViewModel, ai: AiUi, cloudAvailable: Boo
                             .clip(RoundedCornerShape(6.dp))
                             .background(Brush.verticalGradient(listOf(Color(bg.top), Color(bg.bottom)))),
                     )
-                    Text(bg.nameVi, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (cloud) Icon(CloudOutlined, contentDescription = null, modifier = Modifier.size(12.dp))
+                        Text(bg.nameVi, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
                 }
             }
         }
@@ -303,15 +316,21 @@ private fun BackgroundSection(vm: EditorViewModel, ai: AiUi, cloudAvailable: Boo
             enabled = !running,
             modifier = Modifier.weight(1f),
             onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        ) { Text(stringResource(R.string.ai_bg_gallery), maxLines = 1) }
+        ) {
+            if (cloud) CloudMark()
+            Text(stringResource(R.string.ai_bg_gallery), maxLines = 1)
+        }
         OutlinedButton(
             enabled = !running,
             modifier = Modifier.weight(1f),
             onClick = { vm.aiBackground(BackgroundChoice.BuiltIn(Backgrounds.remove), cloud) },
-        ) { Text(stringResource(R.string.ai_bg_remove), maxLines = 1) }
+        ) {
+            if (cloud) CloudMark()
+            Text(stringResource(R.string.ai_bg_remove), maxLines = 1)
+        }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = cloud, enabled = cloudAvailable && !running, onCheckedChange = { cloudChecked = it })
+        Checkbox(checked = cloud, enabled = cloudAvailable && !running, onCheckedChange = vm::setBgCloud)
         Icon(CloudOutlined, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.ai_bg_cloud), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

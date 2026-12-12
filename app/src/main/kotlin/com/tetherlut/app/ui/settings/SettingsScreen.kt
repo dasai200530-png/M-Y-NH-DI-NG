@@ -183,6 +183,7 @@ private fun AiSection(app: TetherApp) {
     var keyInput by remember { mutableStateOf("") }
     var last4 by remember { mutableStateOf<String?>(null) }
     var keyError by remember { mutableStateOf(false) }
+    var keyInvalid by remember { mutableStateOf(false) }
     var suggestModel by remember { mutableStateOf("") }
     var imageModel by remember { mutableStateOf("") }
     var limitText by remember { mutableStateOf("") }
@@ -202,19 +203,23 @@ private fun AiSection(app: TetherApp) {
     )
     OutlinedTextField(
         value = keyInput,
-        onValueChange = { keyInput = it; keyError = false },
+        onValueChange = { keyInput = it; keyError = false; keyInvalid = false },
         label = { Text(stringResource(R.string.ai_key_label)) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth(),
     )
+    if (keyInvalid) Text(stringResource(R.string.ai_key_invalid), color = MaterialTheme.colorScheme.error)
     if (keyError) Text(stringResource(R.string.ai_key_save_failed), color = MaterialTheme.colorScheme.error)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(enabled = keyInput.isNotBlank(), onClick = {
-            val key = keyInput.trim()
+            val key = com.tetherlut.edit.ai.ApiKeyFormat.normalize(keyInput)
+            if (key == null) {
+                keyInvalid = true
+                return@Button
+            }
             keyInput = ""
-            if (key.isEmpty()) return@Button
             app.log("UI: lưu khóa AI")
             app.scope.launch(Dispatchers.IO) {
                 try {

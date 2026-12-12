@@ -9,6 +9,8 @@ import kotlin.math.sqrt
 
 /** Dựng mảnh "đổi nền": nền (chuyển màu hoặc ảnh) đặt sau người, alpha = 1 − mặt nạ người. */
 object BackgroundComposer {
+    private val SHIFTS = intArrayOf(24, 16, 8, 0)
+
     private const val MAX_SIDE = 4096
     private const val MAX_PIXELS = 16_777_216L
     private const val BLUR_RADIUS = 2
@@ -67,7 +69,7 @@ object BackgroundComposer {
                 val x1 = min(x0 + 1, sw - 1)
                 val tx = fx - x0
                 var argb = 0
-                for (shift in intArrayOf(24, 16, 8, 0)) {
+                for (shift in SHIFTS) {
                     val top = ((src[y0 * sw + x0] ushr shift) and 255) * (1 - tx) + ((src[y0 * sw + x1] ushr shift) and 255) * tx
                     val bot = ((src[y1 * sw + x0] ushr shift) and 255) * (1 - tx) + ((src[y1 * sw + x1] ushr shift) and 255) * tx
                     argb = argb or ((top + (bot - top) * ty).roundToInt().coerceIn(0, 255) shl shift)

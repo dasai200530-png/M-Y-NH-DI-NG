@@ -175,11 +175,11 @@ class InpaintRunner(
             InpaintResult.Failed(e.messageVi)
         } catch (e: OutOfMemoryError) {
             discard(store, photoId, savedId)
-            log("Xóa vật thể ảnh $photoId: hết bộ nhớ (OutOfMemoryError): ${e.message}")
+            log("Xóa vật thể ảnh $photoId: hết bộ nhớ (OutOfMemoryError)")
             InpaintResult.Failed("Không đủ bộ nhớ để xóa vùng này – thử vùng nhỏ hơn")
         } catch (t: Throwable) {
             discard(store, photoId, savedId)
-            log("Xóa vật thể ảnh $photoId lỗi: $t")
+            log("Xóa vật thể ảnh $photoId lỗi: ${t::class.java.simpleName}")
             InpaintResult.Failed("Không xóa được vật thể – xem log")
         }
     }
@@ -190,7 +190,7 @@ class InpaintRunner(
         try {
             store.delete(photoId, id)
         } catch (t: Throwable) {
-            log("Không xóa được mảnh dở $id: $t")
+            log("Không xóa được mảnh dở $id: ${t::class.java.simpleName}")
         }
     }
 

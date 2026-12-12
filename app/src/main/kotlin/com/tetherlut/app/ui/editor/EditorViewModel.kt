@@ -391,7 +391,12 @@ data class AiUi(
     val limitAsk: LimitAsk? = null,
     val lastFill: LastFill? = null,
     val bgPhase: BgPhase? = null,
-)
+    /** Ô "☁ Hòa ánh sáng nền": dùng một lần, tự bỏ tick sau mỗi lần đổi nền và khi đổi ảnh (`go` dựng lại AiUi). */
+    val bgCloud: Boolean = false,
+) {
+    /** Bắt đầu một lần đổi nền (thành công, lỗi hay hủy đều đã dùng hết lượt tick). */
+    fun backgroundStarted(): AiUi = copy(running = AiRun.BACKGROUND, bgPhase = BgPhase.PERSON, bgCloud = false)
+}
 
 data class LutSnapshot(val groups: List<LutGroup>, val entries: List<LutEntry>)
 
@@ -402,7 +407,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     val target: EditTarget = savedState.get<String>("target")
         ?.let { name -> EditTarget.entries.firstOrNull { it.name == name } } ?: EditTarget.PHOTO
 
-    private val safe = CoroutineExceptionHandler { _, e -> app.log("Màn sửa ảnh: lỗi $e") }
+    private val safe = CoroutineExceptionHandler { _, e -> app.log("Màn sửa ảnh: lỗi ${e::class.java.simpleName}") }
 
     val session: StateFlow<Session?> = repo.observe(sessionId)
 
@@ -696,9 +701,14 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
                     decodeCurrent = { ImageLoader.decodeArgb(original, COLOR_MATCH_EDGE) },
                     library = { app.withLuts { it } },
                     apply = { entry ->
-                        _luts.value = app.withLuts { LutSnapshot(it.groups, it.entries) }
-                        change("bắt chước màu LUT ${entry.name} ảnh $pid") {
-                            SessionOps.edit(it, target, pid) { layer -> layer.withMatchedLut(entry.id) }
+                        val snap = app.withLuts { LutSnapshot(it.groups, it.entries) }
+                        // SliderEdits và lịch sử chỉ được chạm từ Main.
+                        withContext(Dispatchers.Main) {
+                            _luts.value = snap
+                            if (_photoId.value != pid) return@withContext // đã chuyển ảnh: LUT vẫn nằm trong thư viện
+                            change("bắt chước màu LUT ${entry.name} ảnh $pid") {
+                                SessionOps.edit(it, target, pid) { layer -> layer.withMatchedLut(entry.id) }
+                            }
                         }
                     },
                     log = app::log,
@@ -789,12 +799,14 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val pid = _photoId.value
         val photo = session.value?.photos?.get(pid) ?: return
         val original = File(app.store.sessionDir(sessionId), photo.file)
-        val base = photo.layer
         val kind = if (all) AiRun.ALL else AiRun.SUGGEST
         val token = aiRuns.begin()
         _ai.update { it.copy(running = kind) }
+        val flushed = persist(edits.flush()) // lần chạm thanh đang chờ ghi vào `base`
         aiJob = viewModelScope.launch(safe) {
             try {
+                flushed?.join()
+                val base = session.value?.photos?.get(pid)?.layer ?: return@launch
                 val gateNow = withContext(Dispatchers.IO) { app.cloudGate.check() }
                 _gate.value = gateNow
                 if (!aiRuns.isCurrent(token)) return@launch
@@ -849,8 +861,8 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     /**
-     * "Bỏ gợi ý": MỘT bước lịch sử mới trả lớp ảnh về `base` (vẫn hoàn tác được); chạm nhiều thẻ đã tạo nhiều bước nên
-     * một lần hoàn tác sẽ không về đúng `base`.
+     * "Bỏ gợi ý": MỘT bước lịch sử mới trả giá trị chỉnh và LUT của `base` lên lớp ảnh HIỆN TẠI (giữ mảnh vá, nét cọ
+     * thêm sau đó; vẫn hoàn tác được); chạm nhiều thẻ đã tạo nhiều bước nên một lần hoàn tác sẽ không về đúng `base`.
      */
     fun aiDiscard() {
         val st = _ai.value
@@ -861,9 +873,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         viewModelScope.launch(safe) {
             persist(edits.flush())?.join()
             app.log("UI: bỏ gợi ý AI ảnh $pid")
-            repo.update(sessionId) { s ->
-                if (s.photos[pid]?.layer == base) s else SessionOps.edit(s, EditTarget.PHOTO, pid) { base }
-            }
+            repo.update(sessionId) { s -> SessionOps.discardSuggestion(s, pid, base) }
         }
     }
 
@@ -1112,6 +1122,8 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
      * tick (chỉ khi thợ bấm; cổng chặn thì vẫn áp nền trên máy kèm lý do; chạm giới hạn thì hỏi trước). Kết quả là một
      * mảnh vá toàn khung (một bước hoàn tác), có "So sánh" và "Bỏ" như AI thành phẩm.
      */
+    fun setBgCloud(on: Boolean) = _ai.update { it.copy(bgCloud = on) }
+
     fun aiBackground(choice: BackgroundChoice, cloud: Boolean) = startBackground(choice, cloud, confirmedLimit = false)
 
     private fun startBackground(choice: BackgroundChoice, cloud: Boolean, confirmedLimit: Boolean) {
@@ -1120,7 +1132,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val photo = session.value?.photos?.get(pid) ?: return
         val original = File(app.store.sessionDir(sessionId), photo.file)
         val token = aiRuns.begin()
-        _ai.update { it.copy(running = AiRun.BACKGROUND, bgPhase = BgPhase.PERSON) }
+        _ai.update { it.backgroundStarted() }
         aiJob = viewModelScope.launch(safe) {
             try {
                 // Chưa có phân tích → chạy trước (vòng quay "Đang nhận diện người…"); đã có thì trả ngay từ bộ nhớ đệm.

@@ -102,7 +102,9 @@ class BackgroundRunner(
                 is BackgroundChoice.BuiltIn -> BackgroundComposer.gradient(choice.bg, pw, ph)
                 is BackgroundChoice.Gallery -> {
                     val img = gallery(choice.uri, pw, ph) ?: return@withContext BackgroundResult.Failed(GALLERY_UNREADABLE)
-                    BackgroundComposer.coverFit(img.pixels, img.width, img.height, pw, ph)
+                    // galleryImage đã phủ/cắt đúng cỡ mảnh; chỉ phủ lại khi cỡ khác (ví dụ bộ giải mã thay thế).
+                    if (img.width == pw && img.height == ph) img.pixels
+                    else BackgroundComposer.coverFit(img.pixels, img.width, img.height, pw, ph)
                 }
             }
             ensureActive()
@@ -146,11 +148,11 @@ class BackgroundRunner(
             BackgroundResult.Failed(e.message ?: GENERIC_FAILURE)
         } catch (e: OutOfMemoryError) {
             discard(store, req.photoId, savedId)
-            log("Đổi nền ảnh ${req.photoId}: hết bộ nhớ: ${e.message}")
+            log("Đổi nền ảnh ${req.photoId}: hết bộ nhớ")
             BackgroundResult.Failed(OOM_MESSAGE)
         } catch (t: Throwable) {
             discard(store, req.photoId, savedId)
-            log("Đổi nền ảnh ${req.photoId} lỗi: $t")
+            log("Đổi nền ảnh ${req.photoId} lỗi: ${t::class.java.simpleName}")
             BackgroundResult.Failed(GENERIC_FAILURE)
         }
     }
@@ -179,7 +181,7 @@ class BackgroundRunner(
         try {
             store.delete(photoId, id)
         } catch (t: Throwable) {
-            log("Không xóa được mảnh dở $id: $t")
+            log("Không xóa được mảnh dở $id: ${t::class.java.simpleName}")
         }
     }
 

@@ -133,7 +133,8 @@ class InpaintRunnerTest {
     @Test fun `loi doc anh thi tra null va ghi log`() = runBlocking {
         val r = InpaintRunner({ store() }, { throw java.io.IOException("đọc hỏng") }, ::log) { "x" }
         assertNull(r.run("s1", "photo1", original, emptyList(), maskOf(10, 10, 2, 2, 4, 4)))
-        assertTrue(logs.any { it.contains("đọc hỏng") })
+        assertTrue(logs.any { it.contains("IOException") })
+        assertTrue(logs.none { it.contains("đọc hỏng") })
         assertTrue(filesUnderPatches().isEmpty())
     }
 

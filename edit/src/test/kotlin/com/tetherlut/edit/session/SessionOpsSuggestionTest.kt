@@ -58,6 +58,29 @@ class SessionOpsSuggestionTest {
     }
 
     @Test
+    fun patchAddedAfterAskSurvivesApplyAndDiscard() {
+        val s0 = SessionOps.addPatch(session(base), "a", PatchRef("late", 0f, 0f, 0.5f, 0.5f))
+        val applied = SessionOps.applySuggestion(s0, "a", base, opt("new", Adjust.CONTRAST to 25f))
+        val l = applied.photos.getValue("a").layer
+        assertEquals(listOf(PatchRef("p1", 0f, 0f, 1f, 1f), PatchRef("late", 0f, 0f, 0.5f, 0.5f)), l.patches)
+        assertEquals(mapOf(Adjust.CONTRAST to 25f), l.values)
+        val b = SessionOps.applySuggestion(applied, "a", base, opt(null, Adjust.SATURATION to 7f))
+        assertEquals(2, b.photos.getValue("a").layer.patches.size)
+        val discarded = SessionOps.discardSuggestion(b, "a", base)
+        val d = discarded.photos.getValue("a").layer
+        assertEquals(base.values, d.values)
+        assertEquals(base.lutId, d.lutId)
+        assertEquals(2, d.patches.size)
+        assertEquals(b.photos.getValue("a").history.index + 1, discarded.photos.getValue("a").history.index)
+    }
+
+    @Test
+    fun discardWithNothingChangedIsNoOp() {
+        val s = session(base)
+        assertEquals(s, SessionOps.discardSuggestion(s, "a", base))
+    }
+
+    @Test
     fun secondOptionWithSameBaseDoesNotAccumulate() {
         var s = SessionOps.applySuggestion(session(base), "a", base, opt("a1", Adjust.CONTRAST to 25f, Adjust.VIGNETTE to 10f))
         s = SessionOps.applySuggestion(s, "a", base, opt(null, Adjust.SATURATION to 7f))

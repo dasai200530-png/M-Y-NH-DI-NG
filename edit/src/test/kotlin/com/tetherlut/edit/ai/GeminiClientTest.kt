@@ -236,6 +236,27 @@ class GeminiClientTest {
     }
 
     @Test
+    fun nonIoTransportExceptionIsMessageFreeNetworkError() = runTest {
+        val t = FakeTransport(throwable = IllegalArgumentException("Unexpected char in header value: $KEY secret"))
+        val e = capture { client(t).generateJson("m", "p", jpeg) }
+        assertIs<GeminiError.Network>(e)
+        assertFalse(e.toString().contains("secret", ignoreCase = true))
+        assertFalse(e.messageVi.contains("secret", ignoreCase = true))
+        assertFalse(e.toString().contains(KEY))
+        assertEquals(null, e.cause)
+    }
+
+    @Test
+    fun apiKeyFormatAcceptsNormalKeyAndRejectsBadChars() {
+        assertEquals("AIzaSy-abc_123", ApiKeyFormat.normalize("  AIzaSy-abc_123 \n"))
+        assertEquals(null, ApiKeyFormat.normalize("AIza abc"))
+        assertEquals(null, ApiKeyFormat.normalize("AIza​abc"))
+        assertEquals(null, ApiKeyFormat.normalize("AIza\u0007abc"))
+        assertEquals(null, ApiKeyFormat.normalize("AIzaé"))
+        assertEquals(null, ApiKeyFormat.normalize("   "))
+    }
+
+    @Test
     fun missingKeyDoesNotCallTransportNorCount() = runTest {
         for (key in listOf(null, "", "   ")) {
             var sent = 0
