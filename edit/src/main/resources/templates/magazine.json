@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "id": "magazine",
+  "name": "Tạp chí",
+  "category": "Khung",
+  "width": 1080,
+  "height": 1350,
+  "background": "#F7F3EC",
+  "cells": [
+    {
+      "x": 0.0602,
+      "y": 0.1704,
+      "w": 0.8796,
+      "h": 0.6496,
+      "slot": 0
+    }
+  ],
+  "shapes": [
+    {
+      "type": "rect",
+      "x": 0.0602,
+      "y": 0.0356,
+      "w": 0.1204,
+      "h": 0.0059,
+      "color": "#B3402E"
+    },
+    {
+      "type": "rect",
+      "x": 0.0602,
+      "y": 0.837,
+      "w": 0.8796,
+      "h": 0.0022,
+      "color": "#222222"
+    }
+  ],
+  "texts": [
+    {
+      "id": "title",
+      "text": "Khoảnh khắc",
+      "x": 0.0602,
+      "y": 0.0519,
+      "w": 0.8796,
+      "h": 0.1037,
+      "size": 0.075,
+      "color": "#1E1B18",
+      "align": "left",
+      "font": "serif",
+      "bold": true
+    },
+    {
+      "id": "subtitle",
+      "text": "{buoi}",
+      "x": 0.0602,
+      "y": 0.8519,
+      "w": 0.5741,
+      "h": 0.0519,
+      "size": 0.028,
+      "color": "#3A352F",
+      "align": "left",
+      "font": "serif",
+      "italic": true
+    },
+    {
+      "id": "date",
+      "text": "{ngay}",
+      "x": 0.6481,
+      "y": 0.8519,
+      "w": 0.2917,
+      "h": 0.0519,
+      "size": 0.022,
+      "color": "#6B645B",
+      "align": "right"
+    }
+  ]
+}

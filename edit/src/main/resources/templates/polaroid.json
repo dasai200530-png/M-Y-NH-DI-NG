@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "id": "polaroid",
+  "name": "Polaroid",
+  "category": "Khung",
+  "width": 1080,
+  "height": 1350,
+  "background": "#E9E5DD",
+  "cells": [
+    {
+      "x": 0.1204,
+      "y": 0.0889,
+      "w": 0.7593,
+      "h": 0.6074,
+      "slot": 0
+    }
+  ],
+  "shapes": [
+    {
+      "type": "rect",
+      "x": 0.0602,
+      "y": 0.04,
+      "w": 0.8796,
+      "h": 0.92,
+      "color": "#FFFFFF",
+      "radius": 0.01,
+      "above": false
+    }
+  ],
+  "texts": [
+    {
+      "id": "caption",
+      "text": "Kỷ niệm",
+      "x": 0.1204,
+      "y": 0.7296,
+      "w": 0.7593,
+      "h": 0.1111,
+      "size": 0.06,
+      "color": "#33302C",
+      "font": "script"
+    },
+    {
+      "id": "date",
+      "text": "{ngay}",
+      "x": 0.1204,
+      "y": 0.8519,
+      "w": 0.7593,
+      "h": 0.0444,
+      "size": 0.02,
+      "color": "#8A857D"
+    }
+  ]
+}

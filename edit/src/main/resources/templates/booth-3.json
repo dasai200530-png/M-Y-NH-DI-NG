@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "booth-3",
+  "name": "Photobooth 3 ảnh",
+  "category": "Photobooth",
+  "width": 600,
+  "height": 1800,
+  "background": "#FAF7F2",
+  "cells": [
+    {
+      "x": 0.05,
+      "y": 0.0167,
+      "w": 0.9,
+      "h": 0.2778,
+      "slot": 0
+    },
+    {
+      "x": 0.05,
+      "y": 0.3056,
+      "w": 0.9,
+      "h": 0.2778,
+      "slot": 1
+    },
+    {
+      "x": 0.05,
+      "y": 0.5944,
+      "w": 0.9,
+      "h": 0.2778,
+      "slot": 2
+    }
+  ],
+  "shapes": [],
+  "texts": [
+    {
+      "id": "title",
+      "text": "PHOTOBOOTH",
+      "x": 0.05,
+      "y": 0.8833,
+      "w": 0.9,
+      "h": 0.05,
+      "size": 0.035,
+      "color": "#2B2622",
+      "font": "serif",
+      "bold": true
+    },
+    {
+      "id": "date",
+      "text": "{ngay}",
+      "x": 0.05,
+      "y": 0.9389,
+      "w": 0.9,
+      "h": 0.0389,
+      "size": 0.024,
+      "color": "#6F675D",
+      "font": "mono"
+    }
+  ]
+}

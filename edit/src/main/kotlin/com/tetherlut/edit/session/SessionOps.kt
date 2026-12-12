@@ -135,7 +135,18 @@ object SessionOps {
                 .map { it.copy(photoIds = it.photoIds.filter { id -> id !in ids }) }
                 .filter { it.photoIds.isNotEmpty() },
             photos = s.photos - ids,
+            collages = s.collages.map { c ->
+                if (c.slots.values.none { it.photoId in ids }) c
+                else c.copy(slots = c.slots.filterValues { it.photoId !in ids })
+            },
         )
+
+    fun addCollage(s: Session, c: Collage): Session = s.copy(collages = s.collages + c)
+
+    fun updateCollage(s: Session, id: String, change: (Collage) -> Collage): Session =
+        s.copy(collages = s.collages.map { if (it.id == id) change(it) else it })
+
+    fun removeCollage(s: Session, id: String): Session = s.copy(collages = s.collages.filter { it.id != id })
 
     /** Removes every reference to a deleted LUT so those levels inherit again (history states included). */
     fun clearLutEverywhere(s: Session, lutId: String): Session {
