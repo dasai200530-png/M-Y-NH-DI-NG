@@ -22,7 +22,8 @@ object BackgroundSources {
     fun galleryImage(resolver: ContentResolver, uri: String, pw: Int, ph: Int): DecodedImage? {
         val u = Uri.parse(uri)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        // inJustDecodeBounds: decodeStream luôn trả null theo hợp đồng, chỉ điền outWidth/outHeight.
+        (resolver.openInputStream(u) ?: return null).use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val orientation = try {
             resolver.openInputStream(u)?.use {
@@ -42,7 +43,7 @@ object BackgroundSources {
         }
         var bmp: Bitmap = resolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
         try {
-            bmp = ImageLoader.applyOrientation(bmp, orientation)
+            bmp = ImageLoader.applyOrientation(bmp, orientation, strict = true)
             val sc = maxOf(pw.toFloat() / bmp.width, ph.toFloat() / bmp.height)
             val tw = maxOf(pw, ceil(bmp.width * sc).toInt())
             val th = maxOf(ph, ceil(bmp.height * sc).toInt())
