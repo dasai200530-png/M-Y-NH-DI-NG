@@ -29,12 +29,13 @@ object RenderKeys {
      * ([BeautyNeeds.needAnalysis]: có làm đẹp hoặc Xóa phông), nên ảnh chỉ chỉnh màu hay chỉ có hiệu ứng khác không
      * phải đọc kết quả phân tích, và khóa của chúng giữ như trước.
      */
-    fun of(p: EditParams, luts: List<LutEntry>, analysisKey: () -> String?): String {
+    fun of(p: EditParams, luts: List<LutEntry>, logoKey: String? = null, analysisKey: () -> String?): String {
         val lutHash = p.lutId?.let { id -> luts.firstOrNull { it.id == id }?.contentHash }
-        return RenderKey.of(p, lutHash, if (BeautyNeeds.needAnalysis(p)) analysisKey() else null)
+        val key = RenderKey.of(p, lutHash, if (BeautyNeeds.needAnalysis(p)) analysisKey() else null)
+        return if (logoKey != null) "$key;$logoKey" else key
     }
 
-    /** Khóa hiện tại của ảnh [photoId] (thông số hiệu lực đủ ba bậc). */
-    fun current(s: Session, photoId: String, luts: List<LutEntry>, analysisKey: () -> String?): String =
-        of(SessionOps.resolvedParams(s, photoId), luts, analysisKey)
+    /** Khóa hiện tại của ảnh [photoId] (thông số hiệu lực đủ ba bậc); [logoKey] = `LogoLayout.key` của cài đặt. */
+    fun current(s: Session, photoId: String, luts: List<LutEntry>, logoKey: String? = null, analysisKey: () -> String?): String =
+        of(SessionOps.resolvedParams(s, photoId), luts, logoKey, analysisKey)
 }

@@ -26,6 +26,16 @@ class RenderKeysTest {
     }
 
     @Test
+    fun `khoa logo noi cuoi chuoi, khong co thi giu nguyen`() {
+        val p = EditParams("warm", mapOf(Adjust.EXPOSURE to 10f))
+        val plain = RenderKeys.of(p, luts) { null }
+        assertEquals(plain, RenderKeys.of(p, luts, null) { null })
+        val withLogo = RenderKeys.of(p, luts, logoKey = "logo=x") { null }
+        assertEquals("$plain;logo=x", withLogo)
+        assertTrue(withLogo.endsWith(";logo=x"))
+    }
+
+    @Test
     fun `co lam dep thi khoa gom khoa phan tich`() {
         val p = EditParams(null, mapOf(Adjust.SKIN_SMOOTH to 40f))
         val withAnalysis = RenderKeys.of(p, luts) { "v1-abc" }

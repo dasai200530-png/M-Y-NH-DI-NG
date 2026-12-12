@@ -10,6 +10,7 @@ import com.tetherlut.app.TetherApp
 import com.tetherlut.app.media.PhotoImporter
 import com.tetherlut.app.media.RawListExporter
 import com.tetherlut.app.render.RenderKeys
+import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.session.Session
@@ -46,14 +47,15 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
 
     /** Ảnh đã Lưu mà có chỉnh mới chưa Lưu (`saved.renderKey` ≠ khóa hiện tại). */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val unsaved: StateFlow<Set<String>> = combine(session, app.analysis.status) { s, _ -> s }
+    val unsaved: StateFlow<Set<String>> = combine(session, app.analysis.status, app.logoRevision) { s, _, _ -> s }
         .mapLatest { s ->
             if (s == null) return@mapLatest emptySet()
             val entries = app.withLuts { it.entries }
+            val logoKey = LogoLayout.key(app.settings.get().logo)
             s.photos.values.filter { p ->
                 val saved = p.saved ?: return@filter false
                 runCatching {
-                    RenderKeys.current(s, p.id, entries) { app.analysis.cachedKey(s.id, p.id) } != saved.renderKey
+                    RenderKeys.current(s, p.id, entries, logoKey) { app.analysis.cachedKey(s.id, p.id) } != saved.renderKey
                 }.getOrDefault(false)
             }.map { it.id }.toSet()
         }

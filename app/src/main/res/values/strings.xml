@@ -59,6 +59,16 @@
     <string name="settings_scene_gap">Tách cảnh khi hai ảnh cách nhau hơn %1$d phút</string>
     <string name="settings_storage">Dung lượng trống: %1$s GB</string>
     <string name="settings_low_storage">Bộ nhớ trống dưới 2 GB. Hãy dọn ảnh chưa lưu hoặc xóa buổi cũ.</string>
+    <string name="logo_title">Logo / chữ ký</string>
+    <string name="logo_pick">Chọn ảnh PNG</string>
+    <string name="logo_remove">Xóa logo</string>
+    <string name="logo_on_save">In logo khi Lưu ảnh</string>
+    <string name="logo_on_client">In logo trên ảnh gửi khách</string>
+    <string name="logo_position">Vị trí</string>
+    <string name="logo_size">Kích thước: %1$d%%</string>
+    <string name="logo_opacity">Độ đậm: %1$d%%</string>
+    <string name="logo_margin">Lề: %1$d%%</string>
+    <string name="logo_import_failed">Không nhập được ảnh logo</string>
     <string name="btn_cleanup">Dọn ảnh chưa lưu quá 3 ngày</string>
     <string name="cleanup_done">Đã dọn %1$d ảnh</string>
     <string name="gpu_checking">GPU tự kiểm: đang chạy…</string>

@@ -27,6 +27,10 @@ import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.store.SessionStore
+import com.tetherlut.edit.store.SettingsStore
+import com.tetherlut.edit.logo.LogoLayout
+import com.tetherlut.app.logo.LogoPainter
+import com.tetherlut.app.logo.LogoStore
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -70,6 +74,8 @@ class PhotoExporter(
     private val renderer: OffscreenRenderer,
     private val luts: LutLibrary,
     private val store: SessionStore,
+    private val settings: SettingsStore,
+    private val logos: LogoStore,
     private val log: (String) -> Unit,
 ) {
     /** Một lần xuất tại một thời điểm cho cả app: mỗi lần tính cỡ ảnh từ bộ nhớ trống lúc nó thực sự chạy. */
@@ -147,6 +153,22 @@ class PhotoExporter(
             } finally {
                 src.recycle()
             }
+            // Logo vẽ lên ảnh đã dựng, trước khi nén JPEG; không có logo (tắt, chưa chọn, tệp hỏng) thì khóa cũng không có.
+            var logoKey: String? = null
+            val logoSettings = settings.get().logo
+            if (logoSettings.onSave) {
+                try {
+                    val logo = withContext(Dispatchers.IO) { logos.load() }
+                    if (logo != null) {
+                        LogoPainter.draw(rendered, logo, logoSettings)
+                        logoKey = LogoLayout.key(logoSettings)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log("Lưu ${photo.displayName}: không in được logo: $e")
+                }
+            }
             try {
                 if (sample > 1) {
                     downscaled = (rendered.width.toLong() * rendered.height / 1_000_000.0).roundToInt()
@@ -167,7 +189,7 @@ class PhotoExporter(
                 rendered.recycle()
             }
             val uri = withContext(Dispatchers.IO) { writeToMediaStore(session, photo, tmp) }
-            val renderKey = RenderKeys.of(params, luts.entries) { if (beautyDropped) null else analysisKey }
+            val renderKey = RenderKeys.of(params, luts.entries, logoKey) { if (beautyDropped) null else analysisKey }
             val info = SavedInfo(uri.toString(), renderKey, System.currentTimeMillis())
             log("Đã lưu ${photo.displayName} -> $uri")
             return ExportResult(info, downscaled, beautyDropped)
