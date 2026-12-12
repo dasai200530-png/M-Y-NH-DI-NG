@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.ai.AiFailure
+import com.tetherlut.app.ai.CloudDecision
 import com.tetherlut.app.ai.GateResult
 import com.tetherlut.app.ai.RunToken
 import com.tetherlut.app.ai.SuggestionRunner
@@ -59,6 +60,7 @@ import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -359,7 +361,15 @@ class PendingFill(val mode: GenerativeMode, val mask: InpaintMask)
 data class LastFill(val photoId: String, val patchId: String)
 
 /** Hộp thoại "Đã dùng X/Y lượt trong tháng. Vẫn gọi?" đang chờ; nhớ việc để chạy tiếp khi bấm "Vẫn gọi". */
-data class LimitAsk(val used: Int, val limit: Int, val all: Boolean, val clothes: Boolean, val fill: PendingFill? = null)
+data class LimitAsk(
+    val used: Int,
+    val limit: Int,
+    val all: Boolean,
+    val clothes: Boolean,
+    val fill: PendingFill? = null,
+    /** Hỏi giữa "AI làm hết", trước lần gọi quần áo; trả lời qua [EditorViewModel.confirmLimit]/[EditorViewModel.dismissLimit]. */
+    val step: Boolean = false,
+)
 
 /** Trạng thái tab AI: thẻ phương án của ảnh [photoId] (chụp `base` lúc bấm nút), thẻ đang áp, việc đang chạy. */
 data class AiUi(
@@ -736,11 +746,22 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun confirmLimit() {
         val ask = _ai.value.limitAsk ?: return
         _ai.update { it.copy(limitAsk = null) }
+        if (ask.step) {
+            clothesAnswer?.complete(true)
+            return
+        }
         val fill = ask.fill
         if (fill != null) startFill(fill.mode, fill.mask, confirmedLimit = true) else startAi(ask.all, ask.clothes, confirmedLimit = true)
     }
 
-    fun dismissLimit() = _ai.update { it.copy(limitAsk = null) }
+    fun dismissLimit() {
+        val step = _ai.value.limitAsk?.step == true
+        _ai.update { it.copy(limitAsk = null) }
+        if (step) clothesAnswer?.complete(false)
+    }
+
+    /** Câu trả lời của hộp thoại giới hạn cho bước quần áo của "AI làm hết" (null khi không chờ). */
+    @Volatile private var clothesAnswer: CompletableDeferred<Boolean>? = null
 
     fun cancelAi() {
         aiRuns.invalidate() // bỏ mọi kết quả muộn của lượt này
@@ -1028,7 +1049,24 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val (mask, why) = clothesMask(pid, original)
         if (mask == null) return Result.failure(AiFailure(why))
         val gateNow = withContext(Dispatchers.IO) { app.cloudGate.check() }
-        gateReason(gateNow)?.let { return Result.failure(AiFailure(it)) }
+        _gate.value = gateNow
+        when (val d = CloudDecision.of(gateNow, confirmedLimit = false)) {
+            CloudDecision.Proceed -> Unit
+            is CloudDecision.Block -> return Result.failure(AiFailure(d.reason))
+            is CloudDecision.Ask -> {
+                // Lần gọi thứ hai của "AI làm hết" cũng phải hỏi khi chạm giới hạn; hủy lượt thì CancellationException thoát.
+                val answer = CompletableDeferred<Boolean>()
+                clothesAnswer = answer
+                _ai.update { it.copy(limitAsk = LimitAsk(d.used, d.limit, all = true, clothes = true, step = true)) }
+                val go = try {
+                    answer.await()
+                } finally {
+                    clothesAnswer = null
+                    _ai.update { if (it.limitAsk?.step == true) it.copy(limitAsk = null) else it }
+                }
+                if (!go) return Result.failure(AiFailure(CLOTHES_SKIPPED))
+            }
+        }
         var failure: String? = null
         // Mảnh vá hiện tại của ảnh (sau các bước trước), không phải ảnh chụp lúc bấm nút.
         val existing = session.value?.photos?.get(pid)?.layer?.patches.orEmpty()
@@ -1311,6 +1349,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     private companion object {
         const val PREVIEW_EDGE = 2400
         const val THUMB_EDGE = 160
+        const val CLOTHES_SKIPPED = "Đã bỏ qua bước là quần áo"
 
         /** Cạnh dài của hai ảnh dùng để lấy thống kê màu khi bắt chước màu. */
         const val COLOR_MATCH_EDGE = 512

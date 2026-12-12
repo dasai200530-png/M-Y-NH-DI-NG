@@ -246,6 +246,7 @@ private fun AllDialog(onDismiss: () -> Unit, onConfirm: (clothes: Boolean) -> Un
         text = {
             Column {
                 Text(stringResource(R.string.ai_all_body))
+                if (clothes) Text(stringResource(R.string.ai_all_body_clothes), modifier = Modifier.padding(top = 4.dp))
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = clothes, onCheckedChange = { clothes = it })
                     Text(stringResource(R.string.ai_clothes_check), style = MaterialTheme.typography.bodyMedium)

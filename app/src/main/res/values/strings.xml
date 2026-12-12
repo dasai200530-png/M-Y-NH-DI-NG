@@ -113,6 +113,7 @@
     <string name="ai_discard">Bỏ gợi ý</string>
     <string name="ai_suggest_hint">Gemini xem ảnh thu nhỏ và gợi ý 1–3 cách chỉnh. Chạm một thẻ để áp.</string>
     <string name="ai_all_title">AI làm hết</string>
+    <string name="ai_all_body_clothes">Sẽ gửi 2 lượt: một cho ảnh thu nhỏ (gợi ý), một cho vùng quần áo (là phẳng).</string>
     <string name="ai_all_body">Ứng dụng sẽ gửi ảnh thu nhỏ (cạnh dài 1024 px) lên Gemini, rồi áp phương án đầu tiên. Có thể hoàn tác.</string>
     <string name="ai_clothes_check">Là phẳng quần áo bằng cloud (gửi thêm vùng quần áo)</string>
     <string name="ai_fill_title">AI thành phẩm (sửa vùng)</string>
