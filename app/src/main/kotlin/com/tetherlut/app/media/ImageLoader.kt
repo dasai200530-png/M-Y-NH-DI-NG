@@ -1,9 +1,11 @@
 package com.tetherlut.app.media
 
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.graphics.Matrix
+import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -15,6 +17,38 @@ object ImageLoader {
         var sample = 1
         while (maxOf(w, h) / (sample * 2) >= maxLongEdge) sample *= 2
         return decode(file, sample, false, mutable)
+    }
+
+    /** Ảnh gốc đã xoay, thu về cạnh dài [edge] (ít nhất 1 px mỗi cạnh) dạng mảng ARGB. */
+    fun decodeArgb(file: File, edge: Int): IntArray = toArgb(decodeSampled(file, edge), edge)
+
+    /** Ảnh từ Uri (Photo Picker), lấy mẫu rồi thu về cạnh dài [edge], mảng ARGB; không đọc được → ném lỗi. */
+    fun decodeArgb(resolver: ContentResolver, uri: Uri, edge: Int): IntArray {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("Không đọc được ảnh mẫu")
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= edge) sample *= 2
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+        }
+        val bmp = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: throw IllegalArgumentException("Không đọc được ảnh mẫu")
+        return toArgb(bmp, edge)
+    }
+
+    private fun toArgb(bmp: Bitmap, edge: Int): IntArray {
+        val scale = minOf(1f, edge.toFloat() / maxOf(bmp.width, bmp.height))
+        val w = (bmp.width * scale).toInt().coerceAtLeast(1)
+        val h = (bmp.height * scale).toInt().coerceAtLeast(1)
+        val fit = if (w == bmp.width && h == bmp.height) bmp else Bitmap.createScaledBitmap(bmp, w, h, true)
+        val px = IntArray(w * h)
+        fit.getPixels(px, 0, w, 0, 0, w, h)
+        if (fit !== bmp) fit.recycle()
+        bmp.recycle()
+        return px
     }
 
     /** Decodes with the sample size from [com.tetherlut.edit.render.ExportSizing]; returns the bitmap and the sample size used. */

@@ -116,6 +116,32 @@ object CollageRendererLogic {
         return out
     }
 
+    /** Một bước vẽ: ô thứ [cellIndex] (số [slot]); dựng ảnh của slot ở bước [openSlot], thu hồi sau bước [releaseSlot]. */
+    data class DrawStep(val cellIndex: Int, val slot: Int, val openSlot: Boolean, val releaseSlot: Boolean)
+
+    /** Các bước vẽ theo đúng thứ tự danh sách ô của mẫu (ô sau nằm trên). */
+    fun drawPlan(t: Template): List<DrawStep> {
+        val first = HashMap<Int, Int>()
+        val last = HashMap<Int, Int>()
+        t.cells.forEachIndexed { i, cell ->
+            first.putIfAbsent(cell.slot, i)
+            last[cell.slot] = i
+        }
+        return t.cells.mapIndexed { i, cell -> DrawStep(i, cell.slot, first[cell.slot] == i, last[cell.slot] == i) }
+    }
+
+    /** Số slot có ảnh sống cùng lúc lớn nhất khi vẽ theo [drawPlan]. */
+    fun maxOpenSlots(t: Template): Int {
+        var open = 0
+        var max = 0
+        for (step in drawPlan(t)) {
+            if (step.openSlot) open++
+            max = max(max, open)
+            if (step.releaseSlot) open--
+        }
+        return max.coerceAtLeast(1)
+    }
+
     /** Các ô số của mẫu chưa có trong [filled], tăng dần. */
     fun missingSlots(t: Template, filled: Set<Int>): List<Int> = t.cells.map { it.slot }.distinct().filter { it !in filled }.sorted()
 
@@ -154,9 +180,9 @@ object CollageRenderer {
      * Cỡ ảnh ra `w × round(w·height/width)` với `w ≤ outW` (thu nhỏ khi vượt [maxPixels], xem
      * [CollageRendererLogic.fitOutWidth]). [photo] trả ảnh của ô (cạnh dài ≈ tham số thứ hai), null = ảnh đã bị xóa → ô
      * trống. Ô trống: [placeholders] → nền xám có dấu "+", ngược lại ném `IllegalStateException`. [photoSize] cho cỡ thật
-     * (đã xoay) của ảnh để tính cạnh dài cần; null = ước lượng theo ô. Mỗi ô số được dựng một lần, vẽ mọi ô cùng số rồi
-     * thu hồi ngay: chỉ một ảnh trong ô sống tại một thời điểm. Chồng lớp giữa các ô khác số theo lần xuất hiện đầu tiên
-     * của số ô.
+     * (đã xoay) của ảnh để tính cạnh dài cần; null = ước lượng theo ô. Các ô vẽ đúng thứ tự danh sách ô của mẫu (ô sau nằm
+     * trên). Ảnh của mỗi ô số dựng một lần ở ô đầu tiên của số đó và thu hồi sau ô cuối cùng; ngân sách điểm ảnh của ảnh
+     * trong ô chia đều cho số ô số sống cùng lúc lớn nhất ([CollageRendererLogic.maxOpenSlots]).
      */
     suspend fun render(
         t: Template,
@@ -177,19 +203,24 @@ object CollageRenderer {
         val sizes = HashMap<String, Pair<Int, Int>?>()
         for (s in c.slots.values) if (s.photoId !in sizes) sizes[s.photoId] = photoSize(s.photoId)
         val slotPixels = if (maxPixels == Long.MAX_VALUE) Long.MAX_VALUE else (maxPixels - w.toLong() * h).coerceAtLeast(1)
-        val edges = CollageRendererLogic.slotLongEdges(t, c, w, { sizes[it] }, slotPixels)
+        val open = CollageRendererLogic.maxOpenSlots(t)
+        val perSlotPixels = if (slotPixels == Long.MAX_VALUE) slotPixels else (slotPixels / open).coerceAtLeast(1)
+        val edges = CollageRendererLogic.slotLongEdges(t, c, w, { sizes[it] }, perSlotPixels)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val live = HashMap<Int, Bitmap?>()
         try {
             val canvas = Canvas(out)
             drawBase(canvas, t, w, h, image)
-            for (slot in t.cells.map { it.slot }.distinct()) {
-                val s = c.slots[slot]
-                val bmp = s?.let { photo(it.photoId, edges.getValue(slot)) }
-                try {
-                    if (bmp == null && !placeholders) throw IllegalStateException(CollageRendererLogic.EMPTY_SLOT_MESSAGE)
-                    for (cell in t.cells) if (cell.slot == slot) drawCell(canvas, cell, c, w, h, bmp)
-                } finally {
-                    if (bmp != null && !bmp.isRecycled) bmp.recycle()
+            for (step in CollageRendererLogic.drawPlan(t)) {
+                if (step.openSlot) {
+                    val s = c.slots[step.slot]
+                    live[step.slot] = s?.let { photo(it.photoId, edges.getValue(step.slot)) }
+                }
+                val bmp = live[step.slot]
+                if (bmp == null && !placeholders) throw IllegalStateException(CollageRendererLogic.EMPTY_SLOT_MESSAGE)
+                drawCell(canvas, t.cells[step.cellIndex], c, w, h, bmp)
+                if (step.releaseSlot) {
+                    live.remove(step.slot)?.let { if (!it.isRecycled) it.recycle() }
                 }
             }
             drawTop(canvas, t, c, w, h, sessionName, dateMs, image)
@@ -198,6 +229,8 @@ object CollageRenderer {
         } catch (e: Throwable) {
             out.recycle()
             throw e
+        } finally {
+            for (b in live.values) if (b != null && !b.isRecycled) b.recycle()
         }
     }
 

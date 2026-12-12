@@ -191,4 +191,13 @@ class LutLibraryTest {
         assertEquals(45, l.entries.size)
         assertEquals(45, LutLibrary(File(tmp, "lib")).also { it.load() }.entries.size)
     }
+
+    @Test
+    fun `groupByName khop nguyen van`() {
+        val l = lib()
+        assertNull(l.groupByName("Từ ảnh mẫu"))
+        val g = l.createGroup("Từ ảnh mẫu")
+        assertEquals(g, l.groupByName("Từ ảnh mẫu"))
+        assertNull(l.groupByName("từ ảnh mẫu"))
+    }
 }

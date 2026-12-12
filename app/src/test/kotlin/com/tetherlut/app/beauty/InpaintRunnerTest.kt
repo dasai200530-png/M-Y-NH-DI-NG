@@ -1,6 +1,8 @@
 package com.tetherlut.app.beauty
 
 import com.tetherlut.edit.PatchRef
+import com.tetherlut.edit.ai.GeminiError
+import com.tetherlut.edit.inpaint.PatchComposite
 import com.tetherlut.edit.inpaint.InpaintRegion
 import com.tetherlut.edit.inpaint.IntRect
 import com.tetherlut.edit.inpaint.PatchStore
@@ -131,7 +133,8 @@ class InpaintRunnerTest {
     @Test fun `loi doc anh thi tra null va ghi log`() = runBlocking {
         val r = InpaintRunner({ store() }, { throw java.io.IOException("đọc hỏng") }, ::log) { "x" }
         assertNull(r.run("s1", "photo1", original, emptyList(), maskOf(10, 10, 2, 2, 4, 4)))
-        assertTrue(logs.any { it.contains("đọc hỏng") })
+        assertTrue(logs.any { it.contains("IOException") })
+        assertTrue(logs.none { it.contains("đọc hỏng") })
         assertTrue(filesUnderPatches().isEmpty())
     }
 
@@ -160,5 +163,78 @@ class InpaintRunnerTest {
         assertTrue(stored.w <= 2048 && stored.h <= 2048)
         assertEquals(255, stored.argb[((1300 - rect.top) * sc).toInt() * stored.w + ((1300 - rect.left) * sc).toInt()] ushr 24)
         assertFalse(logs.any { it.contains("Error") })
+    }
+
+    /** Filler giả: ghi lại cỡ nhận được, trả ảnh do [make] tạo. */
+    private class FakeFiller(override val maxWorkSide: Int, val make: (Int, Int) -> IntArray?) : RegionFiller {
+        var gotW = 0
+        var gotH = 0
+
+        override suspend fun fill(pixels: IntArray, w: Int, h: Int, mask: ByteArray): IntArray? {
+            gotW = w
+            gotH = h
+            return make(w, h)
+        }
+    }
+
+    @Test fun `filler nhan anh canh dai 1536 va manh luu o co do, PatchRef dung khung workRect`() = runBlocking {
+        val w = 3200
+        val r = runner { FakeSource(w, w, stripes) }
+        val f = FakeFiller(1536) { sw, sh -> IntArray(sw * sh) { 0xFFFF0000.toInt() } }
+        val res = r.runDetailed("s1", "photo1", original, emptyList(), maskOf(320, 320, 80, 80, 240, 240), filler = f)
+
+        assertTrue(res is InpaintResult.Done)
+        val rect = InpaintRegion.workRect(IntRect(800, 800, 2400, 2400), w, w)
+        assertEquals(1536, maxOf(f.gotW, f.gotH))
+        val ref = (res as InpaintResult.Done).ref
+        assertEquals(rect.left / w.toFloat(), ref.x, 1e-6f)
+        assertEquals(rect.width / w.toFloat(), ref.w, 1e-6f)
+        val stored = store().load("photo1", ref.id)!!
+        assertEquals(f.gotW, stored.w)
+        assertEquals(f.gotH, stored.h)
+    }
+
+    @Test fun `filler tra null thi NoSource va khong luu tep`() = runBlocking {
+        val r = runner { FakeSource(400, 300, stripes) }
+        val res = r.runDetailed("s1", "photo1", original, emptyList(), maskOf(40, 30, 10, 10, 14, 14), filler = FakeFiller(1536) { _, _ -> null })
+        assertEquals(InpaintResult.NoSource, res)
+        assertTrue(filesUnderPatches().isEmpty())
+    }
+
+    @Test fun `filler nem GeminiError thi Failed mang messageVi, khong de lai tep`() = runBlocking {
+        val r = runner { FakeSource(400, 300, stripes) }
+        val f = object : RegionFiller {
+            override suspend fun fill(pixels: IntArray, w: Int, h: Int, mask: ByteArray): IntArray? = throw GeminiError.Quota()
+        }
+        val res = r.runDetailed("s1", "photo1", original, emptyList(), maskOf(40, 30, 10, 10, 14, 14), filler = f)
+        assertEquals(InpaintResult.Failed("Đã hết hạn mức Gemini – thử lại sau"), res)
+        assertTrue(filesUnderPatches().isEmpty())
+        assertTrue(r.inFlight.isEmpty())
+    }
+
+    @Test fun `ghep chi trong mat na, ngoai mat na giu mau goc`() = runBlocking {
+        val r = runner { FakeSource(400, 300, stripes) }
+        val red = 0xFFFF0000.toInt()
+        val f = FakeFiller(1536) { sw, sh -> IntArray(sw * sh) { red } }
+        val ref = (r.runDetailed("s1", "photo1", original, emptyList(), maskOf(40, 30, 10, 10, 14, 14), filler = f) as InpaintResult.Done).ref
+        val patch = store().load("photo1", ref.id)!!
+        val gray = 0xFF808080.toInt()
+        val dst = IntArray(400 * 300) { gray }
+        PatchComposite.apply(dst, 400, 300, patch.argb, patch.w, patch.h, ref)
+        // Mặt nạ = điểm ảnh 100..140: sâu trong mặt nạ → đỏ; cách mặt nạ 8 px (> nở 3 px) → màu gốc.
+        assertEquals(red, dst[120 * 400 + 120])
+        assertEquals(gray, dst[120 * 400 + 92])
+        assertEquals(gray, dst[148 * 400 + 120])
+        assertEquals(gray, dst[5 * 400 + 5])
+    }
+
+    @Test fun `PatchMatchFiller lap dung vung bi che nhu cu`() = runBlocking {
+        val w = 40
+        val h = 40
+        val px = IntArray(w * h) { if ((it / w / 4) % 2 == 0) 0xFF204080.toInt() else 0xFFE0E0E0.toInt() }
+        val mask = ByteArray(w * h) { if (it % w in 15 until 25 && it / w in 15 until 25) -1 else 0 }
+        val out = PatchMatchFiller().fill(px.copyOf(), w, h, mask)
+        assertNotNull(out)
+        assertEquals(2048, PatchMatchFiller().maxWorkSide)
     }
 }

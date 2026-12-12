@@ -3,14 +3,37 @@ package com.tetherlut.app
 import android.app.Application
 import android.os.Build
 import com.tetherlut.BuildConfig
+import com.tetherlut.app.ai.AiStore
+import com.tetherlut.app.ai.BackgroundFailure
+import com.tetherlut.app.ai.BackgroundRunner
+import com.tetherlut.app.ai.PersonSource
+import com.tetherlut.app.beauty.BackgroundSources
+import com.tetherlut.app.beauty.BeautyNeeds
+import com.tetherlut.app.media.ImageLoader
+import com.tetherlut.app.ai.CloudGate
+import com.tetherlut.app.ai.KeystoreSecretStore
+import com.tetherlut.app.ai.NetworkMonitor
+import com.tetherlut.app.ai.SecretStore
+import com.tetherlut.app.ai.UrlConnectionTransport
+import com.tetherlut.edit.ai.GeminiClient
+import com.tetherlut.edit.ai.GenerativeMode
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.tetherlut.app.beauty.AndroidImageCodecs
 import com.tetherlut.app.beauty.AnalysisRepository
 import com.tetherlut.app.beauty.BitmapInpaintOpener
 import com.tetherlut.app.beauty.FaceAnalyzer
+import com.tetherlut.app.beauty.GeminiFiller
 import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.camera.CameraHub
 import com.tetherlut.app.data.SessionRepository
 import com.tetherlut.app.log.FileLogger
+import com.tetherlut.app.media.LumaDecoder
 import com.tetherlut.app.media.PhotoExporter
+import com.tetherlut.app.quality.QualityRunner
+import com.tetherlut.edit.quality.QualityStore
+import kotlinx.coroutines.flow.map
 import com.tetherlut.app.media.PhotoRenderer
 import com.tetherlut.app.template.CollageExporter
 import com.tetherlut.app.template.TemplateStore
@@ -32,6 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -111,11 +135,69 @@ class TetherApp : Application() {
         AnalysisRepository({ faceAnalyzer }, { id -> AnalysisStore(store.sessionDir(id), ::log) }, ::log)
     }
 
+    /** Lọc ảnh hỏng (nhắm mắt/mờ/trùng) chạy nền; chỉ đánh dấu, không xóa ảnh. */
+    val quality: QualityRunner by lazy {
+        QualityRunner(
+            scope = scope,
+            storeFor = { id -> QualityStore(store.sessionDir(id)) },
+            analysis = { s, p -> analysis.get(s.id, p.id, File(store.sessionDir(s.id), p.file))?.first },
+            luma = LumaDecoder::decode,
+            fileOf = { s, p -> File(store.sessionDir(s.id), p.file) },
+            photosOf = { id -> repository.observe(id).map { it?.photos?.values?.toList().orEmpty() } },
+            log = ::log,
+        )
+    }
+
+    /** Khóa API Gemini mã hóa bằng Keystore (`files/ai/key.bin`). */
+    val secretStore: SecretStore by lazy { KeystoreSecretStore(File(filesDir, "ai/key.bin"), ::log) }
+
+    /** Cấu hình model + số lượt gọi (`files/ai/`). */
+    val aiStore: AiStore by lazy { AiStore(File(filesDir, "ai"), ::log) }
+
+    val network: NetworkMonitor by lazy { NetworkMonitor(this) }
+
+    /** Cổng kiểm tra trước mỗi nút cloud (khóa, mạng, giới hạn tháng). */
+    val cloudGate: CloudGate by lazy { CloudGate(secretStore, aiStore, network.online, ::today) }
+
+    /** Gemini REST; mỗi yêu cầu gửi đi được đếm một lượt, kể cả khi lỗi. */
+    val gemini: GeminiClient by lazy {
+        GeminiClient(UrlConnectionTransport(), { secretStore.read() }, { aiStore.recordCall(today()) })
+    }
+
+    /** Bộ điền vùng mặt nạ bằng Gemini cho [mode] (model lấy từ cấu hình lúc gọi). */
+    fun geminiFiller(mode: GenerativeMode): GeminiFiller = GeminiFiller(
+        gemini, aiStore.config(), mode,
+        AndroidImageCodecs::encodePng, AndroidImageCodecs::encodeMaskPng, AndroidImageCodecs::decode,
+    )
+
+    /** Ngày địa phương "yyyy-MM-dd". */
+    fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
     /** Kho mảnh vá của một Buổi (`<buổi>/patches/<photoId>/<patchId>.tlp`). */
     fun patchStore(sessionId: String): PatchStore = PatchStore(store.sessionDir(sessionId), ::log)
 
     /** Xóa vật thể (PatchMatch); chạy ở `Dispatchers.Default`, hủy được. */
     val inpaint: InpaintRunner by lazy { InpaintRunner(::patchStore, BitmapInpaintOpener, ::log) }
+
+    /** Đổi nền / xóa nền trên máy, tùy chọn hòa ánh sáng nền bằng Gemini; mặt nạ người cùng nguồn với Xóa phông. */
+    val background: BackgroundRunner by lazy {
+        BackgroundRunner(
+            storeFor = ::patchStore,
+            person = { req ->
+                val (analysis, category) = analysis.get(req.sessionId, req.photoId, req.original)
+                    ?: throw BackgroundFailure("Không phân tích được ảnh này")
+                BeautyNeeds.personMask(null, analysis, category)?.let {
+                    val (w, h) = ImageLoader.orientedSize(req.original) ?: (analysis.imageW to analysis.imageH)
+                    PersonSource(w, h, it)
+                }
+            },
+            gallery = { uri, pw, ph -> BackgroundSources.galleryImage(contentResolver, uri, pw, ph) },
+            photo = { req, w, h -> BackgroundSources.photoPixels(req, w, h, patchStore(req.sessionId), ::log) },
+            fillerFor = ::geminiFiller,
+            gate = { withContext(Dispatchers.IO) { cloudGate.check() } },
+            log = ::log,
+        )
+    }
 
     /** Dựng ảnh đã chỉnh từ ảnh gốc (ô của ảnh ghép; phân tích làm đẹp khi Lưu). */
     val photoRenderer: PhotoRenderer by lazy { PhotoRenderer(this) }

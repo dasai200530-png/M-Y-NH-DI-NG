@@ -1,5 +1,7 @@
 package com.tetherlut.edit.session
 
+import com.tetherlut.edit.AdjustGroup
+import com.tetherlut.edit.ai.SuggestionOption
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.LutRef
@@ -55,6 +57,35 @@ object SessionOps {
     fun removePatch(s: Session, photoId: String, id: String): Session {
         if (s.photos.getValue(photoId).layer.patches.none { it.id == id }) return s
         return edit(s, EditTarget.PHOTO, photoId) { l -> l.copy(patches = l.patches.filter { it.id != id }) }
+    }
+
+    private val SUGGESTION_GROUPS = setOf(AdjustGroup.COLOR, AdjustGroup.BEAUTY, AdjustGroup.EFFECT)
+
+    /**
+     * Applies an AI suggestion to the photo layer as ONE history entry. It starts from the CURRENT layer, so patches,
+     * strokes, faces, people and legStart added since the suggestions were fetched survive. Every photo-level value of
+     * the COLOR/BEAUTY/EFFECT groups is dropped and replaced by [option]'s values (so option B after A does not
+     * stack); the LUT is [option]'s if it has one, else [base]'s (the layer when the suggestions were fetched).
+     */
+    fun applySuggestion(s: Session, photoId: String, base: EditLayer, option: SuggestionOption): Session =
+        edit(s, EditTarget.PHOTO, photoId) { cur ->
+            var layer = cur.copy(values = cur.values.filterKeys { it.group !in SUGGESTION_GROUPS }, lutId = base.lutId)
+            option.values.forEach { (a, v) -> layer = layer.with(a, v) }
+            option.lutId?.let { layer = layer.withLut(LutRef.Use(it)) }
+            layer
+        }
+
+    /**
+     * "Bỏ gợi ý": puts [base]'s COLOR/BEAUTY/EFFECT values and LUT back on the CURRENT layer (one history entry),
+     * keeping patches, strokes and the rest added since. No-op when nothing would change.
+     */
+    fun discardSuggestion(s: Session, photoId: String, base: EditLayer): Session {
+        val cur = s.photos.getValue(photoId).layer
+        val values = cur.values.filterKeys { it.group !in SUGGESTION_GROUPS } +
+            base.values.filterKeys { it.group in SUGGESTION_GROUPS }
+        val restored = cur.copy(values = values, lutId = base.lutId)
+        if (restored == cur) return s
+        return edit(s, EditTarget.PHOTO, photoId) { restored }
     }
 
     fun undo(s: Session, photoId: String): Session {

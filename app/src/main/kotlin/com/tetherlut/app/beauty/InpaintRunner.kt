@@ -1,9 +1,9 @@
 package com.tetherlut.app.beauty
 
 import com.tetherlut.edit.PatchRef
+import com.tetherlut.edit.ai.GeminiError
 import com.tetherlut.edit.inpaint.InpaintRegion
 import com.tetherlut.edit.inpaint.IntRect
-import com.tetherlut.edit.inpaint.PatchMatch
 import com.tetherlut.edit.inpaint.PatchStore
 import java.io.File
 import java.util.UUID
@@ -14,7 +14,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /** Mặt nạ vùng cần xóa trên lưới của ảnh xem trước ([w]×[h], byte khác 0 = xóa). */
@@ -99,6 +98,7 @@ class InpaintRunner(
         existing: List<PatchRef>,
         mask: InpaintMask,
         progress: (Float) -> Unit = {},
+        filler: RegionFiller = PatchMatchFiller(progress),
     ): InpaintResult = withContext(Dispatchers.Default) {
         var savedId: String? = null
         val store = storeFor(sessionId)
@@ -140,7 +140,7 @@ class InpaintRunner(
             ensureActive()
             PatchLayers.applyToRegion(pixels!!, rect, w, h, existing, { store.load(photoId, it.id) }, log)
 
-            val scale = InpaintRegion.workScale(rect)
+            val scale = InpaintRegion.workScale(rect, filler.maxWorkSide)
             val sw = if (scale < 1f) (rw * scale).roundToInt().coerceAtLeast(1) else rw
             val sh = if (scale < 1f) (rh * scale).roundToInt().coerceAtLeast(1) else rh
             var workPixels: IntArray? = if (scale < 1f) Resample.downColors(pixels!!, rw, rh, sw, sh) else pixels
@@ -148,7 +148,7 @@ class InpaintRunner(
             val workMask = if (scale < 1f) Resample.downMask(fullMask, rw, rh, sw, sh) else fullMask
             ensureActive()
 
-            var inpainted: IntArray? = PatchMatch.inpaint(workPixels!!, sw, sh, workMask, isCancelled = { !isActive }, progress = progress)
+            var inpainted: IntArray? = filler.fill(workPixels!!, sw, sh, workMask)
                 ?: return@withContext InpaintResult.NoSource
             workPixels = null
             ensureActive()
@@ -169,13 +169,17 @@ class InpaintRunner(
         } catch (e: CancellationException) {
             discard(store, photoId, savedId)
             throw e
+        } catch (e: GeminiError) {
+            discard(store, photoId, savedId)
+            log("Sửa vùng bằng Gemini ảnh $photoId lỗi: ${e.messageVi}")
+            InpaintResult.Failed(e.messageVi)
         } catch (e: OutOfMemoryError) {
             discard(store, photoId, savedId)
-            log("Xóa vật thể ảnh $photoId: hết bộ nhớ (OutOfMemoryError): ${e.message}")
+            log("Xóa vật thể ảnh $photoId: hết bộ nhớ (OutOfMemoryError)")
             InpaintResult.Failed("Không đủ bộ nhớ để xóa vùng này – thử vùng nhỏ hơn")
         } catch (t: Throwable) {
             discard(store, photoId, savedId)
-            log("Xóa vật thể ảnh $photoId lỗi: $t")
+            log("Xóa vật thể ảnh $photoId lỗi: ${t::class.java.simpleName}")
             InpaintResult.Failed("Không xóa được vật thể – xem log")
         }
     }
@@ -186,7 +190,7 @@ class InpaintRunner(
         try {
             store.delete(photoId, id)
         } catch (t: Throwable) {
-            log("Không xóa được mảnh dở $id: $t")
+            log("Không xóa được mảnh dở $id: ${t::class.java.simpleName}")
         }
     }
 
