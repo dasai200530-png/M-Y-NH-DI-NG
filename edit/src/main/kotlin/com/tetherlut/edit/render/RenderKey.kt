@@ -8,7 +8,7 @@ object RenderKey {
     /**
      * Stable key: entries sorted by [Adjust] name, entries equal to their default omitted.
      * Per-face overrides are appended sorted by face then name. [analysisKey] only counts when
-     * at least one BEAUTY value is non-default, so color-only keys never change.
+     * at least one BEAUTY value (or BG_BLUR) is non-default, so color-only keys never change.
      */
     fun of(p: EditParams, lutHash: String?, analysisKey: String? = null): String {
         val sb = StringBuilder("lut=").append(lutHash ?: "-")
@@ -16,7 +16,8 @@ object RenderKey {
             val v = p[a]
             if (v != a.default) sb.append(';').append(a.name).append('=').append(v)
         }
-        var beauty = Adjust.beauty.any { p[it] != it.default }
+        // BG_BLUR needs the person mask (analysis) just like the beauty items; the other effects do not.
+        var beauty = Adjust.beauty.any { p[it] != it.default } || p[Adjust.BG_BLUR] != Adjust.BG_BLUR.default
         for (face in p.faces.keys.sorted()) {
             val m = p.faces.getValue(face)
             for (a in m.keys.sortedBy { it.name }) {

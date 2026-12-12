@@ -26,22 +26,26 @@ object SkinMask {
     private const val ENLARGE = 1.15f
     private const val BLUR_RADIUS = 4
     private const val BLUR_PASSES = 2
-    private const val PERSON_BLUR_RADIUS = 2
     private const val CLOTHES_BLUR_RADIUS = 2
     private const val CLOTHES_CLASS = 4
 
     /** The face region reaches below the chin by this fraction of the nose-bridge (168) to chin (152) distance. */
     private const val NECK_EXTENSION = 0.6f
 
-    fun build(cat: CategoryMask, faces: List<FaceData>, imageW: Int, imageH: Int): SkinMasks {
-        require(faces.size <= 255) { "too many faces" }
+    /** Mask grid (w, h) of an image: long edge [LONG_EDGE], the short edge scaled and rounded (at least 1). */
+    internal fun gridSize(imageW: Int, imageH: Int): Pair<Int, Int> {
         val scale = LONG_EDGE.toFloat() / max(imageW, imageH)
         val w = if (imageW >= imageH) LONG_EDGE else max(1, (imageW * scale).roundToInt())
         val h = if (imageH >= imageW) LONG_EDGE else max(1, (imageH * scale).roundToInt())
+        return w to h
+    }
 
-        // Nearest-neighbour resample onto the grid: classes 2 and 3 (skin), every class but 0 (person).
+    fun build(cat: CategoryMask, faces: List<FaceData>, imageW: Int, imageH: Int): SkinMasks {
+        require(faces.size <= 255) { "too many faces" }
+        val (w, h) = gridSize(imageW, imageH)
+
+        // Nearest-neighbour resample onto the grid: classes 2 and 3 (skin), class 4 (clothes); person: PersonMask.
         val m = FloatArray(w * h)
-        val pm = FloatArray(w * h)
         val cm = FloatArray(w * h)
         for (y in 0 until h) {
             val sy = min(cat.h - 1, ((y + 0.5f) * cat.h / h).toInt())
@@ -49,7 +53,6 @@ object SkinMask {
                 val sx = min(cat.w - 1, ((x + 0.5f) * cat.w / w).toInt())
                 val c = cat.data[sy * cat.w + sx].toInt()
                 m[y * w + x] = if (c == 2 || c == 3) 1f else 0f
-                pm[y * w + x] = if (c != 0) 1f else 0f
                 cm[y * w + x] = if (c == CLOTHES_CLASS) 1f else 0f
             }
         }
@@ -86,8 +89,7 @@ object SkinMask {
         boxBlur(excl, w, h, 1)
         val skin = ByteArray(w * h) { ((m[it] * (1f - excl[it])).coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
         val faceWeight = ByteArray(w * h) { (best[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
-        boxBlur(pm, w, h, PERSON_BLUR_RADIUS)
-        val person = ByteArray(w * h) { (pm[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
+        val person = PersonMask.from(cat, imageW, imageH).values
         boxBlur(cm, w, h, CLOTHES_BLUR_RADIUS)
         val clothes = ByteArray(w * h) { (cm[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
         return SkinMasks(w, h, skin, faceId, faceWeight, person, clothes)
@@ -160,7 +162,7 @@ object SkinMask {
     }
 
     /** In-place separable box blur, edge pixels replicated. */
-    private fun boxBlur(a: FloatArray, w: Int, h: Int, r: Int) {
+    internal fun boxBlur(a: FloatArray, w: Int, h: Int, r: Int) {
         val n = 2 * r + 1
         val line = FloatArray(max(w, h))
         val out = FloatArray(max(w, h))
@@ -176,7 +178,7 @@ object SkinMask {
         }
     }
 
-    private fun blurLine(src: FloatArray, dst: FloatArray, len: Int, r: Int, n: Int) {
+    internal fun blurLine(src: FloatArray, dst: FloatArray, len: Int, r: Int, n: Int) {
         var sum = 0f
         for (i in -r..r) sum += src[i.coerceIn(0, len - 1)]
         for (i in 0 until len) {
