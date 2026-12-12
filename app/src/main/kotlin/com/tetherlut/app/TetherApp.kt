@@ -15,6 +15,10 @@ import com.tetherlut.app.ai.KeystoreSecretStore
 import com.tetherlut.app.ai.NetworkMonitor
 import com.tetherlut.app.ai.SecretStore
 import com.tetherlut.app.ai.UrlConnectionTransport
+import com.tetherlut.app.drive.DriveAuth
+import com.tetherlut.app.drive.DriveSettingsStore
+import com.tetherlut.app.drive.UrlConnectionDriveTransport
+import com.tetherlut.edit.drive.DriveApi
 import com.tetherlut.edit.ai.GeminiClient
 import com.tetherlut.edit.ai.GenerativeMode
 import java.text.SimpleDateFormat
@@ -169,6 +173,15 @@ class TetherApp : Application() {
         gemini, aiStore.config(), mode,
         AndroidImageCodecs::encodePng, AndroidImageCodecs::encodeMaskPng, AndroidImageCodecs::decode,
     )
+
+    /** Đăng nhập Google Drive (scope drive.file); trạng thái bền ở `files/drive/auth.json`. */
+    val driveAuth: DriveAuth by lazy { DriveAuth(this, File(filesDir, "drive/auth.json"), ::log) }
+
+    /** Cài đặt Drive (`files/drive/settings.json`). */
+    val driveSettings: DriveSettingsStore by lazy { DriveSettingsStore(File(filesDir, "drive/settings.json"), ::log) }
+
+    /** Drive REST v3 qua HttpURLConnection; token lấy từ [driveAuth]. */
+    val driveApi: DriveApi by lazy { DriveApi(UrlConnectionDriveTransport(), driveAuth) }
 
     /** Ngày địa phương "yyyy-MM-dd". */
     fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
