@@ -9,9 +9,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -44,7 +41,7 @@ class GeminiClient(
             }
         }
         val parts = call(model, body, SUGGEST_TIMEOUT_MS)
-        val text = parts.mapNotNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull }.joinToString("")
+        val text = parts.mapNotNull { (it as? JsonObject)?.get("text").asStringOrNull() }.joinToString("")
         if (text.isBlank()) throw GeminiError.BadResponse("no text")
         return stripFence(text)
     }
@@ -69,7 +66,7 @@ class GeminiClient(
         }
         val parts = call(model, body, IMAGE_TIMEOUT_MS)
         val data = parts.firstNotNullOfOrNull {
-            it.jsonObject["inlineData"]?.jsonObject?.get("data")?.jsonPrimitive?.contentOrNull
+            ((it as? JsonObject)?.get("inlineData") as? JsonObject)?.get("data").asStringOrNull()
         } ?: throw GeminiError.BadResponse("no image")
         val bytes = try {
             Base64.getDecoder().decode(data.filterNot { it.isWhitespace() })

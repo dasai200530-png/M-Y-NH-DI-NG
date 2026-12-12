@@ -99,6 +99,14 @@ class SuggestionTest {
             """{"nothing":1}""",
             """{"options":[{"title":"t","explanation":"e","lut":"zzz","values":{"BAD":1}}]}""",
             """[1,2]""",
+            """{"options":{"a":1}}""",
+            """{"options":"x"}""",
+            """{"options":["x",1,null]}""",
+            """{"options":[{"title":"t","explanation":"e","lut":null,"values":[1,2]}]}""",
+            """{"options":[{"title":"t","explanation":"e","lut":null,"values":"x"}]}""",
+            """{"options":[{"title":"t","explanation":"e","lut":null,"values":{"EXPOSURE":"10"}}]}""",
+            """{"options":[{"title":"t","explanation":"e","lut":null,"values":{"EXPOSURE":[1]}}]}""",
+            """{"options":[{"title":{"a":1},"explanation":[1],"lut":{"a":1},"values":{}}]}""",
         ).forEach { j ->
             assertFailsWith<GeminiError.BadResponse>(j) { SuggestionParser.parse(j, luts) }
         }

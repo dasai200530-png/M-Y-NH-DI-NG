@@ -151,6 +151,30 @@ class GeminiClientTest {
     }
 
     @Test
+    fun wrongShapeResponsesAreBadResponseNotRawExceptions() = runTest {
+        fun parts(p: String) = """{"candidates":[{"content":{"parts":$p}}]}"""
+        val bodies = listOf(
+            parts("""["oops"]"""),
+            parts("""[{"inlineData":"oops"}]"""),
+            parts("""[{"text":{"a":1}}]"""),
+            parts("""[{"inlineData":{"data":[1,2]}}]"""),
+            parts("""[{"inlineData":{"data":{"a":1}}}]"""),
+            """{"candidates":{"a":1}}""",
+            """{"candidates":["x"]}""",
+            """{"candidates":[{"content":"x"}]}""",
+            """{"candidates":[{"content":{"parts":"x"}}]}""",
+            """{"candidates":[{"content":{"parts":[]},"finishReason":{"a":1}}]}""",
+            """{"promptFeedback":"x"}""",
+            "[1,2]",
+        )
+        for (b in bodies) {
+            val t = FakeTransport({ b })
+            assertIs<GeminiError.BadResponse>(capture { client(t).generateJson("m", "p", jpeg) }, b)
+            assertIs<GeminiError.BadResponse>(capture { client(t).editImage("m", "p", jpeg, "image/jpeg", jpeg) }, b)
+        }
+    }
+
+    @Test
     fun missingCandidatesIsBadResponse() = runTest {
         val t = FakeTransport({ "{}" })
         assertIs<GeminiError.BadResponse>(capture { client(t).generateJson("m", "p", jpeg) })
