@@ -63,12 +63,30 @@ class UploadPlannerTest {
     fun failedOrBackingOffItemsSkipped() {
         val s = session(listOf(photo("a", savedAt = 1), photo("b", savedAt = 2), photo("c", savedAt = 3)))
         val state = st(items = listOf(
-            DriveItem("p:a", failure = "x"),
+            DriveItem("p:a", failure = "x", failedSavedAtMs = 1),
             DriveItem("p:b", attempts = 1, nextAttemptAtMs = 500),
         ))
         val at500 = UploadPlanner.plan(s, state, 500).map { (it as DriveJob.Upload).key }
         assertEquals(listOf("p:b", "p:c"), at500)
         assertEquals(listOf("p:c"), UploadPlanner.plan(s, state, 499).map { (it as DriveJob.Upload).key })
+    }
+
+    @Test
+    fun failedItemRetriesOnlyWhenResavedNewer() {
+        val state = st(items = listOf(DriveItem("p:a", driveId = "d1", uploadedSavedAtMs = 50, failure = "x", failedSavedAtMs = 100)))
+        assertEquals(emptyList(), UploadPlanner.plan(session(listOf(photo("a", savedAt = 100))), state, 0))
+        val jobs = UploadPlanner.plan(session(listOf(photo("a", savedAt = 200))), state, 0)
+        assertEquals(listOf<DriveJob>(DriveJob.Upload("s1", "p:a", "content://m/a", "a_TL.jpg", 200, "d1")), jobs)
+    }
+
+    @Test
+    fun noCopyWhileNewerVersionPending() {
+        val state = st(
+            items = listOf(DriveItem("p:a", driveId = "d1", uploadedSavedAtMs = 100)),
+            shares = listOf(DriveShare("sh", "fo", "l", 0, listOf("p:a"))),
+        )
+        val jobs = UploadPlanner.plan(session(listOf(photo("a", savedAt = 200))), state, 0)
+        assertEquals(emptyList(), jobs.filterIsInstance<DriveJob.CopyToShare>())
     }
 
     @Test

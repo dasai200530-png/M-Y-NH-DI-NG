@@ -27,7 +27,7 @@ object UploadPlanner {
             val item = state?.items?.get(c.key)
             if (item != null) {
                 if (c.savedAtMs <= item.uploadedSavedAtMs) continue
-                if (item.failure != null) continue
+                if (item.failure != null && c.savedAtMs <= item.failedSavedAtMs) continue
                 if (item.nextAttemptAtMs > nowMs) continue
             }
             jobs += DriveJob.Upload(session.id, c.key, c.uri, c.fileName, c.savedAtMs, item?.driveId)

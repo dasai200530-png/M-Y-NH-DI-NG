@@ -9,6 +9,8 @@ data class DriveItem(
     val driveId: String? = null,
     val uploadedSavedAtMs: Long = 0,
     val failure: String? = null,
+    /** savedAtMs of the version that failed; set together with [failure]. */
+    val failedSavedAtMs: Long = 0,
     val attempts: Int = 0,
     val nextAttemptAtMs: Long = 0,
 )
