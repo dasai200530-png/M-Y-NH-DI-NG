@@ -41,6 +41,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -118,6 +120,8 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     // Chạy lại mỗi lần quay về màn này (vd. từ Thư viện LUT).
     LaunchedEffect(Unit) { vm.refreshLuts() }
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) { vm.aiMessages.collect { snackbar.showSnackbar(it) } }
     LaunchedEffect(Unit) { vm.patchAdded.collect { tools.pendingPatchId = it } }
     // Đổi ảnh: công cụ và vạch điểm chân của ảnh cũ không còn nghĩa.
     LaunchedEffect(photoId) {
@@ -147,6 +151,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     val p = params
     val ready = s != null && p != null
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
@@ -192,14 +197,10 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_adjust)) })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.tab_beauty), maxLines = 1) })
                 Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.tab_effects), maxLines = 1) })
-                Tab(selected = false, enabled = false, onClick = {}, text = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.tab_ai), maxLines = 1, fontSize = 12.sp)
-                        Text(stringResource(R.string.coming_soon), maxLines = 1, fontSize = 10.sp)
-                    }
-                })
+                Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text(stringResource(R.string.tab_ai), maxLines = 1) })
             }
             when (tab) {
+                4 -> AiPanel(vm)
                 0 -> ColorTab(vm, s, photoId, p, preview, onOpenLuts)
                 2 -> BeautyPanel(vm, s, photoId, p, faceScan, face, person, tools, preview?.takeIf { it.photoId == photoId })
                 3 -> EffectsPanel(vm, s, photoId, p)

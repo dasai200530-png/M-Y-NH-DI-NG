@@ -1,5 +1,7 @@
 package com.tetherlut.edit.session
 
+import com.tetherlut.edit.AdjustGroup
+import com.tetherlut.edit.ai.SuggestionOption
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.LutRef
@@ -56,6 +58,22 @@ object SessionOps {
         if (s.photos.getValue(photoId).layer.patches.none { it.id == id }) return s
         return edit(s, EditTarget.PHOTO, photoId) { l -> l.copy(patches = l.patches.filter { it.id != id }) }
     }
+
+    private val SUGGESTION_GROUPS = setOf(AdjustGroup.COLOR, AdjustGroup.BEAUTY, AdjustGroup.EFFECT)
+
+    /**
+     * Applies an AI suggestion to the photo layer as ONE history entry. The result is built from [base] (the layer when
+     * the suggestions were fetched), so trying option B after option A does not stack them: every photo-level value of
+     * the COLOR/BEAUTY/EFFECT groups is dropped and replaced by [option]'s values; the LUT is [option]'s if it has one,
+     * else [base]'s. Faces, people, legStart, pushes, restores and patches are kept.
+     */
+    fun applySuggestion(s: Session, photoId: String, base: EditLayer, option: SuggestionOption): Session =
+        edit(s, EditTarget.PHOTO, photoId) {
+            var layer = base.copy(values = base.values.filterKeys { it.group !in SUGGESTION_GROUPS })
+            option.values.forEach { (a, v) -> layer = layer.with(a, v) }
+            option.lutId?.let { layer = layer.withLut(LutRef.Use(it)) }
+            layer
+        }
 
     fun undo(s: Session, photoId: String): Session {
         val p = s.photos[photoId] ?: return s
