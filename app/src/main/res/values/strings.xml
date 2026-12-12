@@ -50,6 +50,12 @@
     <string name="import_done">Đã nhập %1$d ảnh</string>
     <string name="import_failed">Không nhập được: %1$s</string>
     <string name="menu_share_raw">Chia sẻ danh sách RAW</string>
+    <string name="menu_quality_filter">Lọc ảnh hỏng</string>
+    <string name="quality_progress">Đang lọc ảnh %1$d/%2$d</string>
+    <string name="quality_stop">Dừng</string>
+    <string name="quality_chip">Bị đánh dấu (%1$d)</string>
+    <string name="quality_dismiss">Bỏ đánh dấu</string>
+    <string name="quality_select">Chọn ảnh</string>
     <string name="share_raw_title">Danh sách RAW</string>
     <string name="share_raw_failed">Không chia sẻ được danh sách RAW</string>
     <string name="session_empty">Chưa có ảnh. Bấm \"+ Nhập ảnh\" hoặc cắm máy ảnh.</string>

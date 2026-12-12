@@ -10,7 +10,11 @@ import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.camera.CameraHub
 import com.tetherlut.app.data.SessionRepository
 import com.tetherlut.app.log.FileLogger
+import com.tetherlut.app.media.LumaDecoder
 import com.tetherlut.app.media.PhotoExporter
+import com.tetherlut.app.quality.QualityRunner
+import com.tetherlut.edit.quality.QualityStore
+import kotlinx.coroutines.flow.map
 import com.tetherlut.app.media.PhotoRenderer
 import com.tetherlut.app.template.CollageExporter
 import com.tetherlut.app.template.TemplateStore
@@ -109,6 +113,19 @@ class TetherApp : Application() {
     /** Kết quả phân tích khuôn mặt/da theo ảnh (cache trong `<buổi>/analysis/`). */
     val analysis: AnalysisRepository by lazy {
         AnalysisRepository({ faceAnalyzer }, { id -> AnalysisStore(store.sessionDir(id), ::log) }, ::log)
+    }
+
+    /** Lọc ảnh hỏng (nhắm mắt/mờ/trùng) chạy nền; chỉ đánh dấu, không xóa ảnh. */
+    val quality: QualityRunner by lazy {
+        QualityRunner(
+            scope = scope,
+            storeFor = { id -> QualityStore(store.sessionDir(id)) },
+            analysis = { s, p -> analysis.get(s.id, p.id, File(store.sessionDir(s.id), p.file))?.first },
+            luma = LumaDecoder::decode,
+            fileOf = { s, p -> File(store.sessionDir(s.id), p.file) },
+            photosOf = { id -> repository.observe(id).map { it?.photos?.values?.toList().orEmpty() } },
+            log = ::log,
+        )
     }
 
     /** Kho mảnh vá của một Buổi (`<buổi>/patches/<photoId>/<patchId>.tlp`). */
