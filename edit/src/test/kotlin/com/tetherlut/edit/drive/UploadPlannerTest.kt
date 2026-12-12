@@ -1,0 +1,100 @@
+package com.tetherlut.edit.drive
+
+import com.tetherlut.edit.session.Collage
+import com.tetherlut.edit.session.Photo
+import com.tetherlut.edit.session.PhotoSource
+import com.tetherlut.edit.session.SavedInfo
+import com.tetherlut.edit.session.Session
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+
+class UploadPlannerTest {
+    private fun photo(id: String, name: String = "$id.JPG", savedAt: Long? = null) = Photo(
+        id = id, file = "$id.jpg", displayName = name, source = PhotoSource.CAMERA,
+        captureTimeMs = 0, addedAtMs = 0,
+        saved = savedAt?.let { SavedInfo("content://m/$id", "rk", it) },
+    )
+
+    private fun session(photos: List<Photo>, collages: List<Collage> = emptyList()) = Session(
+        id = "s1", name = "S", createdAtMs = 0,
+        photos = photos.associateBy { it.id }, collages = collages,
+    )
+
+    private fun st(folder: String? = "f", items: List<DriveItem> = emptyList(), shares: List<DriveShare> = emptyList()) =
+        DriveSessionState("s1", folder, 0, items.associateBy { it.key }, shares)
+
+    @Test
+    fun freshSessionEnsuresFolderThenUploadsSavedInOrder() {
+        val s = session(listOf(photo("a", "DSC1.JPG", 20), photo("b", "DSC2.JPG", 10), photo("c")))
+        val jobs = UploadPlanner.plan(s, null, 1000)
+        assertEquals(
+            listOf(
+                DriveJob.EnsureFolder("s1"),
+                DriveJob.Upload("s1", "p:b", "content://m/b", "DSC2_TL.jpg", 10, null),
+                DriveJob.Upload("s1", "p:a", "content://m/a", "DSC1_TL.jpg", 20, null),
+            ),
+            jobs,
+        )
+    }
+
+    @Test
+    fun equalSavedAtTiesByKey() {
+        val s = session(listOf(photo("b", savedAt = 5), photo("a", savedAt = 5)))
+        val keys = UploadPlanner.plan(s, st(), 0).map { (it as DriveJob.Upload).key }
+        assertEquals(listOf("p:a", "p:b"), keys)
+    }
+
+    @Test
+    fun existingFolderSkipsEnsure() {
+        val jobs = UploadPlanner.plan(session(listOf(photo("a", savedAt = 1))), st(), 0)
+        assertEquals(1, jobs.size)
+        assertEquals(true, jobs[0] is DriveJob.Upload)
+    }
+
+    @Test
+    fun resavedUploadedPhotoReplaces() {
+        val state = st(items = listOf(DriveItem("p:a", driveId = "d1", uploadedSavedAtMs = 100)))
+        val jobs = UploadPlanner.plan(session(listOf(photo("a", savedAt = 200))), state, 0)
+        assertEquals(listOf<DriveJob>(DriveJob.Upload("s1", "p:a", "content://m/a", "a_TL.jpg", 200, "d1")), jobs)
+        assertEquals(emptyList(), UploadPlanner.plan(session(listOf(photo("a", savedAt = 100))), state, 0))
+    }
+
+    @Test
+    fun failedOrBackingOffItemsSkipped() {
+        val s = session(listOf(photo("a", savedAt = 1), photo("b", savedAt = 2), photo("c", savedAt = 3)))
+        val state = st(items = listOf(
+            DriveItem("p:a", failure = "x"),
+            DriveItem("p:b", attempts = 1, nextAttemptAtMs = 500),
+        ))
+        val at500 = UploadPlanner.plan(s, state, 500).map { (it as DriveJob.Upload).key }
+        assertEquals(listOf("p:b", "p:c"), at500)
+        assertEquals(listOf("p:c"), UploadPlanner.plan(s, state, 499).map { (it as DriveJob.Upload).key })
+    }
+
+    @Test
+    fun collageUsesCollageKeyAndName() {
+        val c = Collage("k1", "t", createdAtMs = 0, saved = SavedInfo("content://m/k1", "rk", 7))
+        val jobs = UploadPlanner.plan(session(emptyList(), listOf(c)), st(), 0)
+        assertEquals(listOf<DriveJob>(DriveJob.Upload("s1", "c:k1", "content://m/k1", "TetherLUT_k1.jpg", 7, null)), jobs)
+    }
+
+    @Test
+    fun copiesOnlyUploadedCurrentAndNotYetCopied() {
+        val s = session(listOf(photo("a", savedAt = 100), photo("b", savedAt = 100), photo("c", savedAt = 300), photo("d", savedAt = 100)))
+        val items = listOf(
+            DriveItem("p:a", driveId = "da", uploadedSavedAtMs = 100),
+            DriveItem("p:b", driveId = "db", uploadedSavedAtMs = 100),
+            DriveItem("p:c", driveId = "dc", uploadedSavedAtMs = 200),
+            DriveItem("p:d", driveId = "dd", uploadedSavedAtMs = 100),
+        )
+        val share = DriveShare("sh", "fo", "link", 0, listOf("p:a", "p:b", "p:c", "p:z"), copied = setOf("p:b"))
+        val copies = UploadPlanner.plan(s, st(items = items, shares = listOf(share)), 0).filterIsInstance<DriveJob.CopyToShare>()
+        assertEquals(listOf(DriveJob.CopyToShare("s1", "sh", "p:a", "da")), copies)
+    }
+
+    @Test
+    fun deletedSessionHasNoJobs() {
+        val state = st().copy(deleted = true)
+        assertEquals(emptyList(), UploadPlanner.plan(session(listOf(photo("a", savedAt = 1))), state, 0))
+    }
+}

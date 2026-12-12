@@ -1,0 +1,57 @@
+package com.tetherlut.edit.drive
+
+import com.tetherlut.edit.session.Session
+
+/** Đối chiếu [Session] với trạng thái Drive đã lưu để sinh việc cần làm. */
+object UploadPlanner {
+    private class Candidate(val key: String, val uri: String, val fileName: String, val savedAtMs: Long)
+
+    fun plan(session: Session, state: DriveSessionState?, nowMs: Long): List<DriveJob> {
+        if (state?.deleted == true) return emptyList()
+        val jobs = ArrayList<DriveJob>()
+        if (state?.folderId == null) jobs += DriveJob.EnsureFolder(session.id)
+
+        val candidates = ArrayList<Candidate>()
+        for (photo in session.photos.values) {
+            val saved = photo.saved ?: continue
+            candidates += Candidate("p:${photo.id}", saved.uri, photoFileName(photo.displayName), saved.savedAtMs)
+        }
+        for (collage in session.collages) {
+            val saved = collage.saved ?: continue
+            candidates += Candidate("c:${collage.id}", saved.uri, "TetherLUT_${collage.id}.jpg", saved.savedAtMs)
+        }
+        candidates.sortWith(compareBy<Candidate> { it.savedAtMs }.thenBy { it.key })
+        val savedAtByKey = candidates.associate { it.key to it.savedAtMs }
+
+        for (c in candidates) {
+            val item = state?.items?.get(c.key)
+            if (item != null) {
+                if (c.savedAtMs <= item.uploadedSavedAtMs) continue
+                if (item.failure != null) continue
+                if (item.nextAttemptAtMs > nowMs) continue
+            }
+            jobs += DriveJob.Upload(session.id, c.key, c.uri, c.fileName, c.savedAtMs, item?.driveId)
+        }
+
+        if (state != null) {
+            for (share in state.shares) {
+                for (key in share.itemKeys) {
+                    if (key in share.copied) continue
+                    val item = state.items[key] ?: continue
+                    val driveId = item.driveId ?: continue
+                    val savedAt = savedAtByKey[key]
+                    if (savedAt != null && item.uploadedSavedAtMs < savedAt) continue
+                    jobs += DriveJob.CopyToShare(session.id, share.id, key, driveId)
+                }
+            }
+        }
+        return jobs
+    }
+
+    /** Tên ảnh trên Drive: tên hiển thị bỏ đuôi + `_TL.jpg` (khớp tên xuất ra thư viện). */
+    internal fun photoFileName(displayName: String): String {
+        val dot = displayName.lastIndexOf('.')
+        val base = if (dot > 0) displayName.substring(0, dot) else displayName
+        return base + "_TL.jpg"
+    }
+}
