@@ -115,7 +115,16 @@
     <string name="ai_all_title">AI làm hết</string>
     <string name="ai_all_body">Ứng dụng sẽ gửi ảnh thu nhỏ (cạnh dài 1024 px) lên Gemini, rồi áp phương án đầu tiên. Có thể hoàn tác.</string>
     <string name="ai_clothes_check">Là phẳng quần áo bằng cloud (gửi thêm vùng quần áo)</string>
-    <string name="ai_clothes_soon">Có ở bản sau</string>
+    <string name="ai_fill_title">AI thành phẩm (sửa vùng)</string>
+    <string name="ai_fill_hint">Tô vùng cần sửa rồi nhờ Gemini làm. Chỉ vùng cắt quanh nét tô được gửi đi; ngoài vùng tô ảnh giữ nguyên. Có thể hoàn tác.</string>
+    <string name="ai_fill_brush_hint">Tô lên ảnh vùng cần sửa (hai ngón để phóng/dời), rồi bấm Áp dụng.</string>
+    <string name="ai_fill_apply">☁ Áp dụng</string>
+    <string name="ai_fill_clear">Bỏ vùng tô</string>
+    <string name="ai_fill_done">Xong</string>
+    <string name="ai_fill_clothes">☁ Là phẳng quần áo</string>
+    <string name="ai_fill_working">Gemini đang sửa vùng…</string>
+    <string name="ai_fill_compare">So sánh trước/sau (giữ)</string>
+    <string name="ai_fill_remove">Bỏ</string>
     <string name="ai_send">Gửi và làm</string>
     <string name="ai_limit_title">Chạm giới hạn lượt</string>
     <string name="ai_limit_body">Đã dùng %1$d/%2$d lượt trong tháng. Vẫn gọi?</string>

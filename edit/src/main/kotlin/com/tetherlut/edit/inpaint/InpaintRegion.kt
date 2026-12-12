@@ -24,10 +24,10 @@ object InpaintRegion {
         )
     }
 
-    /** Hệ số thu nhỏ để cạnh dài vùng làm việc không vượt 2048 (1 nếu không cần). */
-    fun workScale(rect: IntRect): Float {
+    /** Hệ số thu nhỏ để cạnh dài vùng làm việc không vượt [maxSide] (mặc định 2048; 1 nếu không cần). */
+    fun workScale(rect: IntRect, maxSide: Int = MAX_WORK_SIDE): Float {
         val side = max(rect.width, rect.height)
-        return if (side > MAX_WORK_SIDE) MAX_WORK_SIDE.toFloat() / side else 1f
+        return if (side > maxSide) maxSide.toFloat() / side else 1f
     }
 
     /**

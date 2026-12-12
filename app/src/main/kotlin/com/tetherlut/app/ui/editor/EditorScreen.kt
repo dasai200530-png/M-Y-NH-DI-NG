@@ -111,6 +111,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     val face by vm.face.collectAsState()
     val person by vm.person.collectAsState()
     val inpainting by vm.inpaintProgress.collectAsState()
+    val aiState by vm.ai.collectAsState()
     val tools = remember { ToolState() }
     val analysisStatus by app.analysis.status.collectAsState()
     val detecting by vm.savingDetect.collectAsState()
@@ -179,7 +180,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                     PreviewSurface(
                         app, preview, previewState, faceScan, face, tools,
                         legStart = p?.legStart,
-                        busy = inpainting != null,
+                        busy = inpainting != null || aiState.running == AiRun.FILL,
                         onSwipe = vm::go,
                         onPush = vm::addPush,
                         onRestore = vm::addRestores,
@@ -200,7 +201,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text(stringResource(R.string.tab_ai), maxLines = 1) })
             }
             when (tab) {
-                4 -> AiPanel(vm)
+                4 -> AiPanel(vm, tools, preview?.takeIf { it.photoId == photoId })
                 0 -> ColorTab(vm, s, photoId, p, preview, onOpenLuts)
                 2 -> BeautyPanel(vm, s, photoId, p, faceScan, face, person, tools, preview?.takeIf { it.photoId == photoId })
                 3 -> EffectsPanel(vm, s, photoId, p)

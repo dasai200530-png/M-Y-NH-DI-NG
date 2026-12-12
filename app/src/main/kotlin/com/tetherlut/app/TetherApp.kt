@@ -10,12 +10,15 @@ import com.tetherlut.app.ai.NetworkMonitor
 import com.tetherlut.app.ai.SecretStore
 import com.tetherlut.app.ai.UrlConnectionTransport
 import com.tetherlut.edit.ai.GeminiClient
+import com.tetherlut.edit.ai.GenerativeMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.tetherlut.app.beauty.AndroidImageCodecs
 import com.tetherlut.app.beauty.AnalysisRepository
 import com.tetherlut.app.beauty.BitmapInpaintOpener
 import com.tetherlut.app.beauty.FaceAnalyzer
+import com.tetherlut.app.beauty.GeminiFiller
 import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.camera.CameraHub
 import com.tetherlut.app.data.SessionRepository
@@ -153,6 +156,12 @@ class TetherApp : Application() {
     val gemini: GeminiClient by lazy {
         GeminiClient(UrlConnectionTransport(), { secretStore.read() }, { aiStore.recordCall(today()) })
     }
+
+    /** Bộ điền vùng mặt nạ bằng Gemini cho [mode] (model lấy từ cấu hình lúc gọi). */
+    fun geminiFiller(mode: GenerativeMode): GeminiFiller = GeminiFiller(
+        gemini, aiStore.config(), mode,
+        AndroidImageCodecs::encodePng, AndroidImageCodecs::encodeMaskPng, AndroidImageCodecs::decode,
+    )
 
     /** Ngày địa phương "yyyy-MM-dd". */
     fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
