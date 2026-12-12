@@ -2,14 +2,11 @@ package com.tetherlut.app.media
 
 import android.Manifest
 import android.app.ActivityManager
-import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import com.tetherlut.app.beauty.PatchApplier
@@ -61,8 +58,11 @@ object ExportNaming {
         return "$base ($n)$ext"
     }
 
+    /** Tên Buổi bỏ ký tự cấm trong tên tệp/thư mục (có thể rỗng). */
+    fun cleanName(sessionName: String): String = sessionName.replace(FORBIDDEN, "").trim().trimEnd('.')
+
     fun relativePath(sessionName: String): String {
-        val clean = sessionName.replace(FORBIDDEN, "").trim().trimEnd('.')
+        val clean = cleanName(sessionName)
         return if (clean.isEmpty()) "Pictures/TetherLUT" else "Pictures/TetherLUT/$clean"
     }
 }
@@ -213,52 +213,11 @@ class PhotoExporter(
         dst.saveAttributes()
     }
 
-    private fun writeToMediaStore(session: Session, photo: Photo, file: File): Uri {
-        val resolver = context.contentResolver
-        photo.saved?.uri?.let { s ->
-            val existing = Uri.parse(s)
-            try {
-                resolver.openOutputStream(existing, "wt")?.use { out -> file.inputStream().use { it.copyTo(out) } }
-                    ?: throw java.io.FileNotFoundException()
-                return existing
-            } catch (e: Exception) {
-                log("Không ghi đè được $s (${e.message}), tạo mục mới")
-            }
-        }
-        var name = ExportNaming.fileName(photo.displayName)
-        val rel = ExportNaming.relativePath(session.name)
-        var dir: File? = null
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            // API 28 MediaProvider does not auto-rename on a clashing DATA path.
-            val d = File(Environment.getExternalStorageDirectory(), rel).also { it.mkdirs() }
-            dir = d
-            name = ExportNaming.uniqueName(name) { File(d, it).exists() }
-        }
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.DATE_TAKEN, photo.captureTimeMs)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, rel)
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            } else {
-                @Suppress("DEPRECATION")
-                put(MediaStore.Images.Media.DATA, File(dir!!, name).path)
-            }
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("Không tạo được mục ảnh trong thư viện")
-        try {
-            resolver.openOutputStream(uri, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-            }
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-        return uri
-    }
+    private fun writeToMediaStore(session: Session, photo: Photo, file: File): Uri =
+        MediaStoreWriter.write(
+            context.contentResolver, file, ExportNaming.fileName(photo.displayName),
+            ExportNaming.relativePath(session.name), photo.captureTimeMs, photo.saved?.uri, log,
+        )
 
     private companion object {
         val COPIED_TAGS = listOf(

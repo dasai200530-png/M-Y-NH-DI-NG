@@ -16,6 +16,7 @@ import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.beauty.PatchLayers
 import com.tetherlut.app.media.ImageLoader
+import com.tetherlut.app.media.PhotoRenderer
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.BeautyScope
@@ -733,7 +734,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
                 val params = SessionOps.resolvedParams(s, pid)
                 // Có làm đẹp hoặc xóa phông: cần kết quả phân tích (chưa có thì phân tích trước); lỗi → vẫn Lưu, không
                 // làm đẹp / không xóa phông.
-                val analysis = if (BeautyNeeds.needAnalysis(params)) analysisForSave(pid, photo.file, params) else null
+                val analysis = if (BeautyNeeds.needAnalysis(params)) analysisForSave(s, photo, params) else null
                 val beauty = analysis?.plan
                 val result = app.exporter().save(s, photo, params, beauty, analysis?.key, analysis?.person)
                 repo.update(sessionId) { cur ->
@@ -899,28 +900,13 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             .also { masksCache = Triple(analysis, mask, it) }
     }
 
-    /** Kết quả phân tích dùng cho Lưu: khóa, kế hoạch làm đẹp (null khi không có làm đẹp) và mặt nạ người (khi xóa phông). */
-    private class SaveAnalysis(val key: String, val plan: BeautyPlan?, val person: PersonMask?)
-
-    /** Phân tích cho Lưu; null khi phân tích hoặc dựng kế hoạch lỗi (đã log). */
-    private suspend fun analysisForSave(pid: String, file: String, params: EditParams): SaveAnalysis? {
-        savingDetectIds.update { it + pid }
+    /** Phân tích cho Lưu (logic ở [PhotoRenderer.analysisFor]); null khi phân tích hoặc dựng kế hoạch lỗi (đã log). */
+    private suspend fun analysisForSave(s: Session, photo: Photo, params: EditParams): PhotoRenderer.SaveAnalysis? {
+        savingDetectIds.update { it + photo.id }
         return try {
-            // R5: cùng quy tắc cần dáng người với màn sửa và ảnh thu nhỏ.
-            app.analysis.get(sessionId, pid, File(app.store.sessionDir(sessionId), file), BeautyNeeds.needBodies(params))?.let { (analysis, mask) ->
-                withContext(Dispatchers.Default) {
-                    val plan = if (BeautyLogic.hasBeauty(params)) BeautyPlanner.plan(analysis, mask, params) else null
-                    val person = if (params[Adjust.BG_BLUR] != 0f) BeautyNeeds.personMask(plan, analysis, mask) else null
-                    SaveAnalysis(analysis.key, plan, person)
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            app.log("Lưu ảnh $pid: không dựng được làm đẹp: $t")
-            null
+            app.photoRenderer.analysisFor(s, photo, params)
         } finally {
-            savingDetectIds.update { it - pid }
+            savingDetectIds.update { it - photo.id }
         }
     }
 

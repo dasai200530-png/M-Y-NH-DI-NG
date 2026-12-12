@@ -11,6 +11,9 @@ import com.tetherlut.app.camera.CameraHub
 import com.tetherlut.app.data.SessionRepository
 import com.tetherlut.app.log.FileLogger
 import com.tetherlut.app.media.PhotoExporter
+import com.tetherlut.app.media.PhotoRenderer
+import com.tetherlut.app.template.CollageExporter
+import com.tetherlut.app.template.TemplateStore
 import com.tetherlut.app.render.GpuSelfCheck
 import com.tetherlut.app.render.OffscreenRenderer
 import com.tetherlut.app.ui.common.Thumbnails
@@ -112,6 +115,19 @@ class TetherApp : Application() {
 
     /** Xóa vật thể (PatchMatch); chạy ở `Dispatchers.Default`, hủy được. */
     val inpaint: InpaintRunner by lazy { InpaintRunner(::patchStore, BitmapInpaintOpener, ::log) }
+
+    /** Dựng ảnh đã chỉnh từ ảnh gốc (ô của ảnh ghép; phân tích làm đẹp khi Lưu). */
+    val photoRenderer: PhotoRenderer by lazy { PhotoRenderer(this) }
+
+    /** Kho mẫu ghép (dựng sẵn + nhập từ gói .zip). */
+    val templates: TemplateStore by lazy {
+        TemplateStore(filesDir, ::log) { uri -> contentResolver.openInputStream(uri) }
+    }
+
+    /** Lưu ảnh ghép vào thư viện ảnh. */
+    val collageExporter: CollageExporter by lazy {
+        CollageExporter(this, templates, photoRenderer, logos, settings, store, ::log)
+    }
 
     /** Tăng mỗi khi cài đặt logo đổi, để màn buổi tính lại "chưa lưu thay đổi". */
     val logoRevision = MutableStateFlow(0)
