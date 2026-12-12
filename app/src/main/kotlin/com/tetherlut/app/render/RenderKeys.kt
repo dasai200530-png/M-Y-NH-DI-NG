@@ -35,6 +35,13 @@ object RenderKeys {
         return if (logoKey != null) "$key;$logoKey" else key
     }
 
+    /**
+     * Khóa phân tích ghi vào `saved.renderKey` sau khi Lưu: bỏ khi lượt làm đẹp đã bị bỏ ([beautyDropped]) mà mặt nạ người
+     * cũng không được dùng ([personUsed] = false); còn dùng mặt nạ (Xóa phông) thì giữ để ảnh không bị coi là "đã đổi" mãi.
+     */
+    fun savedAnalysisKey(beautyDropped: Boolean, personUsed: Boolean, analysisKey: String?): String? =
+        if (beautyDropped && !personUsed) null else analysisKey
+
     /** Khóa hiện tại của ảnh [photoId] (thông số hiệu lực đủ ba bậc); [logoKey] = `LogoLayout.key` của cài đặt. */
     fun current(s: Session, photoId: String, luts: List<LutEntry>, logoKey: String? = null, analysisKey: () -> String?): String =
         of(SessionOps.resolvedParams(s, photoId), luts, logoKey, analysisKey)

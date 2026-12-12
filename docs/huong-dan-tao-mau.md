@@ -25,7 +25,7 @@ mau-cua-toi.zip
 | Số mục trong gói | tối đa 40 |
 | Mỗi tệp sau khi giải nén | tối đa 8 MB |
 | Tổng sau khi giải nén | tối đa 40 MB |
-| Khổ mẫu (`width`, `height`) | 200–6000 điểm ảnh |
+| Khổ mẫu (`width`, `height`) | 200–6000 điểm ảnh, và `width × height` tối đa 24 triệu (ví dụ 4000 × 6000) |
 | Số ô ảnh | 1–9 |
 
 Ảnh rất lớn trong gói được thu nhỏ về cạnh dài khoảng 4096 điểm ảnh khi dùng.

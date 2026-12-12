@@ -33,6 +33,12 @@ class TemplateValidatorTest {
         assertRejected(ok().copy(width = 199))
         assertRejected(ok().copy(height = 6001))
     }
+    @Test fun areaCapped() {
+        assertEquals(emptyList(), errors(ok().copy(width = 4000, height = 6000))) // đúng 24 triệu
+        val e = errors(ok().copy(width = 6000, height = 6000))
+        assertEquals(listOf("Khổ mẫu quá lớn: rộng × cao tối đa 24 triệu điểm ảnh (ví dụ 4000 × 6000)."), e)
+        assertRejected(ok().copy(width = 4001, height = 6000))
+    }
     @Test fun cellCount() {
         assertRejected(ok().copy(cells = emptyList()))
         assertRejected(ok().copy(cells = List(10) { TemplateCell(0.1f, 0.1f, 0.1f, 0.1f, it) }))

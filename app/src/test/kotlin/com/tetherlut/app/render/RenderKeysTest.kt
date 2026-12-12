@@ -89,6 +89,14 @@ class RenderKeysTest {
     }
 
     @Test
+    fun `khoa phan tich ghi sau khi luu giu lai khi mat na nguoi van duoc dung`() {
+        assertEquals("k", RenderKeys.savedAnalysisKey(false, false, "k"))
+        assertEquals("k", RenderKeys.savedAnalysisKey(false, true, "k"))
+        assertEquals(null, RenderKeys.savedAnalysisKey(true, false, "k"))
+        assertEquals("k", RenderKeys.savedAnalysisKey(true, true, "k"))
+    }
+
+    @Test
     fun `lut khong con trong thu vien thi hash null`() {
         val p = EditParams("gone", emptyMap())
         assertEquals(RenderKey.of(p, null), RenderKeys.of(p, luts) { null })

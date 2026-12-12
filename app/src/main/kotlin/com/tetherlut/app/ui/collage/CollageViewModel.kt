@@ -137,6 +137,7 @@ class CollageViewModel(application: Application, savedState: SavedStateHandle) :
     private fun edit(change: (Collage) -> Collage) {
         val c = _draft.value ?: return
         _draft.value = change(c)
+        // Thứ tự bắt buộc: gán _draft trước rồi mới mark(), để persistNow đọc thế hệ cờ luôn thấy bản nháp mới nhất.
         dirty.mark()
         persistJob?.cancel()
         persistJob = viewModelScope.launch(safe) {
@@ -151,7 +152,12 @@ class CollageViewModel(application: Application, savedState: SavedStateHandle) :
         // Đọc thế hệ trước khi lấy bản nháp; cờ chỉ tắt sau khi ghi xong (hủy/lỗi giữa chừng thì cờ vẫn bật).
         val gen = dirty.current()
         val d = _draft.value ?: return
-        repo.update(sessionId) { s -> SessionOps.updateCollage(s, collageId) { it.copy(slots = d.slots, texts = d.texts) } }
+        // Ảnh bị xóa khỏi Buổi trong lúc mở màn hình: không ghi lại ô trỏ tới ảnh đó.
+        repo.update(sessionId) { s ->
+            SessionOps.updateCollage(s, collageId) {
+                it.copy(slots = d.slots.filterValues { slot -> slot.photoId in s.photos }, texts = d.texts)
+            }
+        }
         dirty.written(gen)
     }
 

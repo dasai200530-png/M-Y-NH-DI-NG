@@ -1,6 +1,7 @@
 package com.tetherlut.edit.template
 
 object TemplateValidator {
+    private const val MAX_PIXELS = 24_000_000L
     private val ID = Regex("[A-Za-z0-9_-]{1,64}")
     private val COLOR = Regex("#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})")
     private val SHAPES = setOf("rect", "oval", "line")
@@ -14,6 +15,7 @@ object TemplateValidator {
         if (!ID.matches(t.id)) e += "Mã mẫu phải gồm chữ, số, '-' hoặc '_' (1–64 ký tự)."
         if (t.name.isBlank() || t.name.length > 60) e += "Tên mẫu không được trống và tối đa 60 ký tự."
         if (t.width !in 200..6000 || t.height !in 200..6000) e += "Kích thước mẫu phải từ 200 đến 6000 điểm ảnh."
+        if (t.width.toLong() * t.height > MAX_PIXELS) e += "Khổ mẫu quá lớn: rộng × cao tối đa 24 triệu điểm ảnh (ví dụ 4000 × 6000)."
         if (t.cells.size !in 1..9) e += "Mẫu phải có từ 1 đến 9 ô ảnh."
         val slots = t.cells.map { it.slot }.toSet()
         if (t.cells.isNotEmpty() && slots != (0 until slots.size).toSet()) {

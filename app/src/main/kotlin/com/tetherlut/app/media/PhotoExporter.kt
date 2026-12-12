@@ -188,7 +188,7 @@ class PhotoExporter(
                 rendered.recycle()
             }
             val uri = withContext(Dispatchers.IO) { writeToMediaStore(session, photo, tmp) }
-            val renderKey = RenderKeys.of(params, luts.entries, logoKey) { if (beautyDropped) null else analysisKey }
+            val renderKey = RenderKeys.of(params, luts.entries, logoKey) { RenderKeys.savedAnalysisKey(beautyDropped, person != null, analysisKey) }
             val info = SavedInfo(uri.toString(), renderKey, System.currentTimeMillis())
             log("Đã lưu ${photo.displayName} -> $uri")
             return ExportResult(info, downscaled, beautyDropped)

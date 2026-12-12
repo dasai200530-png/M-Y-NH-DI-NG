@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditJson
+import com.tetherlut.edit.render.ExportSizing
 import com.tetherlut.edit.template.BuiltInTemplates
 import com.tetherlut.edit.template.Template
 import com.tetherlut.edit.template.TemplateError
@@ -15,6 +16,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 
 class TemplateEntry(val template: Template, val builtIn: Boolean)
@@ -31,8 +33,36 @@ class TemplateStore(
     private val root = File(filesDir, "templates")
     private val lock = Any()
     private var importedCache: List<Template>? = null
-    private val images = object : LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > MAX_IMAGES
+    /** Ảnh mẫu đã giải mã, LRU theo thứ tự truy cập, giới hạn theo số byte ([imageBudget]); chỉ dùng trong `synchronized(lock)`. */
+    private val images = LinkedHashMap<String, Bitmap>(8, 0.75f, true)
+    private var imageBytes = 0L
+    private val imageBudget = Runtime.getRuntime().maxMemory() / 16
+
+    /** Tăng mỗi khi nhập / xóa mẫu: màn hình tính khóa ảnh ghép theo mẫu theo dõi để đánh dấu lại "đã đổi". */
+    val revision = MutableStateFlow(0)
+
+    private fun putImage(key: String, bmp: Bitmap) {
+        images.remove(key)?.let { imageBytes -= it.byteCount }
+        images[key] = bmp
+        imageBytes += bmp.byteCount
+        // Giữ ít nhất ảnh vừa nạp, dù một mình nó vượt ngân sách.
+        val it = images.entries.iterator()
+        while (imageBytes > imageBudget && images.size > 1 && it.hasNext()) {
+            val e = it.next()
+            imageBytes -= e.value.byteCount
+            it.remove()
+        }
+    }
+
+    private fun dropImages(prefix: String) {
+        val it = images.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.key.startsWith(prefix)) {
+                imageBytes -= e.value.byteCount
+                it.remove()
+            }
+        }
     }
 
     init {
@@ -79,7 +109,8 @@ class TemplateStore(
             }
             old?.deleteRecursively()
             importedCache = null
-            images.keys.removeAll { it.startsWith("${t.id}/") }
+            dropImages("${t.id}/")
+            revision.value++
         }
         log("Đã nhập mẫu ${t.id} (${pkg.images.size} ảnh)")
         return t
@@ -104,7 +135,8 @@ class TemplateStore(
         synchronized(lock) {
             File(root, id).deleteRecursively()
             importedCache = null
-            images.keys.removeAll { it.startsWith("$id/") }
+            dropImages("$id/")
+            revision.value++
         }
         log("Đã xóa mẫu $id")
     }
@@ -114,14 +146,14 @@ class TemplateStore(
         if (!ID.matches(templateId) || '/' in name || '\\' in name || ".." in name) return null
         val key = "$templateId/$name"
         synchronized(lock) {
-            images[key]?.takeIf { !it.isRecycled }?.let { return it }
+            images[key]?.let { if (!it.isRecycled) return it else dropImages(key) }
             val file = File(File(root, templateId), name)
             if (!file.isFile) return null
             val bmp = decode(file) ?: run {
                 log("Mẫu $templateId: không đọc được ảnh $name")
                 return null
             }
-            images[key] = bmp
+            putImage(key, bmp)
             return bmp
         }
     }
@@ -130,9 +162,8 @@ class TemplateStore(
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-        // Gói nhỏ vẫn có thể chứa ảnh khổng lồ: giải mã thu nhỏ về cạnh dài ≲ 4096.
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_IMAGE_EDGE) sample *= 2
+        // Gói nhỏ vẫn có thể chứa ảnh khổng lồ: giải mã thu nhỏ để cạnh dài ≤ 4096.
+        val sample = ExportSizing.sampleForMaxEdge(bounds.outWidth, bounds.outHeight, MAX_IMAGE_EDGE)
         BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
     }.getOrNull()
 
@@ -163,7 +194,6 @@ class TemplateStore(
     private companion object {
         const val TMP = ".tmp-"
         const val OLD = ".old-"
-        const val MAX_IMAGES = 6
         const val MAX_IMAGE_EDGE = 4096
         val ID = Regex("[A-Za-z0-9_-]{1,64}")
     }

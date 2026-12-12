@@ -8,6 +8,7 @@ import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CollageRendererLogicTest {
@@ -48,6 +49,55 @@ class CollageRendererLogicTest {
         )
         val c = collage(0 to CollageSlot("a", zoom = 2f), 1 to CollageSlot("b"))
         assertEquals(mapOf(0 to 1600, 1 to 400), CollageRendererLogic.slotLongEdges(t, c, 1000))
+    }
+
+    @Test
+    fun neededLongEdgeCoversCellFromRealImageBounds() {
+        // 3:2 trong ô vuông 500: phải phủ chiều cao => cạnh dài 750 chứ không phải 500.
+        assertEquals(750, CollageRendererLogic.neededLongEdge(500.0, 500.0, 3000, 2000, 1f))
+        // ảnh dọc 2:3 trong ô vuông: cạnh rộng 500 => cạnh dài 750.
+        assertEquals(750, CollageRendererLogic.neededLongEdge(500.0, 500.0, 2000, 3000, 1f))
+        // zoom nhân lên, kẹp 1..5
+        assertEquals(1125, CollageRendererLogic.neededLongEdge(500.0, 500.0, 3000, 2000, 1.5f))
+        assertEquals(3750, CollageRendererLogic.neededLongEdge(500.0, 500.0, 6000, 4000, 9f))
+        assertEquals(750, CollageRendererLogic.neededLongEdge(500.0, 500.0, 3000, 2000, 0.2f))
+        // không bao giờ quá ảnh gốc
+        assertEquals(3000, CollageRendererLogic.neededLongEdge(2000.0, 2000.0, 3000, 2000, 5f))
+    }
+
+    @Test
+    fun slotLongEdgesUsesRealPhotoSizeAndBudget() {
+        val t = template(1000, 1000, TemplateCell(0f, 0f, 0.5f, 0.5f, 0), TemplateCell(0.5f, 0f, 0.8f, 0.4f, 0))
+        val c = collage(0 to CollageSlot("a", zoom = 2f))
+        val size = { id: String -> if (id == "a") 3000 to 2000 else null }
+        // ô lớn nhất 800x400, ảnh 3000x2000: cover = max(800/3000, 400/2000) = 0.2667 => 0.2667 * 2 * 3000 = 1600
+        assertEquals(mapOf(0 to 1600), CollageRendererLogic.slotLongEdges(t, c, 1000, size))
+        // ngân sách 1 triệu điểm ảnh, ảnh 3:2: edge^2 * (6e6 / 9e6) <= 1e6 => edge <= 1224
+        assertEquals(mapOf(0 to 1224), CollageRendererLogic.slotLongEdges(t, c, 1000, size, 1_000_000L))
+        // ngân sách rộng thì giữ nguyên
+        assertEquals(mapOf(0 to 1600), CollageRendererLogic.slotLongEdges(t, c, 1000, size, 100_000_000L))
+    }
+
+    @Test
+    fun fitOutWidthKeepsAspectAndLeavesHalfBudgetForSlots() {
+        val t = template(6000, 6000)
+        assertEquals(6000, CollageRendererLogic.fitOutWidth(t, 6000, Long.MAX_VALUE))
+        assertEquals(6000, CollageRendererLogic.fitOutWidth(t, 6000, 72_000_000L)) // 36 MP <= 36 MP
+        val w = CollageRendererLogic.fitOutWidth(t, 6000, 20_000_000L)
+        assertEquals(3162, w) // sqrt(10e6)
+        assertTrue(w.toLong() * CollageRendererLogic.outHeight(t, w) <= 10_000_000L)
+        val tall = template(2000, 3000)
+        val w2 = CollageRendererLogic.fitOutWidth(tall, 2000, 2_000_000L)
+        assertTrue(w2.toLong() * CollageRendererLogic.outHeight(tall, w2) <= 1_000_000L)
+        assertTrue(w2 < 2000)
+    }
+
+    @Test
+    fun clampEdgeToPixelsUsesPhotoAspect() {
+        assertEquals(1000, CollageRendererLogic.clampEdgeToPixels(5000, null, 1_000_000L))
+        assertEquals(1224, CollageRendererLogic.clampEdgeToPixels(5000, 3000 to 2000, 1_000_000L))
+        assertEquals(800, CollageRendererLogic.clampEdgeToPixels(800, 3000 to 2000, 1_000_000L))
+        assertEquals(1, CollageRendererLogic.clampEdgeToPixels(800, 3000 to 2000, 0L))
     }
 
     @Test

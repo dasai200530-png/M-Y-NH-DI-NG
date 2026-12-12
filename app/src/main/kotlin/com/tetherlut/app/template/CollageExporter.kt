@@ -1,6 +1,7 @@
 package com.tetherlut.app.template
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -9,11 +10,13 @@ import androidx.core.content.ContextCompat
 import com.tetherlut.app.logo.LogoStore
 import com.tetherlut.app.media.ExportGate
 import com.tetherlut.app.media.ExportNaming
+import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.media.MediaStoreWriter
 import com.tetherlut.app.media.PhotoRenderer
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.edit.lut.LutEntry
+import com.tetherlut.edit.render.ExportSizing
 import com.tetherlut.edit.session.Collage
 import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.Session
@@ -70,22 +73,24 @@ class CollageExporter(
                 null
             }
         }
+        // Ảnh đã bị xóa khỏi Buổi (hoặc mất tệp): ô đó coi như trống.
+        fun photoFile(photoId: String): File? =
+            session.photos[photoId]?.let { File(store.sessionDir(session.id), it.file) }?.takeIf { it.exists() }
+        CollageRendererLogic.requireFilled(template, collage.slots.filterValues { photoFile(it.photoId) != null }.keys)
+        // Cùng ngân sách bộ nhớ với lưu ảnh đơn: ảnh ra và ảnh trong ô (mỗi lần một ô) đều nằm trong đó.
+        val mem = ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
+        val maxPixels = ExportSizing.maxPixels(mem.availMem)
         val tmp = File(context.cacheDir, "collage-${UUID.randomUUID()}.jpg")
         try {
             val bmp = CollageRenderer.render(
                 template, collage, template.width, session.name, now,
-                photo = { photoId, longEdge ->
-                    // Ảnh đã bị xóa khỏi Buổi (hoặc mất tệp): ô đó coi như trống.
-                    val p = session.photos[photoId]
-                    if (p == null || !File(store.sessionDir(session.id), p.file).exists()) {
-                        null
-                    } else {
-                        photos.render(session, photoId, longEdge)
-                    }
-                },
+                photo = { photoId, longEdge -> photoFile(photoId)?.let { photos.render(session, photoId, longEdge) } },
                 image = { name -> templates.image(template.id, name) },
                 logo = logo,
                 placeholders = false,
+                photoSize = { photoId -> photoFile(photoId)?.let { f -> withContext(Dispatchers.IO) { ImageLoader.orientedSize(f) } } },
+                maxPixels = maxPixels,
             )
             try {
                 withContext(Dispatchers.IO) {

@@ -195,7 +195,8 @@ private fun LogoSection(app: TetherApp) {
                 app.logoRevision.value++
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Cả OutOfMemoryError: giải mã logo lớn có thể hết bộ nhớ, báo lỗi chứ không để app sập.
                 app.log("Nhập logo lỗi: $e")
                 Toast.makeText(context, R.string.logo_import_failed, Toast.LENGTH_LONG).show()
             }

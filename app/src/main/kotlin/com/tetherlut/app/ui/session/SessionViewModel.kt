@@ -68,9 +68,10 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val collageKeys: StateFlow<Map<String, String?>> =
-        combine(session, app.analysis.status, app.logoRevision) { s, _, _ -> s }
+        combine(session, app.analysis.status, app.logoRevision, app.templates.revision) { s, _, _, _ -> s }
             .mapLatest { s ->
                 if (s == null) return@mapLatest emptyMap()
+                // Chờ thư viện LUT nạp xong: `currentKey` đọc `luts.entries` (không bắt đợi thì khóa tính theo danh sách rỗng).
                 app.withLuts { }
                 s.collages.associate { c -> c.id to runCatching { app.collageExporter.currentKey(s, c) }.getOrNull() }
             }

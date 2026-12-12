@@ -47,6 +47,10 @@ object GpuSelfCheck {
     private const val EFFECT_H = 64
     private const val EFFECT_TILE = 40
 
+    /** Wide strip: long edge 1800 > 1600 so the low image has k < 1 (manual bilinear) and the grain cell is > 1 px. */
+    private const val EFFECT_WIDE_W = 1800
+    private const val EFFECT_WIDE_H = 48
+
     private class Case(
         val name: String,
         val size: Int,
@@ -62,13 +66,13 @@ object GpuSelfCheck {
         var maxDiff = 0
         val failures = ArrayList<String>()
         val images = HashMap<Int, Pair<IntArray, Bitmap>>()
-        val effectImages = HashMap<Boolean, Pair<IntArray, Bitmap>>()
+        val effectImages = HashMap<Pair<Int, Int>, Pair<IntArray, Bitmap>>()
         try {
             for (case in cases()) {
                 val n = case.size
                 val h = case.height
                 val (pixels, bitmap) = if (case.effectImage) {
-                    effectImages.getOrPut(true) {
+                    effectImages.getOrPut(n to h) {
                         val px = effectImage(n, h)
                         px to Bitmap.createBitmap(px, n, h, Bitmap.Config.ARGB_8888)
                     }
@@ -156,6 +160,10 @@ object GpuSelfCheck {
             Case(
                 "hiệu ứng nhiều khối $EFFECT_TILE", EFFECT_W, effects, EFFECT_TILE, BEAUTY_TOLERANCE,
                 height = EFFECT_H, effectImage = true,
+            ),
+            Case(
+                "hiệu ứng, ảnh dài ${EFFECT_WIDE_W}x$EFFECT_WIDE_H (k<1, hạt > 1 px)", EFFECT_WIDE_W, effects, null,
+                BEAUTY_TOLERANCE, height = EFFECT_WIDE_H, effectImage = true,
             ),
         )
     }

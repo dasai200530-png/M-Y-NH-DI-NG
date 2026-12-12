@@ -25,9 +25,11 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Phần tính toán thuần (không Android) của bộ dựng ảnh ghép và của việc lưu. */
 object CollageRendererLogic {
@@ -37,19 +39,79 @@ object CollageRendererLogic {
     /** Chiều cao ảnh ra theo tỉ lệ của mẫu. */
     fun outHeight(t: Template, outW: Int): Int = (outW.toDouble() * t.height / t.width).roundToInt().coerceAtLeast(1)
 
-    /** Cạnh dài cần của ảnh trong một ô: `ceil(max(cellW, cellH) · zoom)` (zoom kẹp 1..5). */
+    /**
+     * Cạnh dài ước lượng của ảnh trong một ô khi chưa biết cỡ ảnh thật: `ceil(max(cellW, cellH) · zoom)` (zoom kẹp 1..5).
+     * Chỉ là dự phòng; có cỡ ảnh thật thì dùng [neededLongEdge].
+     */
     fun cellLongEdge(cell: TemplateCell, outW: Int, outH: Int, zoom: Float): Int {
         val side = max(cell.w * outW, cell.h * outH)
         return ceil(side * zoom.coerceIn(1f, CollageLayout.MAX_ZOOM)).toInt().coerceAtLeast(1)
     }
 
-    /** Cạnh dài cần cho mỗi ô số (slot); nhiều ô cùng số lấy ô lớn nhất, zoom lấy theo ảnh của ô số đó. */
-    fun slotLongEdges(t: Template, c: Collage, outW: Int): Map<Int, Int> {
+    /**
+     * Cạnh dài cần của ảnh cỡ [imgW]×[imgH] để lấp (cover) ô [cellW]×[cellH] điểm ảnh ở zoom [zoom] (kẹp 1..5) mà vẫn sắc:
+     * `ceil(max(cellW/imgW, cellH/imgH) · zoom · max(imgW, imgH))`, không vượt quá cạnh dài của ảnh gốc.
+     */
+    fun neededLongEdge(cellW: Double, cellH: Double, imgW: Int, imgH: Int, zoom: Float): Int {
+        val long = max(imgW, imgH).coerceAtLeast(1)
+        val cover = max(cellW / imgW.coerceAtLeast(1), cellH / imgH.coerceAtLeast(1))
+        // Trừ một chút trước khi làm tròn lên: tỉ lệ ô là Float (0.8f = 0.80000001...) không được đẩy cạnh lên thêm 1 điểm.
+        return ceil(cover * zoom.coerceIn(1f, CollageLayout.MAX_ZOOM) * long - 1e-3).toInt().coerceIn(1, long)
+    }
+
+    /**
+     * Chiều rộng ảnh ra sau khi kẹp ngân sách: ảnh ra không quá nửa [maxPixels] điểm ảnh (nửa còn lại dành cho ảnh trong
+     * ô). Giữ tỉ lệ của mẫu.
+     */
+    fun fitOutWidth(t: Template, outW: Int, maxPixels: Long): Int {
+        val maxOut = maxPixels / 2
+        if (outW.toLong() * outHeight(t, outW) <= maxOut) return outW
+        var w = floor(sqrt(maxOut.toDouble() * t.width / t.height)).toInt().coerceIn(1, outW)
+        while (w > 1 && w.toLong() * outHeight(t, w) > maxOut) w--
+        return w
+    }
+
+    /** Kẹp cạnh dài [edge] để bitmap ảnh trong ô (cỡ [size] nếu biết, ngược lại coi là vuông) không quá [pixels] điểm ảnh. */
+    fun clampEdgeToPixels(edge: Int, size: Pair<Int, Int>?, pixels: Long): Int {
+        val aspect = if (size == null) {
+            1.0
+        } else {
+            val long = max(size.first, size.second).coerceAtLeast(1).toDouble()
+            size.first.coerceAtLeast(1) * size.second.coerceAtLeast(1) / (long * long)
+        }
+        val maxEdge = floor(sqrt(pixels.coerceAtLeast(1).toDouble() / aspect)).toInt()
+        return min(edge, maxEdge).coerceAtLeast(1)
+    }
+
+    /**
+     * Cạnh dài cần cho mỗi ô số (slot); nhiều ô cùng số lấy ô lớn nhất, zoom lấy theo ảnh của ô số đó. [size] cho cỡ thật
+     * (đã xoay) của ảnh theo mã ảnh, null = chưa biết (dùng [cellLongEdge]). [slotPixels] là ngân sách điểm ảnh của một
+     * ảnh trong ô.
+     */
+    fun slotLongEdges(
+        t: Template,
+        c: Collage,
+        outW: Int,
+        size: (photoId: String) -> Pair<Int, Int>? = { null },
+        slotPixels: Long = Long.MAX_VALUE,
+    ): Map<Int, Int> {
         val outH = outHeight(t, outW)
         val out = LinkedHashMap<Int, Int>()
         for (cell in t.cells) {
-            val edge = cellLongEdge(cell, outW, outH, c.slots[cell.slot]?.zoom ?: 1f)
+            val s = c.slots[cell.slot]
+            val zoom = s?.zoom ?: 1f
+            val dims = s?.let { size(it.photoId) }
+            val edge = if (dims == null) {
+                cellLongEdge(cell, outW, outH, zoom)
+            } else {
+                neededLongEdge(cell.w.toDouble() * outW, cell.h.toDouble() * outH, dims.first, dims.second, zoom)
+            }
             out[cell.slot] = max(out[cell.slot] ?: 0, edge)
+        }
+        if (slotPixels < Long.MAX_VALUE) {
+            for ((slot, edge) in out.entries.toList()) {
+                out[slot] = clampEdgeToPixels(edge, c.slots[slot]?.let { size(it.photoId) }, slotPixels)
+            }
         }
         return out
     }
@@ -89,8 +151,12 @@ object CollageRenderer {
     private const val MIN_TEXT_PX = 4f
 
     /**
-     * Cỡ ảnh ra `outW × round(outW·height/width)`. [photo] trả ảnh của ô (cạnh dài ≈ tham số thứ hai), null = ảnh đã bị
-     * xóa → ô trống. Ô trống: [placeholders] → nền xám có dấu "+", ngược lại ném `IllegalStateException`.
+     * Cỡ ảnh ra `w × round(w·height/width)` với `w ≤ outW` (thu nhỏ khi vượt [maxPixels], xem
+     * [CollageRendererLogic.fitOutWidth]). [photo] trả ảnh của ô (cạnh dài ≈ tham số thứ hai), null = ảnh đã bị xóa → ô
+     * trống. Ô trống: [placeholders] → nền xám có dấu "+", ngược lại ném `IllegalStateException`. [photoSize] cho cỡ thật
+     * (đã xoay) của ảnh để tính cạnh dài cần; null = ước lượng theo ô. Mỗi ô số được dựng một lần, vẽ mọi ô cùng số rồi
+     * thu hồi ngay: chỉ một ảnh trong ô sống tại một thời điểm. Chồng lớp giữa các ô khác số theo lần xuất hiện đầu tiên
+     * của số ô.
      */
     suspend fun render(
         t: Template,
@@ -102,41 +168,40 @@ object CollageRenderer {
         image: (String) -> Bitmap?,
         logo: Pair<Bitmap, LogoSettings>?,
         placeholders: Boolean,
+        photoSize: suspend (photoId: String) -> Pair<Int, Int>? = { null },
+        maxPixels: Long = Long.MAX_VALUE,
     ): Bitmap {
         if (!placeholders) CollageRendererLogic.requireFilled(t, c.slots.keys)
-        val outH = CollageRendererLogic.outHeight(t, outW)
-        val slotBitmaps = HashMap<Int, Bitmap>()
+        val w = CollageRendererLogic.fitOutWidth(t, outW, maxPixels)
+        val h = CollageRendererLogic.outHeight(t, w)
+        val sizes = HashMap<String, Pair<Int, Int>?>()
+        for (s in c.slots.values) if (s.photoId !in sizes) sizes[s.photoId] = photoSize(s.photoId)
+        val slotPixels = if (maxPixels == Long.MAX_VALUE) Long.MAX_VALUE else (maxPixels - w.toLong() * h).coerceAtLeast(1)
+        val edges = CollageRendererLogic.slotLongEdges(t, c, w, { sizes[it] }, slotPixels)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         try {
-            for ((slot, edge) in CollageRendererLogic.slotLongEdges(t, c, outW)) {
-                val s = c.slots[slot] ?: continue
-                photo(s.photoId, edge)?.let { slotBitmaps[slot] = it }
+            val canvas = Canvas(out)
+            drawBase(canvas, t, w, h, image)
+            for (slot in t.cells.map { it.slot }.distinct()) {
+                val s = c.slots[slot]
+                val bmp = s?.let { photo(it.photoId, edges.getValue(slot)) }
+                try {
+                    if (bmp == null && !placeholders) throw IllegalStateException(CollageRendererLogic.EMPTY_SLOT_MESSAGE)
+                    for (cell in t.cells) if (cell.slot == slot) drawCell(canvas, cell, c, w, h, bmp)
+                } finally {
+                    if (bmp != null && !bmp.isRecycled) bmp.recycle()
+                }
             }
-            if (!placeholders) CollageRendererLogic.requireFilled(t, slotBitmaps.keys)
-            val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-            try {
-                draw(Canvas(out), t, c, outW, outH, sessionName, dateMs, slotBitmaps, image)
-                if (logo != null) LogoPainter.draw(out, logo.first, logo.second)
-            } catch (e: Throwable) {
-                out.recycle()
-                throw e
-            }
+            drawTop(canvas, t, c, w, h, sessionName, dateMs, image)
+            if (logo != null) LogoPainter.draw(out, logo.first, logo.second)
             return out
-        } finally {
-            slotBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
+        } catch (e: Throwable) {
+            out.recycle()
+            throw e
         }
     }
 
-    private fun draw(
-        canvas: Canvas,
-        t: Template,
-        c: Collage,
-        w: Int,
-        h: Int,
-        sessionName: String,
-        dateMs: Long,
-        slotBitmaps: Map<Int, Bitmap>,
-        image: (String) -> Bitmap?,
-    ) {
+    private fun drawBase(canvas: Canvas, t: Template, w: Int, h: Int, image: (String) -> Bitmap?) {
         // Nền trong suốt (#AARRGGBB) vẫn phải ra ảnh JPEG đục: trải trắng trước.
         canvas.drawColor(Color.WHITE)
         canvas.drawColor(Color.parseColor(t.background))
@@ -144,7 +209,18 @@ object CollageRenderer {
             image(name)?.let { bg -> drawCover(canvas, bg, RectF(0f, 0f, w.toFloat(), h.toFloat())) }
         }
         t.shapes.filter { !it.above }.forEach { drawShape(canvas, it, w, h) }
-        for (cell in t.cells) drawCell(canvas, cell, c, w, h, slotBitmaps[cell.slot])
+    }
+
+    private fun drawTop(
+        canvas: Canvas,
+        t: Template,
+        c: Collage,
+        w: Int,
+        h: Int,
+        sessionName: String,
+        dateMs: Long,
+        image: (String) -> Bitmap?,
+    ) {
         for (o in t.overlays) {
             val bmp = image(o.image) ?: continue
             canvas.drawBitmap(bmp, null, RectF(o.x * w, o.y * h, (o.x + o.w) * w, (o.y + o.h) * h), bitmapPaint())
