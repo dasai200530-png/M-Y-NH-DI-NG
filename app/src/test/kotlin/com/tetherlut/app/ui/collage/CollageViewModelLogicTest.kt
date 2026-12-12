@@ -73,14 +73,35 @@ class CollageViewModelLogicTest {
     }
 
     @Test
-    fun dirtyFlagSurvivesUntilTaken() {
+    fun dirtyFlagStaysSetUntilWriteSucceeds() {
         val f = DirtyFlag()
-        assertFalse(f.takeDirty())
-        f.mark()
-        assertTrue(f.isDirty)
-        assertTrue(f.takeDirty())
         assertFalse(f.isDirty)
-        assertFalse(f.takeDirty())
+        f.mark()
+        // Ghi bắt đầu (đọc thế hệ) nhưng không bao giờ xong, ví dụ bị hủy khi chờ khóa: cờ vẫn bật.
+        f.current()
+        assertTrue(f.isDirty)
+    }
+
+    @Test
+    fun dirtyFlagOlderWriteDoesNotClearNewerEdit() {
+        val f = DirtyFlag()
+        f.mark()
+        val gen = f.current()
+        f.mark() // sửa tiếp khi lần ghi gen đang chạy
+        f.written(gen)
+        assertTrue(f.isDirty)
+        f.written(f.current())
+        assertFalse(f.isDirty)
+    }
+
+    @Test
+    fun dirtyFlagClearedByWriteOfCurrentGeneration() {
+        val f = DirtyFlag()
+        f.mark()
+        f.written(f.current())
+        assertFalse(f.isDirty)
+        f.written(0)
+        assertFalse(f.isDirty)
     }
 
     @Test

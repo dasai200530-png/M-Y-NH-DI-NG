@@ -147,14 +147,12 @@ class CollageViewModel(application: Application, savedState: SavedStateHandle) :
 
     /** Ghi chữ và ô của bản nháp vào Buổi (giữ nguyên `saved`). */
     private suspend fun persistNow() {
-        if (!dirty.takeDirty()) return
+        if (!dirty.isDirty) return
+        // Đọc thế hệ trước khi lấy bản nháp; cờ chỉ tắt sau khi ghi xong (hủy/lỗi giữa chừng thì cờ vẫn bật).
+        val gen = dirty.current()
         val d = _draft.value ?: return
-        try {
-            repo.update(sessionId) { s -> SessionOps.updateCollage(s, collageId) { it.copy(slots = d.slots, texts = d.texts) } }
-        } catch (e: Throwable) {
-            dirty.mark() // bị hủy hoặc lỗi giữa chừng: vẫn còn thay đổi chưa ghi
-            throw e
-        }
+        repo.update(sessionId) { s -> SessionOps.updateCollage(s, collageId) { it.copy(slots = d.slots, texts = d.texts) } }
+        dirty.written(gen)
     }
 
     override fun onCleared() {

@@ -9,18 +9,26 @@ import com.tetherlut.edit.template.Template
 /** Nhóm mẫu trong màn chọn: [category] null = "Mẫu nhập" (mẫu thợ nhập từ gói .zip). */
 class TemplateGroup(val category: String?, val entries: List<TemplateEntry>)
 
-/** Cờ "còn thay đổi chưa ghi vào Buổi": đặt khi sửa, xóa khi bắt đầu ghi; [takeDirty] cho lần ghi cuối khi rời màn hình. */
+/**
+ * Theo dõi "còn thay đổi chưa ghi vào Buổi" bằng số thế hệ: mỗi lần sửa gọi [mark] (thế hệ tăng); ghi xong thế hệ nào
+ * thì gọi [written] với thế hệ đó. Cờ chỉ tắt khi đã ghi tới thế hệ hiện tại, nên một lần ghi cũ (hoặc chưa xong) không
+ * làm mất thay đổi mới hơn.
+ */
 class DirtyFlag {
-    @Volatile private var dirty = false
+    private val lock = Any()
+    private var generation = 0
+    private var persisted = 0
 
-    fun mark() {
-        dirty = true
-    }
+    /** Ghi nhận một thay đổi mới, trả thế hệ của nó. */
+    fun mark(): Int = synchronized(lock) { ++generation }
 
-    /** Trả cờ hiện tại và xóa nó. */
-    fun takeDirty(): Boolean = dirty.also { dirty = false }
+    /** Thế hệ hiện tại: người ghi đọc nó TRƯỚC khi lấy dữ liệu cần ghi. */
+    fun current(): Int = synchronized(lock) { generation }
 
-    val isDirty: Boolean get() = dirty
+    /** Đã ghi thành công dữ liệu của thế hệ [gen]. */
+    fun written(gen: Int) = synchronized(lock) { if (gen > persisted) persisted = gen }
+
+    val isDirty: Boolean get() = synchronized(lock) { generation > persisted }
 }
 
 /** Phần tính toán thuần (không Android) của màn ghép và màn chọn mẫu. */
