@@ -9,6 +9,20 @@ import com.tetherlut.edit.template.Template
 /** Nhóm mẫu trong màn chọn: [category] null = "Mẫu nhập" (mẫu thợ nhập từ gói .zip). */
 class TemplateGroup(val category: String?, val entries: List<TemplateEntry>)
 
+/** Cờ "còn thay đổi chưa ghi vào Buổi": đặt khi sửa, xóa khi bắt đầu ghi; [takeDirty] cho lần ghi cuối khi rời màn hình. */
+class DirtyFlag {
+    @Volatile private var dirty = false
+
+    fun mark() {
+        dirty = true
+    }
+
+    /** Trả cờ hiện tại và xóa nó. */
+    fun takeDirty(): Boolean = dirty.also { dirty = false }
+
+    val isDirty: Boolean get() = dirty
+}
+
 /** Phần tính toán thuần (không Android) của màn ghép và màn chọn mẫu. */
 object CollageViewModelLogic {
     private val ORDER = listOf("Story", "Khung", "Photobooth")

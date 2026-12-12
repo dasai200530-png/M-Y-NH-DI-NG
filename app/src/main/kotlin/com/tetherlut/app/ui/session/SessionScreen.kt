@@ -158,8 +158,9 @@ fun SessionScreen(
                     session = s,
                     onSaveCurrent = { namingRecipe = true },
                     onEditRecipe = { firstPhotoId(s)?.let { onEdit(s.id, it, EditTarget.SESSION) } },
+                    // Tên công thức dài bị cắt bớt, nút "Ghép mẫu" luôn hiện.
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(Modifier.weight(1f))
                 TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }, modifier = Modifier.padding(end = 8.dp)) {
                     Text(stringResource(R.string.btn_collage))
                 }
@@ -278,10 +279,16 @@ fun SessionScreen(
 private fun firstPhotoId(s: Session): String? = s.scenes.firstOrNull()?.photoIds?.firstOrNull()
 
 @Composable
-private fun RecipeRow(vm: SessionViewModel, session: Session, onSaveCurrent: () -> Unit, onEditRecipe: () -> Unit) {
+private fun RecipeRow(
+    vm: SessionViewModel,
+    session: Session,
+    onSaveCurrent: () -> Unit,
+    onEditRecipe: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val recipes by vm.recipes.collectAsState()
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.padding(horizontal = 8.dp)) {
+    Box(modifier.padding(horizontal = 8.dp)) {
         TextButton(onClick = {
             vm.refreshRecipes()
             open = true
@@ -289,6 +296,8 @@ private fun RecipeRow(vm: SessionViewModel, session: Session, onSaveCurrent: () 
             val name = session.recipeName
             Text(
                 (if (name != null) stringResource(R.string.recipe_button, name) else stringResource(R.string.recipe_button_empty)) + " ▾",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

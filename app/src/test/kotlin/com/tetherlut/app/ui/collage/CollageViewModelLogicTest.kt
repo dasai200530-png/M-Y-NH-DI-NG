@@ -73,9 +73,20 @@ class CollageViewModelLogicTest {
     }
 
     @Test
+    fun dirtyFlagSurvivesUntilTaken() {
+        val f = DirtyFlag()
+        assertFalse(f.takeDirty())
+        f.mark()
+        assertTrue(f.isDirty)
+        assertTrue(f.takeDirty())
+        assertFalse(f.isDirty)
+        assertFalse(f.takeDirty())
+    }
+
+    @Test
     fun defaultTextsFollowTemplate() {
         val t = Template(id = "t", name = "T", width = 300, height = 300, cells = listOf(TemplateCell(0f, 0f, 1f, 1f, 0)))
-        assertEquals(emptyMap<String, String>(),CollageViewModelLogic.newCollage(t, "c", 0).texts)
+        assertEquals(emptyMap<String, String>(), CollageViewModelLogic.newCollage(t, "c", 0).texts)
         val withText = t.copy(texts = listOf(TemplateText("a", "Xin chào", 0f, 0f, 1f, 0.1f, 0.05f)))
         assertEquals(mapOf("a" to "Xin chào"), CollageViewModelLogic.newCollage(withText, "c", 0).texts)
     }

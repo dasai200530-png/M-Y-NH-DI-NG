@@ -81,6 +81,7 @@ class CollageViewModel(application: Application, savedState: SavedStateHandle) :
     }
     private val sizes = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Int>>()
     private var persistJob: Job? = null
+    private val dirty = DirtyFlag()
 
     init {
         viewModelScope.launch(safe) {
@@ -136,6 +137,7 @@ class CollageViewModel(application: Application, savedState: SavedStateHandle) :
     private fun edit(change: (Collage) -> Collage) {
         val c = _draft.value ?: return
         _draft.value = change(c)
+        dirty.mark()
         persistJob?.cancel()
         persistJob = viewModelScope.launch(safe) {
             delay(PERSIST_DEBOUNCE_MS)
@@ -145,16 +147,19 @@ class CollageViewModel(application: Application, savedState: SavedStateHandle) :
 
     /** Ghi chữ và ô của bản nháp vào Buổi (giữ nguyên `saved`). */
     private suspend fun persistNow() {
+        if (!dirty.takeDirty()) return
         val d = _draft.value ?: return
-        repo.update(sessionId) { s -> SessionOps.updateCollage(s, collageId) { it.copy(slots = d.slots, texts = d.texts) } }
+        try {
+            repo.update(sessionId) { s -> SessionOps.updateCollage(s, collageId) { it.copy(slots = d.slots, texts = d.texts) } }
+        } catch (e: Throwable) {
+            dirty.mark() // bị hủy hoặc lỗi giữa chừng: vẫn còn thay đổi chưa ghi
+            throw e
+        }
     }
 
     override fun onCleared() {
-        // Rời màn hình khi còn thay đổi chưa ghi: ghi ở scope của app.
-        if (persistJob?.isActive == true) {
-            persistJob?.cancel()
-            app.scope.launch { persistNow() }
-        }
+        // viewModelScope đã bị đóng trước khi onCleared chạy nên persistJob đã hủy: dựa vào cờ, ghi ở scope của app.
+        if (dirty.isDirty) app.scope.launch { persistNow() }
         super.onCleared()
     }
 
@@ -192,13 +197,16 @@ class CollageViewModel(application: Application, savedState: SavedStateHandle) :
         val t = _template.value ?: return
         val s = session.value ?: return
         try {
-            val bmp = CollageRenderer.render(
-                t, c, outW, s.name, System.currentTimeMillis(),
-                photo = { photoId, edge -> sourceCopy(s, photoId, edge) },
-                image = { name -> app.templates.image(t.id, name) },
-                logo = null,
-                placeholders = true,
-            )
+            // Vẽ Canvas, giải mã ảnh mẫu và kiểm tra tệp đều nặng: không chạy trên main thread.
+            val bmp = withContext(Dispatchers.Default) {
+                CollageRenderer.render(
+                    t, c, outW, s.name, System.currentTimeMillis(),
+                    photo = { photoId, edge -> sourceCopy(s, photoId, edge) },
+                    image = { name -> app.templates.image(t.id, name) },
+                    logo = null,
+                    placeholders = true,
+                )
+            }
             _preview.value = bmp
         } catch (e: CancellationException) {
             throw e
