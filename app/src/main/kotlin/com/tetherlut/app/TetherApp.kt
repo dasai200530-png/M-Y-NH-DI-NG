@@ -3,6 +3,16 @@ package com.tetherlut.app
 import android.app.Application
 import android.os.Build
 import com.tetherlut.BuildConfig
+import com.tetherlut.app.ai.AiStore
+import com.tetherlut.app.ai.CloudGate
+import com.tetherlut.app.ai.KeystoreSecretStore
+import com.tetherlut.app.ai.NetworkMonitor
+import com.tetherlut.app.ai.SecretStore
+import com.tetherlut.app.ai.UrlConnectionTransport
+import com.tetherlut.edit.ai.GeminiClient
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.tetherlut.app.beauty.AnalysisRepository
 import com.tetherlut.app.beauty.BitmapInpaintOpener
 import com.tetherlut.app.beauty.FaceAnalyzer
@@ -127,6 +137,25 @@ class TetherApp : Application() {
             log = ::log,
         )
     }
+
+    /** Khóa API Gemini mã hóa bằng Keystore (`files/ai/key.bin`). */
+    val secretStore: SecretStore by lazy { KeystoreSecretStore(File(filesDir, "ai/key.bin"), ::log) }
+
+    /** Cấu hình model + số lượt gọi (`files/ai/`). */
+    val aiStore: AiStore by lazy { AiStore(File(filesDir, "ai"), ::log) }
+
+    val network: NetworkMonitor by lazy { NetworkMonitor(this) }
+
+    /** Cổng kiểm tra trước mỗi nút cloud (khóa, mạng, giới hạn tháng). */
+    val cloudGate: CloudGate by lazy { CloudGate(secretStore, aiStore, network.online, ::today) }
+
+    /** Gemini REST; mỗi yêu cầu gửi đi được đếm một lượt, kể cả khi lỗi. */
+    val gemini: GeminiClient by lazy {
+        GeminiClient(UrlConnectionTransport(), { secretStore.read() }, { aiStore.recordCall(today()) })
+    }
+
+    /** Ngày địa phương "yyyy-MM-dd". */
+    fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     /** Kho mảnh vá của một Buổi (`<buổi>/patches/<photoId>/<patchId>.tlp`). */
     fun patchStore(sessionId: String): PatchStore = PatchStore(store.sessionDir(sessionId), ::log)

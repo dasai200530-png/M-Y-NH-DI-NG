@@ -43,6 +43,12 @@ import com.tetherlut.BuildConfig
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.logo.LogoPainter
+import com.tetherlut.edit.ai.AiConfig
+import com.tetherlut.edit.ai.UsageCounter
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.tetherlut.edit.logo.LogoPosition
 import com.tetherlut.edit.store.Cleanup
 import com.tetherlut.edit.store.LogoSettings
@@ -147,6 +153,9 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
             LogoSection(app)
             HorizontalDivider()
 
+            AiSection(app)
+            HorizontalDivider()
+
             Text(gpu ?: stringResource(R.string.gpu_checking))
             Button(onClick = {
                 app.log("UI: chia sẻ log")
@@ -165,7 +174,106 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
     }
 }
 
-/** Mục "Logo / chữ ký": chọn PNG, xem thử trên ảnh mẫu xám 3:2, vị trí, kích thước, độ đậm, lề, công tắc. */
+/**
+ * Mục "AI (Gemini)". Khóa gõ vào chỉ giữ trong `remember` (không `rememberSaveable`), xóa ngay sau khi lưu;
+ * trạng thái chỉ hiện 4 ký tự cuối.
+ */
+@Composable
+private fun AiSection(app: TetherApp) {
+    var keyInput by remember { mutableStateOf("") }
+    var last4 by remember { mutableStateOf<String?>(null) }
+    var keyError by remember { mutableStateOf(false) }
+    var suggestModel by remember { mutableStateOf("") }
+    var imageModel by remember { mutableStateOf("") }
+    var limitText by remember { mutableStateOf("") }
+    val usage by app.aiStore.usage.collectAsState()
+    val config = remember { app.aiStore.config() }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { last4 = app.secretStore.read()?.takeLast(4) }
+        suggestModel = config.suggestModel
+        imageModel = config.imageModel
+        limitText = config.monthlyLimit.toString()
+    }
+
+    Text(stringResource(R.string.ai_title), style = MaterialTheme.typography.titleMedium)
+    Text(
+        last4?.let { stringResource(R.string.ai_key_present, it) } ?: stringResource(R.string.ai_key_absent),
+    )
+    OutlinedTextField(
+        value = keyInput,
+        onValueChange = { keyInput = it; keyError = false },
+        label = { Text(stringResource(R.string.ai_key_label)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (keyError) Text(stringResource(R.string.ai_key_save_failed), color = MaterialTheme.colorScheme.error)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(enabled = keyInput.isNotBlank(), onClick = {
+            val key = keyInput.trim()
+            keyInput = ""
+            if (key.isEmpty()) return@Button
+            app.log("UI: lưu khóa AI")
+            app.scope.launch(Dispatchers.IO) {
+                try {
+                    app.secretStore.write(key)
+                    last4 = key.takeLast(4)
+                    keyError = false
+                } catch (e: Exception) {
+                    app.log("Lưu khóa AI lỗi: ${e.javaClass.simpleName}")
+                    keyError = true
+                }
+            }
+        }) { Text(stringResource(R.string.ai_key_save)) }
+        Button(enabled = last4 != null, onClick = {
+            app.log("UI: xóa khóa AI")
+            app.scope.launch(Dispatchers.IO) {
+                app.secretStore.clear()
+                last4 = null
+            }
+        }) { Text(stringResource(R.string.ai_key_clear)) }
+    }
+
+    OutlinedTextField(
+        value = suggestModel,
+        onValueChange = { suggestModel = it },
+        label = { Text(stringResource(R.string.ai_model_suggest)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = imageModel,
+        onValueChange = { imageModel = it },
+        label = { Text(stringResource(R.string.ai_model_image)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = limitText,
+        onValueChange = { limitText = it.filter(Char::isDigit).take(6) },
+        label = { Text(stringResource(R.string.ai_monthly_limit)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Button(onClick = {
+        app.log("UI: lưu cài đặt AI")
+        val limit = limitText.toIntOrNull() ?: AiConfig().monthlyLimit
+        val saved = AiConfig(suggestModel, imageModel, limit).sanitized()
+        app.scope.launch(Dispatchers.IO) { app.aiStore.setConfig(saved) }
+        suggestModel = saved.suggestModel
+        imageModel = saved.imageModel
+        limitText = saved.monthlyLimit.toString()
+    }) { Text(stringResource(R.string.ai_save_config)) }
+
+    val view = UsageCounter.view(usage, app.today())
+    Text(stringResource(R.string.ai_usage, view.dayCount, view.monthCount, limitText.toIntOrNull() ?: config.monthlyLimit))
+    Text(stringResource(R.string.ai_note), style = MaterialTheme.typography.bodySmall)
+}
+
+/** Mục "Logo / chữ ký":chọn PNG, xem thử trên ảnh mẫu xám 3:2, vị trí, kích thước, độ đậm, lề, công tắc. */
 @Composable
 private fun LogoSection(app: TetherApp) {
     val context = LocalContext.current
