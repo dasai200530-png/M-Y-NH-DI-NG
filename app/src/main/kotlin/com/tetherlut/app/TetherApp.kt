@@ -4,6 +4,12 @@ import android.app.Application
 import android.os.Build
 import com.tetherlut.BuildConfig
 import com.tetherlut.app.ai.AiStore
+import com.tetherlut.app.ai.BackgroundFailure
+import com.tetherlut.app.ai.BackgroundRunner
+import com.tetherlut.app.ai.PersonSource
+import com.tetherlut.app.beauty.BackgroundSources
+import com.tetherlut.app.beauty.BeautyNeeds
+import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.ai.CloudGate
 import com.tetherlut.app.ai.KeystoreSecretStore
 import com.tetherlut.app.ai.NetworkMonitor
@@ -49,6 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -171,6 +178,26 @@ class TetherApp : Application() {
 
     /** Xóa vật thể (PatchMatch); chạy ở `Dispatchers.Default`, hủy được. */
     val inpaint: InpaintRunner by lazy { InpaintRunner(::patchStore, BitmapInpaintOpener, ::log) }
+
+    /** Đổi nền / xóa nền trên máy, tùy chọn hòa ánh sáng nền bằng Gemini; mặt nạ người cùng nguồn với Xóa phông. */
+    val background: BackgroundRunner by lazy {
+        BackgroundRunner(
+            storeFor = ::patchStore,
+            person = { req ->
+                val (analysis, category) = analysis.get(req.sessionId, req.photoId, req.original)
+                    ?: throw BackgroundFailure("Không phân tích được ảnh này")
+                BeautyNeeds.personMask(null, analysis, category)?.let {
+                    val (w, h) = ImageLoader.orientedSize(req.original) ?: (analysis.imageW to analysis.imageH)
+                    PersonSource(w, h, it)
+                }
+            },
+            gallery = { uri, pw, ph -> BackgroundSources.galleryImage(contentResolver, uri, pw, ph) },
+            photo = { req, w, h -> BackgroundSources.photoPixels(req, w, h, patchStore(req.sessionId), ::log) },
+            fillerFor = ::geminiFiller,
+            gate = { withContext(Dispatchers.IO) { cloudGate.check() } },
+            log = ::log,
+        )
+    }
 
     /** Dựng ảnh đã chỉnh từ ảnh gốc (ô của ảnh ghép; phân tích làm đẹp khi Lưu). */
     val photoRenderer: PhotoRenderer by lazy { PhotoRenderer(this) }

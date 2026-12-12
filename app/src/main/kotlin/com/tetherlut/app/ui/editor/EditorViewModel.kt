@@ -10,6 +10,9 @@ import androidx.lifecycle.viewModelScope
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.ai.AiFailure
+import com.tetherlut.app.ai.BackgroundChoice
+import com.tetherlut.app.ai.BackgroundRequest
+import com.tetherlut.app.ai.BackgroundResult
 import com.tetherlut.app.ai.CloudDecision
 import com.tetherlut.app.ai.GateResult
 import com.tetherlut.app.ai.RunToken
@@ -352,10 +355,16 @@ private fun beautyPart(p: EditParams): EditParams = EditParams(
     null, Adjust.beauty.associateWith { p[it] }, p.faces, p.people, p.legStart, p.pushes, p.restores,
 )
 
-enum class AiRun { SUGGEST, ALL, FILL }
+enum class AiRun { SUGGEST, ALL, FILL, BACKGROUND }
+
+/** Việc đang làm của "Đổi nền": nhận diện người (phân tích) rồi dựng/hòa nền. */
+enum class BgPhase { PERSON, COMPOSE }
 
 /** Một lần "AI thành phẩm" đang chờ xác nhận giới hạn: chế độ và mặt nạ (lưới ảnh xem trước). */
 class PendingFill(val mode: GenerativeMode, val mask: InpaintMask)
+
+/** Một lần "Đổi nền + ☁ Hòa ánh sáng" đang chờ xác nhận giới hạn. */
+class PendingBackground(val choice: BackgroundChoice)
 
 /** Mảnh vá AI thành phẩm vừa thêm vào ảnh [photoId] (để "So sánh" và "Bỏ"). */
 data class LastFill(val photoId: String, val patchId: String)
@@ -367,6 +376,7 @@ data class LimitAsk(
     val all: Boolean,
     val clothes: Boolean,
     val fill: PendingFill? = null,
+    val background: PendingBackground? = null,
     /** Hỏi giữa "AI làm hết", trước lần gọi quần áo; trả lời qua [EditorViewModel.confirmLimit]/[EditorViewModel.dismissLimit]. */
     val step: Boolean = false,
 )
@@ -380,6 +390,7 @@ data class AiUi(
     val running: AiRun? = null,
     val limitAsk: LimitAsk? = null,
     val lastFill: LastFill? = null,
+    val bgPhase: BgPhase? = null,
 )
 
 data class LutSnapshot(val groups: List<LutGroup>, val entries: List<LutEntry>)
@@ -750,6 +761,10 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             clothesAnswer?.complete(true)
             return
         }
+        ask.background?.let {
+            startBackground(it.choice, cloud = true, confirmedLimit = true)
+            return
+        }
         val fill = ask.fill
         if (fill != null) startFill(fill.mode, fill.mask, confirmedLimit = true) else startAi(ask.all, ask.clothes, confirmedLimit = true)
     }
@@ -1090,6 +1105,53 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         _compareHide.value = if (on && last != null && last.photoId == _photoId.value) last.patchId else null
     }
 
+    // ---- Đổi nền / xóa nền (Task 8) ----
+
+    /**
+     * Đổi nền bằng [choice] (nền dựng sẵn; "Xóa nền" = Trắng; hoặc ảnh trong máy). [cloud] = ô "☁ Hòa ánh sáng nền" đã
+     * tick (chỉ khi thợ bấm; cổng chặn thì vẫn áp nền trên máy kèm lý do; chạm giới hạn thì hỏi trước). Kết quả là một
+     * mảnh vá toàn khung (một bước hoàn tác), có "So sánh" và "Bỏ" như AI thành phẩm.
+     */
+    fun aiBackground(choice: BackgroundChoice, cloud: Boolean) = startBackground(choice, cloud, confirmedLimit = false)
+
+    private fun startBackground(choice: BackgroundChoice, cloud: Boolean, confirmedLimit: Boolean) {
+        if (target != EditTarget.PHOTO || _ai.value.running != null) return
+        val pid = _photoId.value
+        val photo = session.value?.photos?.get(pid) ?: return
+        val original = File(app.store.sessionDir(sessionId), photo.file)
+        val token = aiRuns.begin()
+        _ai.update { it.copy(running = AiRun.BACKGROUND, bgPhase = BgPhase.PERSON) }
+        aiJob = viewModelScope.launch(safe) {
+            try {
+                // Chưa có phân tích → chạy trước (vòng quay "Đang nhận diện người…"); đã có thì trả ngay từ bộ nhớ đệm.
+                app.analysis.get(sessionId, pid, original)
+                if (!aiRuns.isCurrent(token)) return@launch
+                _ai.update { it.copy(bgPhase = BgPhase.COMPOSE) }
+                val existing = session.value?.photos?.get(pid)?.layer?.patches.orEmpty()
+                app.log("UI: đổi nền ảnh $pid (${if (choice is BackgroundChoice.BuiltIn) choice.bg.id else "ảnh trong máy"}${if (cloud) ", hòa ánh sáng" else ""})")
+                when (val r = app.background.run(BackgroundRequest(sessionId, pid, original, existing), choice, cloud, confirmedLimit)) {
+                    is BackgroundResult.Done -> {
+                        repo.update(sessionId) { s -> if (pid in s.photos) SessionOps.addPatch(s, pid, r.ref) else s }
+                        _patchAdded.tryEmit(r.ref.id)
+                        if (aiRuns.isCurrent(token)) _ai.update { it.copy(lastFill = LastFill(pid, r.ref.id)) }
+                        r.notice?.let { _aiMessages.tryEmit(it) }
+                    }
+                    is BackgroundResult.Failed -> _aiMessages.tryEmit(r.message)
+                    is BackgroundResult.AskLimit -> if (aiRuns.isCurrent(token)) {
+                        _ai.update {
+                            it.copy(limitAsk = LimitAsk(r.used, r.limit, all = false, clothes = false, background = PendingBackground(choice)))
+                        }
+                    }
+                }
+            } finally {
+                // Mảnh đã ghi vào lớp (hoặc bị hủy giữa chừng) không còn "đang vá": phần không được tham chiếu sẽ được dọn.
+                app.background.inFlight.forEach(app.background::release)
+                if (aiRuns.isCurrent(token)) _ai.update { it.copy(running = null, bgPhase = null) }
+                refreshGate()
+            }
+        }
+    }
+
     /** Hủy lần xóa vật thể đang chạy (không để lại tệp). */
     fun cancelInpaint() {
         inpaintJob?.cancel()
@@ -1229,7 +1291,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val patches = app.patchStore(sessionId)
         for (pid in photoIds) {
             val photo = s.photos[pid] ?: continue
-            patches.deleteUnreferenced(pid, PatchLayers.keepIds(photo, app.inpaint.inFlight))
+            patches.deleteUnreferenced(pid, PatchLayers.keepIds(photo, app.inpaint.inFlight + app.background.inFlight))
         }
     }
 

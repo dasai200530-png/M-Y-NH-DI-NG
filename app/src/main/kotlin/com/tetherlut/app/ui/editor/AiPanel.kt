@@ -1,6 +1,20 @@
 package com.tetherlut.app.ui.editor
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.tetherlut.app.ai.BackgroundChoice
+import com.tetherlut.edit.background.Backgrounds
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -101,7 +115,12 @@ fun AiPanel(vm: EditorViewModel, tools: ToolState, image: PreviewImage?) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.ai_asking), modifier = Modifier.weight(1f))
+                val label = when {
+                    ai.running != AiRun.BACKGROUND -> R.string.ai_asking
+                    ai.bgPhase == BgPhase.PERSON -> R.string.ai_bg_detecting
+                    else -> R.string.ai_bg_working
+                }
+                Text(stringResource(label), modifier = Modifier.weight(1f))
                 TextButton(onClick = vm::cancelAi) { Text(stringResource(R.string.ai_cancel)) }
             }
         } else if (cards.isEmpty()) {
@@ -127,7 +146,12 @@ fun AiPanel(vm: EditorViewModel, tools: ToolState, image: PreviewImage?) {
         if (cards.isNotEmpty()) {
             TextButton(onClick = vm::aiDiscard, enabled = ai.applied != null && !running) { Text(stringResource(R.string.ai_discard)) }
         }
-        FillSection(vm, tools, image, ai, session?.photos?.get(photoId), canCall, brushMode.takeIf { tools.tool == BrushTool.ERASE }) { brushMode = it }
+        val photo = session?.photos?.get(photoId)
+        FillSection(vm, tools, image, ai, canCall, brushMode.takeIf { tools.tool == BrushTool.ERASE }) { brushMode = it }
+        if (vm.target == EditTarget.PHOTO) {
+            BackgroundSection(vm, ai, reason == null && gate != null)
+            CompareRow(vm, ai, photo)
+        }
     }
 
     if (confirmAll) {
@@ -169,7 +193,6 @@ private fun FillSection(
     tools: ToolState,
     image: PreviewImage?,
     ai: AiUi,
-    photo: Photo?,
     canCall: Boolean,
     brushMode: GenerativeMode?,
     setBrushMode: (GenerativeMode?) -> Unit,
@@ -220,7 +243,12 @@ private fun FillSection(
     if (ai.running == AiRun.FILL) {
         Text(stringResource(R.string.ai_fill_working), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
     }
-    // Chỉ khi mảnh AI vừa thêm vẫn còn trong lớp ảnh (hoàn tác/bỏ xong thì ẩn).
+}
+
+/** "So sánh trước/sau" và "Bỏ" cho mảnh AI/đổi nền vừa thêm; chỉ khi mảnh vẫn còn trong lớp ảnh (hoàn tác/bỏ xong thì ẩn). */
+@Composable
+private fun CompareRow(vm: EditorViewModel, ai: AiUi, photo: Photo?) {
+    val running = ai.running != null
     val last = ai.lastFill
     if (last != null && photo?.layer?.patches?.any { it.id == last.patchId } == true) {
         val source = remember { MutableInteractionSource() }
@@ -234,6 +262,61 @@ private fun FillSection(
             TextButton(enabled = !running, onClick = vm::aiRemoveFill) { Text(stringResource(R.string.ai_fill_remove)) }
         }
     }
+}
+
+/**
+ * "Đổi nền": 6 nền dựng sẵn, "Ảnh trong máy…" (Photo Picker) và "Xóa nền" (= Trắng). Ô "☁ Hòa ánh sáng nền bằng AI"
+ * mặc định tắt; chỉ khi tick thì lần đổi nền này mới gửi ảnh đã ghép lên Gemini. Chưa có khóa/mất mạng → ô mờ (lý do ở
+ * đầu tab) nhưng đổi nền trên máy vẫn chạy.
+ */
+@Composable
+private fun BackgroundSection(vm: EditorViewModel, ai: AiUi, cloudAvailable: Boolean) {
+    var cloudChecked by rememberSaveable { mutableStateOf(false) }
+    val cloud = cloudChecked && cloudAvailable
+    val cloudNow by rememberUpdatedState(cloud)
+    val running = ai.running != null
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.aiBackground(BackgroundChoice.Gallery(uri.toString()), cloudNow)
+    }
+    Text(stringResource(R.string.ai_bg_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+    Text(stringResource(R.string.ai_bg_hint), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+    Backgrounds.builtIn.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { bg ->
+                Column(
+                    Modifier.weight(1f).clickable(enabled = !running) { vm.aiBackground(BackgroundChoice.BuiltIn(bg), cloud) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(36.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Brush.verticalGradient(listOf(Color(bg.top), Color(bg.bottom)))),
+                    )
+                    Text(bg.nameVi, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            enabled = !running,
+            modifier = Modifier.weight(1f),
+            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        ) { Text(stringResource(R.string.ai_bg_gallery), maxLines = 1) }
+        OutlinedButton(
+            enabled = !running,
+            modifier = Modifier.weight(1f),
+            onClick = { vm.aiBackground(BackgroundChoice.BuiltIn(Backgrounds.remove), cloud) },
+        ) { Text(stringResource(R.string.ai_bg_remove), maxLines = 1) }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = cloud, enabled = cloudAvailable && !running, onCheckedChange = { cloudChecked = it })
+        Icon(CloudOutlined, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.ai_bg_cloud), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    }
+    if (cloud) Text(stringResource(R.string.ai_bg_cloud_hint), style = MaterialTheme.typography.bodySmall)
 }
 
 /** Xác nhận "AI làm hết": nói rõ sẽ gửi ảnh thu nhỏ; ô quần áo gửi thêm vùng quần áo. */
