@@ -21,9 +21,13 @@ import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
+import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.beauty.BeautyPlan
 import com.tetherlut.edit.beauty.BeautyPlanner
+import com.tetherlut.edit.beauty.CategoryMask
+import com.tetherlut.edit.beauty.PhotoAnalysis
+import com.tetherlut.edit.beauty.PersonMask
 import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
@@ -77,7 +81,8 @@ class Thumbnails(private val app: TetherApp) {
         ) {
             app.analysis.get(session.id, photoId, File(app.store.sessionDir(session.id), photo.file), needBodies = true)
         }
-        val analysisKey = if (hasBeauty) app.analysis.cachedKey(session.id, photoId) else null
+        // Làm đẹp hoặc Xóa phông (mặt nạ người) cần kết quả phân tích đã có; hiệu ứng khác thì không.
+        val analysisKey = if (BeautyNeeds.needAnalysis(params)) app.analysis.cachedKey(session.id, photoId) else null
         val (key, lut) = app.withLuts { l -> RenderKeys.of(params, l.entries) { analysisKey } to params.lutId?.let { l.get(it) } }
         val dir = File(app.store.sessionDir(session.id), "thumbs")
         val file = File(dir, "${photoId}_${sha16(key)}.jpg")
@@ -89,19 +94,22 @@ class Thumbnails(private val app: TetherApp) {
                 memory.put(file.path, cached)
                 return@withPermit cached
             }
-            val beauty = analysisKey?.let { beautyPlan(session.id, photoId, params) }
-            // Khóa có làm đẹp mà không dựng được kế hoạch: chỉ hiện bản chỉnh màu, không cache dưới khóa làm đẹp
-            // (cả đĩa lẫn bộ nhớ), để lần sau thử lại.
-            val cacheable = analysisKey == null || beauty != null
-            val bmp = render(session.id, photoId, File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, file.takeIf { cacheable })
+            val analysis = analysisKey?.let { app.analysis.cached(session.id, photoId) }
+            val beauty = if (hasBeauty) analysis?.let { beautyPlan(photoId, it, params) } else null
+            val wantsBg = params[Adjust.BG_BLUR] != 0f
+            val person = if (wantsBg) analysis?.let { (a, m) -> BeautyNeeds.personMask(beauty, a, m) } else null
+            // Khóa có làm đẹp / xóa phông mà không dựng được kế hoạch / mặt nạ: chỉ hiện bản thiếu phần đó, không cache
+            // dưới khóa có phân tích (cả đĩa lẫn bộ nhớ), để lần sau thử lại.
+            val cacheable = analysisKey == null || ((!hasBeauty || beauty != null) && (!wantsBg || person != null))
+            val bmp = render(session.id, photoId, File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, person, file.takeIf { cacheable })
             if (bmp != null && cacheable) memory.put(file.path, bmp)
             bmp
         }
     }
 
     /** Kế hoạch làm đẹp từ kết quả phân tích đã lưu; lỗi → null (ảnh thu nhỏ chỉ chỉnh màu). */
-    private fun beautyPlan(sessionId: String, photoId: String, params: EditParams): BeautyPlan? = try {
-        app.analysis.cached(sessionId, photoId)?.let { (analysis, mask) -> BeautyPlanner.plan(analysis, mask, params) }
+    private fun beautyPlan(photoId: String, analysis: Pair<PhotoAnalysis, CategoryMask>, params: EditParams): BeautyPlan? = try {
+        BeautyPlanner.plan(analysis.first, analysis.second, params)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
@@ -116,6 +124,7 @@ class Thumbnails(private val app: TetherApp) {
         params: EditParams,
         lut: CubeLut?,
         beauty: BeautyPlan?,
+        person: PersonMask?,
         target: File?,
     ): Bitmap? {
         // Mảnh vá dán lên ảnh đã xoay và thu nhỏ, trước lượt dựng.
@@ -124,14 +133,14 @@ class Thumbnails(private val app: TetherApp) {
             photoId, params.patches, app.patchStore(sessionId), app::log,
         ).bitmap
         val out = try {
-            app.renderer().render(src, RenderInput(params, lut, beauty))
+            app.renderer().render(src, RenderInput(params, lut, beauty, person))
         } catch (e: CancellationException) {
             src.recycle()
             throw e
         } catch (e: Exception) {
             logOnce("Dựng ảnh thu nhỏ lỗi: $e")
             // Làm đẹp lỗi: thử chỉ chỉnh màu; GPU hỏng hẳn: vẫn hiện ảnh gốc thu nhỏ. Không ghi cache đĩa.
-            return if (beauty == null) src else colorOnly(src, params, lut)
+            return if (beauty == null && person == null) src else colorOnly(src, params, lut)
         }
         src.recycle()
         target?.let { write(out, it) }

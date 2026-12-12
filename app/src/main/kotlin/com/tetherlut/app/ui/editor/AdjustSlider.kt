@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -41,6 +44,7 @@ fun AdjustSlider(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    labelExtra: (@Composable () -> Unit)? = null,
 ) {
     val press by rememberUpdatedState(onPress)
     val tap by rememberUpdatedState(onTap)
@@ -59,14 +63,19 @@ fun AdjustSlider(
                 )
             },
     ) {
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 adjust.labelVi,
                 color = textColor,
                 fontWeight = if (overridden) FontWeight.Bold else FontWeight.Normal,
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
+                modifier = if (labelExtra == null) Modifier.weight(1f) else Modifier,
             )
+            if (labelExtra != null) {
+                Spacer(Modifier.width(8.dp))
+                labelExtra()
+                Spacer(Modifier.weight(1f))
+            }
             Text(
                 value.roundToInt().toString(),
                 color = textColor,

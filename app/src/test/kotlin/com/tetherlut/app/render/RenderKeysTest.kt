@@ -59,6 +59,26 @@ class RenderKeysTest {
     }
 
     @Test
+    fun `chi co hat thi khong doc phan tich va khoa nhu truoc`() {
+        val p = EditParams(null, mapOf(Adjust.GRAIN to 50f))
+        var asked = 0
+        val key = RenderKeys.of(p, luts) { asked++; "v1-abc" }
+        assertEquals(RenderKey.of(p, null), key)
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun `xoa phong doc khoa phan tich nhu lam dep`() {
+        val p = EditParams(null, mapOf(Adjust.BG_BLUR to 30f))
+        var asked = 0
+        val key = RenderKeys.of(p, luts) { asked++; "v1-abc" }
+        assertEquals(1, asked)
+        assertTrue(key.endsWith(";analysis=v1-abc"))
+        assertEquals(RenderKey.of(p, null, "v1-abc"), key)
+        assertNotEquals(key, RenderKeys.of(p, luts) { "v2-abc" })
+    }
+
+    @Test
     fun `lut khong con trong thu vien thi hash null`() {
         val p = EditParams("gone", emptyMap())
         assertEquals(RenderKey.of(p, null), RenderKeys.of(p, luts) { null })

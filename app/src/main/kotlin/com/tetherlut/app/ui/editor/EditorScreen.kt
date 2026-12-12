@@ -182,18 +182,18 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_color)) })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_adjust)) })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.tab_beauty), maxLines = 1) })
-                listOf(R.string.tab_effects, R.string.tab_ai).forEach { label ->
-                    Tab(selected = false, enabled = false, onClick = {}, text = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(label), maxLines = 1, fontSize = 12.sp)
-                            Text(stringResource(R.string.coming_soon), maxLines = 1, fontSize = 10.sp)
-                        }
-                    })
-                }
+                Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.tab_effects), maxLines = 1) })
+                Tab(selected = false, enabled = false, onClick = {}, text = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.tab_ai), maxLines = 1, fontSize = 12.sp)
+                        Text(stringResource(R.string.coming_soon), maxLines = 1, fontSize = 10.sp)
+                    }
+                })
             }
             when (tab) {
                 0 -> ColorTab(vm, s, photoId, p, preview, onOpenLuts)
                 2 -> BeautyPanel(vm, s, photoId, p, faceScan, face, person, tools, preview?.takeIf { it.photoId == photoId })
+                3 -> EffectsPanel(vm, s, photoId, p)
                 else -> Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                     Adjust.color.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
                 }
@@ -264,8 +264,16 @@ private fun ColorTab(vm: EditorViewModel, s: Session, photoId: String, p: EditPa
 }
 
 @Composable
-private fun SliderFor(vm: EditorViewModel, s: Session, photoId: String, p: EditParams, a: Adjust) {
+internal fun SliderFor(
+    vm: EditorViewModel,
+    s: Session,
+    photoId: String,
+    p: EditParams,
+    a: Adjust,
+    labelExtra: (@Composable () -> Unit)? = null,
+) {
     AdjustSlider(
+        labelExtra = labelExtra,
         adjust = a,
         value = p[a],
         overridden = runCatching { EditorLogic.isOverridden(s, vm.target, photoId, a) }.getOrDefault(false),
@@ -340,7 +348,11 @@ private fun PreviewSurface(
     val beauty = state?.beauty?.takeIf { it.photoId == image?.photoId }?.plan
     // I2: khi tô vùng xóa, xem trước không kèm làm đẹp (nét đỏ nằm trên toạ độ gốc mà InpaintRunner dùng).
     val previewBeauty = BrushLogic.previewBeauty(beauty, tools.tool)
-    LaunchedEffect(state, previewBeauty) { state?.let { renderer.setInput(RenderInput(it.params, it.lut, previewBeauty)) } }
+    // Mặt nạ người (Xóa phông) cũng chỉ cho đúng ảnh của nó.
+    val person = state?.takeIf { it.beauty?.photoId == image?.photoId }?.person
+    LaunchedEffect(state, previewBeauty, person) {
+        state?.let { renderer.setInput(RenderInput(it.params, it.lut, previewBeauty, person)) }
+    }
     val swipe by rememberUpdatedState(onSwipe)
     // Phóng/dời của chế độ công cụ: gửi cho renderer (zoom về 1 khi thoát công cụ).
     LaunchedEffect(tools.zoom, tools.panX, tools.panY) { renderer.setViewport(tools.zoom, tools.panX, tools.panY) }

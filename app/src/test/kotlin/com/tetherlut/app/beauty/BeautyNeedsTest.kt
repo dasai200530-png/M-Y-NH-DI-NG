@@ -39,4 +39,14 @@ class BeautyNeedsTest {
     fun `mo muc Dang thi can dang du chua co gia tri`() {
         assertTrue(BeautyNeeds.needBodies(EditParams.DEFAULT, bodiesSectionOpen = true))
     }
+
+    @Test
+    fun `needAnalysis dung khi chi co xoa phong hoac lam dep, sai khi chi co hat`() {
+        assertFalse(BeautyNeeds.needAnalysis(EditParams.DEFAULT))
+        assertTrue(BeautyNeeds.needAnalysis(p(Adjust.BG_BLUR to 20f)))
+        assertFalse(BeautyNeeds.needAnalysis(p(Adjust.GRAIN to 50f)))
+        assertFalse(BeautyNeeds.needAnalysis(p(Adjust.BLOOM to 30f, Adjust.VIGNETTE to -20f, Adjust.BW to 100f)))
+        assertTrue(BeautyNeeds.needAnalysis(p(Adjust.SKIN_SMOOTH to 30f)))
+        assertTrue(BeautyNeeds.needAnalysis(p(Adjust.GRAIN to 50f, Adjust.BG_BLUR to 5f)))
+    }
 }

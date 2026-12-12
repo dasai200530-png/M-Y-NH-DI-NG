@@ -1,5 +1,6 @@
 package com.tetherlut.app.render
 
+import com.tetherlut.app.beauty.BeautyNeeds
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.AdjustGroup
 import com.tetherlut.edit.EditParams
@@ -24,12 +25,13 @@ object RenderKeys {
             p.pushes.isNotEmpty() || p.restores.isNotEmpty()
 
     /**
-     * `RenderKey.of(p, hash LUT, khóa phân tích)`. [analysisKey] chỉ được gọi khi có làm đẹp (nên ảnh chỉ chỉnh màu
-     * không phải đọc kết quả phân tích, và khóa của chúng giữ như kế hoạch 2).
+     * `RenderKey.of(p, hash LUT, khóa phân tích)`. [analysisKey] chỉ được gọi khi cần phân tích
+     * ([BeautyNeeds.needAnalysis]: có làm đẹp hoặc Xóa phông), nên ảnh chỉ chỉnh màu hay chỉ có hiệu ứng khác không
+     * phải đọc kết quả phân tích, và khóa của chúng giữ như trước.
      */
     fun of(p: EditParams, luts: List<LutEntry>, analysisKey: () -> String?): String {
         val lutHash = p.lutId?.let { id -> luts.firstOrNull { it.id == id }?.contentHash }
-        return RenderKey.of(p, lutHash, if (hasBeauty(p)) analysisKey() else null)
+        return RenderKey.of(p, lutHash, if (BeautyNeeds.needAnalysis(p)) analysisKey() else null)
     }
 
     /** Khóa hiện tại của ảnh [photoId] (thông số hiệu lực đủ ba bậc). */

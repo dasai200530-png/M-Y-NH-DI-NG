@@ -19,6 +19,7 @@ import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.beauty.PersonMask
 import com.tetherlut.edit.inpaint.PatchStore
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.render.ExportSizing
@@ -77,7 +78,8 @@ class PhotoExporter(
     /**
      * Xuất [photo] với [params] và kế hoạch làm đẹp [beauty] (null = không làm đẹp) dựng từ kết quả phân tích có
      * khóa [analysisKey]. Nếu lượt làm đẹp lỗi khi dựng, ảnh được dựng lại không làm đẹp và
-     * [ExportResult.beautyDropped] = true (khóa ghi lại khi đó không có khóa phân tích).
+     * [ExportResult.beautyDropped] = true (khóa ghi lại khi đó không có khóa phân tích). [person] = mặt nạ người cho
+     * Xóa phông (null = bỏ qua xóa phông); [analysisKey] có khi đã có kết quả phân tích, dù chỉ để xóa phông.
      */
     suspend fun save(
         session: Session,
@@ -85,7 +87,8 @@ class PhotoExporter(
         params: EditParams,
         beauty: BeautyPlan? = null,
         analysisKey: String? = null,
-    ): ExportResult = exportGate.withLock { saveLocked(session, photo, params, beauty, analysisKey) }
+        person: PersonMask? = null,
+    ): ExportResult = exportGate.withLock { saveLocked(session, photo, params, beauty, analysisKey, person) }
 
     private suspend fun saveLocked(
         session: Session,
@@ -93,6 +96,7 @@ class PhotoExporter(
         params: EditParams,
         beauty: BeautyPlan?,
         analysisKey: String?,
+        person: PersonMask?,
     ): ExportResult {
         val original = File(store.sessionDir(session.id), photo.file)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
@@ -131,14 +135,14 @@ class PhotoExporter(
             }
             val rendered: Bitmap = try {
                 try {
-                    renderer.render(src, RenderInput(params, lut, beauty))
+                    renderer.render(src, RenderInput(params, lut, beauty, person))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
                     if (beauty == null || beauty.isIdentity) throw t
                     log("Lưu ${photo.displayName}: lượt làm đẹp lỗi, lưu không làm đẹp: $t")
                     beautyDropped = true
-                    renderer.render(src, RenderInput(params, lut, null))
+                    renderer.render(src, RenderInput(params, lut, null, person))
                 }
             } finally {
                 src.recycle()
@@ -163,7 +167,7 @@ class PhotoExporter(
                 rendered.recycle()
             }
             val uri = withContext(Dispatchers.IO) { writeToMediaStore(session, photo, tmp) }
-            val renderKey = RenderKeys.of(params, luts.entries) { if (beautyDropped || beauty == null) null else analysisKey }
+            val renderKey = RenderKeys.of(params, luts.entries) { if (beautyDropped) null else analysisKey }
             val info = SavedInfo(uri.toString(), renderKey, System.currentTimeMillis())
             log("Đã lưu ${photo.displayName} -> $uri")
             return ExportResult(info, downscaled, beautyDropped)
