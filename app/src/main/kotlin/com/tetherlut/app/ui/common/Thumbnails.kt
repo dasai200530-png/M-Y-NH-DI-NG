@@ -100,7 +100,7 @@ class Thumbnails(private val app: TetherApp) {
             val person = if (wantsBg) analysis?.let { (a, m) -> BeautyNeeds.personMask(beauty, a, m) } else null
             // Khóa có làm đẹp / xóa phông mà không dựng được kế hoạch / mặt nạ: chỉ hiện bản thiếu phần đó, không cache
             // dưới khóa có phân tích (cả đĩa lẫn bộ nhớ), để lần sau thử lại.
-            val cacheable = analysisKey == null || ((!hasBeauty || beauty != null) && (!wantsBg || person != null))
+            val cacheable = analysisKey == null || ((!hasBeauty || beauty != null) && (!wantsBg || analysis != null))
             val bmp = render(session.id, photoId, File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, person, file.takeIf { cacheable })
             if (bmp != null && cacheable) memory.put(file.path, bmp)
             bmp

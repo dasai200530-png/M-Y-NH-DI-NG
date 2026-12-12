@@ -320,6 +320,7 @@ data class PreviewState(
     val beauty: BeautyFor? = null,
     val person: PersonMask? = null,
     val analysisFailed: Boolean = false,
+    val analysisDone: Boolean = false,
 )
 
 /**
@@ -475,7 +476,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         if (p.lutId != id) return@combine null
         val mine = scan?.takeIf { it.photoId == b.photoId }
         val person = if (p[Adjust.BG_BLUR] != 0f) mine?.result?.let { (a, m) -> personFor(a, m, b.plan) } else null
-        PreviewState(p, lut, b, person, analysisFailed = mine?.status == AnalysisStatus.FAILED)
+        PreviewState(p, lut, b, person, analysisFailed = mine?.status == AnalysisStatus.FAILED, analysisDone = mine?.result != null)
     }.filterNotNull().stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /**
@@ -486,21 +487,21 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         .map { st ->
             when {
                 st == null || st.params[Adjust.BG_BLUR] == 0f -> null
-                st.person != null -> EffectsLogic.hasPerson(st.person)
-                st.analysisFailed -> false
+                st.person != null -> true
+                st.analysisFailed || st.analysisDone -> false
                 else -> null
             }
         }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    @Volatile private var personCache: Triple<Pair<PhotoAnalysis, CategoryMask>, Any?, PersonMask>? = null
+    @Volatile private var personCache: Triple<Pair<PhotoAnalysis, CategoryMask>, Any?, PersonMask?>? = null
 
     /**
      * Mặt nạ người của (phân tích, kế hoạch), dùng lại cùng một đối tượng khi chúng không đổi: PreviewRenderer so
      * sánh theo đối tượng nên không dựng lại bản nhỏ vô ích. Chỉ khác khi kế hoạch có mặt nạ da khác.
      */
-    private fun personFor(analysis: PhotoAnalysis, mask: CategoryMask, plan: BeautyPlan?): PersonMask {
+    private fun personFor(analysis: PhotoAnalysis, mask: CategoryMask, plan: BeautyPlan?): PersonMask? {
         val source: Any? = plan?.masks
         personCache?.let { (k, src, built) -> if (k.first === analysis && k.second === mask && src === source) return built }
         return BeautyNeeds.personMask(plan, analysis, mask).also { personCache = Triple(analysis to mask, source, it) }

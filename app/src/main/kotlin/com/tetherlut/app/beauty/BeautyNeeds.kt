@@ -1,6 +1,7 @@
 package com.tetherlut.app.beauty
 
 import com.tetherlut.app.render.RenderKeys
+import com.tetherlut.app.ui.editor.EffectsLogic
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.BeautyScope
 import com.tetherlut.edit.EditParams
@@ -32,8 +33,10 @@ object BeautyNeeds {
 
     /**
      * Mặt nạ người cho Xóa phông: lấy từ kế hoạch làm đẹp khi nó có mặt nạ da ([plan]), ngược lại dựng từ mặt nạ
-     * loại của phân tích. Cùng một mặt nạ cho xem trước, ảnh thu nhỏ và Lưu.
+     * loại của phân tích. Cùng một mặt nạ cho xem trước, ảnh thu nhỏ và Lưu. Trả null khi ảnh không có người
+     * ([EffectsLogic.hasPerson] sai): mặt nạ rỗng sẽ làm mờ cả khung, nên Xóa phông phải bị bỏ qua.
      */
-    fun personMask(plan: BeautyPlan?, analysis: PhotoAnalysis, category: CategoryMask): PersonMask =
-        plan?.masks?.let { PersonMask.of(it) } ?: PersonMask.from(category, analysis.imageW, analysis.imageH)
+    fun personMask(plan: BeautyPlan?, analysis: PhotoAnalysis, category: CategoryMask): PersonMask? =
+        (plan?.masks?.let { PersonMask.of(it) } ?: PersonMask.from(category, analysis.imageW, analysis.imageH))
+            .takeIf { EffectsLogic.hasPerson(it) }
 }
