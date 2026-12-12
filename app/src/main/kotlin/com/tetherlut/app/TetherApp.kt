@@ -16,6 +16,7 @@ import com.tetherlut.app.template.CollageExporter
 import com.tetherlut.app.template.TemplateStore
 import com.tetherlut.app.render.GpuSelfCheck
 import com.tetherlut.app.render.OffscreenRenderer
+import com.tetherlut.app.ui.collage.CollageThumbnails
 import com.tetherlut.app.ui.common.Thumbnails
 import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.inpaint.PatchStore
@@ -128,6 +129,9 @@ class TetherApp : Application() {
     val collageExporter: CollageExporter by lazy {
         CollageExporter(this, templates, photoRenderer, logos, settings, store, { luts.entries }, { sid, pid -> analysis.cachedKey(sid, pid) }, ::log)
     }
+
+    /** Ảnh nhỏ của mẫu và của ảnh ghép (rộng 240), giữ trong bộ nhớ. */
+    val collageThumbnails: CollageThumbnails by lazy { CollageThumbnails(this) }
 
     /** Tăng mỗi khi cài đặt logo đổi, để màn buổi tính lại "chưa lưu thay đổi". */
     val logoRevision = MutableStateFlow(0)

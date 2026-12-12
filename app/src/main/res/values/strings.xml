@@ -174,4 +174,24 @@
     <string name="favorite">Yêu thích</string>
     <string name="delete_lut_confirm">Xóa LUT này? Ảnh và cảnh đang dùng LUT này sẽ theo màu của bậc trên (cảnh hoặc công thức).</string>
     <string name="lut_deleted_done">Đã xóa LUT \"%1$s\"</string>
+
+    <!-- Ghép mẫu -->
+    <string name="btn_collage">Ghép mẫu</string>
+    <string name="collages_title">Ảnh ghép (%1$d)</string>
+    <string name="delete_collage_confirm">Xóa ảnh ghép này? Ảnh đã lưu trong thư viện ảnh vẫn được giữ.</string>
+    <string name="collage_template_gone">Mẫu đã bị xóa</string>
+    <string name="templates_title">Chọn mẫu ghép</string>
+    <string name="templates_imported">Mẫu nhập</string>
+    <string name="collage_title">Ảnh ghép</string>
+    <string name="collage_missing">Không còn ảnh ghép này hoặc mẫu của nó đã bị xóa.</string>
+    <string name="collage_pick_photo">Chọn ảnh cho ô %1$d</string>
+    <string name="collage_saved">Đã lưu ảnh ghép</string>
+    <string name="btn_template_library">Mẫu ghép</string>
+    <string name="templates_library_title">Mẫu ghép</string>
+    <string name="templates_import">Nhập mẫu (.zip)</string>
+    <string name="templates_imported_done">Đã nhập mẫu \"%1$s\"</string>
+    <string name="templates_delete_hint">Giữ một mẫu đã nhập để xóa. Mẫu dựng sẵn không xóa được.</string>
+    <string name="templates_delete_confirm">Xóa mẫu \"%1$s\"? Ảnh ghép đang dùng mẫu này sẽ không mở lại được.</string>
+    <string name="templates_guide_title">Hướng dẫn tự làm mẫu</string>
+    <string name="templates_guide_body">Gói mẫu là một tệp .zip phẳng (không có thư mục) gồm template.json và các ảnh PNG/JPG/WEBP mà mẫu dùng.\n\nTrong template.json: width và height là khổ ảnh ra (200–6000 điểm ảnh); cells là các ô ảnh (x, y, w, h là phần 0..1 của khổ, slot đánh số từ 0 liên tục, tối đa 9 ô); overlays là ảnh PNG trong suốt phủ lên ảnh (khung); shapes là hình khối; texts là chữ sửa được ({ngay} = ngày xuất, {buoi} = tên Buổi).\n\nLàm khung bằng Canva hoặc Photoshop: đặt khổ đúng width×height, chừa lỗ trong suốt ở chỗ ô ảnh rồi tải PNG nền trong suốt.\n\nGói tối đa 20 MB nén, 40 mục, mỗi ảnh tối đa 8 MB giải nén. Xem đầy đủ trong tệp docs/huong-dan-tao-mau.md của mã nguồn.</string>
 </resources>

@@ -62,6 +62,23 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
+    /**
+     * Khóa hiện tại của từng ảnh ghép (null = mẫu không còn); so với `saved.renderKey` bằng
+     * `CollageViewModelLogic.changedSinceSaved` để biết "đã đổi sau khi lưu".
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val collageKeys: StateFlow<Map<String, String?>> =
+        combine(session, app.analysis.status, app.logoRevision) { s, _, _ -> s }
+            .mapLatest { s ->
+                if (s == null) return@mapLatest emptyMap()
+                app.withLuts { }
+                s.collages.associate { c -> c.id to runCatching { app.collageExporter.currentKey(s, c) }.getOrNull() }
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun deleteCollage(collageId: String) = change { SessionOps.removeCollage(it, collageId) }
+
     private val _recipes = MutableStateFlow<List<Recipe>>(emptyList())
     val recipes: StateFlow<List<Recipe>> = _recipes.asStateFlow()
 
