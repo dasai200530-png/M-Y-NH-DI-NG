@@ -2,6 +2,7 @@ package com.tetherlut.app.ui.editor
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -386,6 +387,11 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     /** null khi thư viện LUT chưa nạp xong. */
     val luts: StateFlow<LutSnapshot?> = _luts.asStateFlow()
 
+    private val _colorMatching = MutableStateFlow(false)
+
+    /** Đang bắt chước màu từ ảnh mẫu (hiện vòng quay trên nút). */
+    val colorMatching: StateFlow<Boolean> = _colorMatching.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -614,6 +620,44 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     /** `null` = "Theo bậc trên": bỏ LUT của bậc này. */
     fun setLut(ref: LutRef?) = edit("chọn LUT ${ref ?: "theo bậc trên"}") { it.withLut(ref) }
+
+    /**
+     * Bắt chước màu từ ảnh mẫu [referenceUri] (Photo Picker): nướng LUT từ màu hai ảnh, nhập vào nhóm "Từ ảnh mẫu" và
+     * áp lên ảnh đang sửa (LUT + cường độ 100 = một bước hoàn tác). Chạy nền ([colorMatching]); lỗi → thông báo,
+     * ảnh không đổi. Một lần một việc.
+     */
+    fun matchColor(referenceUri: Uri, name: String) {
+        if (_colorMatching.value) return
+        val pid = _photoId.value
+        val photo = session.value?.photos?.get(pid) ?: return
+        val original = File(app.store.sessionDir(sessionId), photo.file)
+        _colorMatching.value = true
+        app.log("UI: bắt chước màu ảnh $pid")
+        viewModelScope.launch(safe + Dispatchers.IO) {
+            try {
+                val flow = ColorMatchFlow(
+                    decodeCurrent = { ImageLoader.decodeArgb(original, COLOR_MATCH_EDGE) },
+                    library = { app.withLuts { it } },
+                    apply = { entry ->
+                        _luts.value = app.withLuts { LutSnapshot(it.groups, it.entries) }
+                        change("bắt chước màu LUT ${entry.name} ảnh $pid") {
+                            SessionOps.edit(it, target, pid) { layer -> layer.withMatchedLut(entry.id) }
+                        }
+                    },
+                    log = app::log,
+                )
+                val message = when (flow.run({ ImageLoader.decodeArgb(app.contentResolver, referenceUri, COLOR_MATCH_EDGE) }, name)) {
+                    is ColorMatchResult.Done -> null
+                    ColorMatchResult.ReferenceUnreadable -> app.getString(R.string.color_match_ref_unreadable)
+                    ColorMatchResult.CurrentUnreadable -> app.getString(R.string.preview_load_failed)
+                    ColorMatchResult.LibraryFailed -> app.getString(R.string.color_match_failed)
+                }
+                message?.let { _messages.tryEmit(it) }
+            } finally {
+                _colorMatching.value = false
+            }
+        }
+    }
 
     /** Chạm một nhóm hiệu ứng sẵn: một mục lịch sử ở bậc đang sửa (giữ Xóa phông, xem `EffectPresets.apply`). */
     fun applyEffectPreset(preset: EffectPreset) = edit("nhóm hiệu ứng ${preset.nameVi}") { EffectPresets.apply(it, preset) }
@@ -957,6 +1001,9 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     private companion object {
         const val PREVIEW_EDGE = 2400
         const val THUMB_EDGE = 160
+
+        /** Cạnh dài của hai ảnh dùng để lấy thống kê màu khi bắt chước màu. */
+        const val COLOR_MATCH_EDGE = 512
 
         /** Chờ trước khi phân tích ảnh chưa có cache (vuốt nhanh qua ảnh thì không phân tích). */
         const val SCAN_DELAY_MS = 400L

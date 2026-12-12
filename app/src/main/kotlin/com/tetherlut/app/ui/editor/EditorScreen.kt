@@ -6,9 +6,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,18 +22,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -80,6 +88,7 @@ import com.tetherlut.edit.beauty.BeautyPlanner
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
+import java.time.LocalDateTime
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -245,6 +254,7 @@ private fun ColorTab(vm: EditorViewModel, s: Session, photoId: String, p: EditPa
             )
             TextButton(onClick = onOpenLuts) { Text(stringResource(R.string.btn_lut_library)) }
         }
+        ColorMatchButton(vm)
         LutStrip(
             groups = groups,
             entries = entries,
@@ -260,6 +270,52 @@ private fun ColorTab(vm: EditorViewModel, s: Session, photoId: String, p: EditPa
             onPick = vm::setLut,
         )
         SliderFor(vm, s, photoId, p, Adjust.LUT_STRENGTH)
+    }
+}
+
+/** Nút "Bắt chước màu từ ảnh mẫu": chọn ảnh bằng Photo Picker, hỏi tên LUT, rồi chạy nền (vòng quay khi đang chạy). */
+@Composable
+private fun ColorMatchButton(vm: EditorViewModel) {
+    val running by vm.colorMatching.collectAsState()
+    var picked by remember { mutableStateOf<Uri?>(null) }
+    var name by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            name = ColorMatchFlow.defaultNameAt(LocalDateTime.now())
+            picked = uri
+        }
+    }
+    OutlinedButton(
+        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        enabled = !running,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+    ) {
+        if (running) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(stringResource(R.string.btn_color_match))
+    }
+    picked?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text(stringResource(R.string.color_match_name_title)) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.color_match_name_label)) },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    picked = null
+                    vm.matchColor(uri, name)
+                }) { Text(stringResource(R.string.color_match_create)) }
+            },
+            dismissButton = { TextButton(onClick = { picked = null }) { Text(stringResource(R.string.dialog_cancel)) } },
+        )
     }
 }
 

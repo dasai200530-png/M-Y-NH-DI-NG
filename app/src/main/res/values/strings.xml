@@ -92,6 +92,12 @@
     <string name="guide_untested">Canon và Nikon chưa được thử trên máy thật</string>
 
     <string name="btn_lut_library">Thư viện LUT</string>
+    <string name="btn_color_match">Bắt chước màu từ ảnh mẫu</string>
+    <string name="color_match_name_title">Tên LUT mới</string>
+    <string name="color_match_name_label">Tên (để trống để dùng tên mặc định)</string>
+    <string name="color_match_create">Tạo LUT</string>
+    <string name="color_match_ref_unreadable">Không đọc được ảnh mẫu</string>
+    <string name="color_match_failed">Không tạo được LUT</string>
 
     <!-- Màn sửa ảnh -->
     <string name="undo">Hoàn tác</string>

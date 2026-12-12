@@ -117,6 +117,10 @@ class LutLibrary(
         return g
     }
 
+    /** Nhóm có tên đúng bằng [name] (so khớp nguyên văn), null nếu chưa có. */
+    @Synchronized
+    fun groupByName(name: String): LutGroup? = groups.firstOrNull { it.name == name }
+
     @Synchronized
     fun renameGroup(id: String, name: String) {
         groups = groups.map { if (it.id == id) it.copy(name = name.trim()) else it }
