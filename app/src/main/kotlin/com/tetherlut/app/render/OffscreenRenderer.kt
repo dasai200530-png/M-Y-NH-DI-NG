@@ -228,7 +228,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
         var eff = EffectSettings.from(input.params)
         if (input.person == null && eff.bgBlur != 0f) eff = eff.copy(bgBlur = 0f)
         if (eff.isIdentity) return
-        val shader = effectShader ?: error("shader hiệu ứng chưa sẵn sàng")
+        val shader = effectShader ?: EffectShader().also { effectShader = it } // compiled on first use, like beautyPasses
         val w = out.width
         val h = out.height
         val low: EffectLow? = if (eff.needsLow) withContext(Dispatchers.Default) { buildEffectLow(out, eff, input) } else null
@@ -332,7 +332,6 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
         GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, max, 0)
         check(max[0] >= 64) { "GL_MAX_TEXTURE_SIZE bất thường: ${max[0]}" }
         shader = ColorShader()
-        effectShader = EffectShader()
         return max[0]
     }
 
