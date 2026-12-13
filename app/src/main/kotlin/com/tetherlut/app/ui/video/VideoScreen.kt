@@ -1,5 +1,11 @@
 package com.tetherlut.app.ui.video
 
+import com.tetherlut.app.ui.common.ButtonIcon
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -259,6 +265,7 @@ fun VideoScreen(
                     )
                     reason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     Button(onClick = startCreate, enabled = reason == null, modifier = Modifier.fillMaxWidth()) {
+                        ButtonIcon(Icons.Filled.Movie)
                         Text(stringResource(R.string.video_create, count))
                     }
                 }
@@ -282,8 +289,14 @@ private fun MusicSection(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.video_music_title), style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onPick, enabled = !loading && !locked) { Text(stringResource(R.string.video_music_pick)) }
-            TextButton(onClick = onNone, enabled = music != null && !loading && !locked) { Text(stringResource(R.string.video_music_none)) }
+            OutlinedButton(onClick = onPick, enabled = !loading && !locked) {
+                ButtonIcon(Icons.Filled.MusicNote)
+                Text(stringResource(R.string.video_music_pick))
+            }
+            TextButton(onClick = onNone, enabled = music != null && !loading && !locked) {
+                ButtonIcon(Icons.Filled.MusicOff)
+                Text(stringResource(R.string.video_music_none))
+            }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -341,8 +354,12 @@ private fun StatusSection(
                 if (state.skipped > 0) Text(stringResource(R.string.video_skipped, state.skipped))
                 qrReason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onView(state.clip) }) { Text(stringResource(R.string.video_view)) }
+                    OutlinedButton(onClick = { onView(state.clip) }) {
+                        ButtonIcon(Icons.Filled.PlayArrow)
+                        Text(stringResource(R.string.video_view))
+                    }
                     OutlinedButton(onClick = { onQr(state.clip) }, enabled = qrReason == null && !creatingShare) {
+                        ButtonIcon(Icons.Filled.QrCode2)
                         Text(stringResource(R.string.video_qr))
                     }
                     TextButton(onClick = onAck) { Text(stringResource(R.string.video_finish)) }

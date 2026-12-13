@@ -58,6 +58,9 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Mỗi nhóm là một thẻ có icon, tên và dòng mô tả; chạm để mở hoặc gập: Giao diện, Máy ảnh, Màu (LUT), Gửi ảnh, Logo, AI, Bộ nhớ máy, Nhật ký lỗi.
   - Máy ảnh gồm tách cảnh và cách nối Sony / Canon / Nikon; Gửi ảnh là Drive và số ngày tự xóa; Logo thêm chọn khung cắt.
   - Nhật ký lỗi: nút gửi log đặt đầu, kiểm tra video, số phiên bản ở cuối trang.
+- **Icon cho các màn còn lại**:
+  - Chỉnh ảnh: tab Màu / Chỉnh / Làm đẹp / Hiệu ứng / AI có icon; nút hoàn tác, làm lại là icon; nút Lưu, Áp cho cả cảnh, Thư viện LUT, Lấy màu theo ảnh có icon.
+  - Ghép ảnh, Video ngắn, Tablet: các nút chính có icon đứng trước chữ ngắn.
 
 ## Thanh dưới mở đâu
 
@@ -73,7 +76,7 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] Đổi icon + chữ ngắn cho các màn còn lại (chỉnh ảnh, ghép, video, tablet).
+Đã xong toàn bộ bản yêu cầu sắp xếp lại giao diện.
 
 Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất không hiện nếu video thứ hai bắt đầu ngay sau đó.
 

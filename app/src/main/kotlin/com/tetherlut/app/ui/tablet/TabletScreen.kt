@@ -1,5 +1,9 @@
 package com.tetherlut.app.ui.tablet
 
+import com.tetherlut.app.ui.common.ButtonIcon
+import androidx.compose.material.icons.filled.Tablet
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -110,6 +114,7 @@ fun TabletScreen(app: TetherApp, onBack: () -> Unit, vm: TabletViewModel = viewM
             if (state == TabletServerState.Off) {
                 Text(stringResource(R.string.tablet_off_hint))
                 Button(onClick = { startServer() }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
+                    ButtonIcon(Icons.Filled.Tablet)
                     Text(stringResource(R.string.tablet_start), fontSize = 20.sp)
                 }
             } else {
@@ -145,11 +150,13 @@ fun TabletScreen(app: TetherApp, onBack: () -> Unit, vm: TabletViewModel = viewM
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                     OutlinedButton(enabled = pin.isNotEmpty(), onClick = { confirmReset = true }) {
+                        ButtonIcon(Icons.Filled.Refresh)
                         Text(stringResource(R.string.tablet_reset_pin))
                     }
                     PinScreenCard()
                 }
                 OutlinedButton(onClick = { TabletService.stop(context) }, modifier = Modifier.fillMaxWidth()) {
+                    ButtonIcon(Icons.Filled.Stop)
                     Text(stringResource(R.string.tablet_stop))
                 }
             }

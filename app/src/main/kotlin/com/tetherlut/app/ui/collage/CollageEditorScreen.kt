@@ -1,5 +1,8 @@
 package com.tetherlut.app.ui.collage
 
+import com.tetherlut.app.ui.common.ButtonIcon
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -118,9 +121,11 @@ fun CollageEditorScreen(app: TetherApp, onBack: () -> Unit, vm: CollageViewModel
             }
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.collage_pick_photo, selected + 1))
+                    ButtonIcon(Icons.Filled.AddPhotoAlternate)
+                    Text(stringResource(R.string.collage_pick_photo, selected + 1), maxLines = 1)
                 }
                 Button(enabled = !saving, onClick = vm::save, modifier = Modifier.weight(1f)) {
+                    ButtonIcon(Icons.Filled.Save)
                     Text(stringResource(if (saving) R.string.saving else R.string.btn_save))
                 }
             }

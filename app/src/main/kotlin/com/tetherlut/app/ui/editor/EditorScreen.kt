@@ -1,5 +1,16 @@
 package com.tetherlut.app.ui.editor
 
+import com.tetherlut.app.ui.common.ButtonIcon
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Colorize
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
@@ -167,8 +178,12 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 actions = {
                     val history = s?.photos?.get(photoId)?.history
                     if (vm.target == EditTarget.PHOTO && ready && history != null) {
-                        TextButton(enabled = history.canUndo, onClick = vm::undo) { Text("↶", fontSize = 22.sp) }
-                        TextButton(enabled = history.canRedo, onClick = vm::redo) { Text("↷", fontSize = 22.sp) }
+                        IconButton(enabled = history.canUndo, onClick = vm::undo) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Hoàn tác")
+                        }
+                        IconButton(enabled = history.canRedo, onClick = vm::redo) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Làm lại")
+                        }
                     }
                 },
             )
@@ -194,11 +209,21 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
             }
             if (s == null || p == null) return@Column
             TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_color)) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_adjust)) })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.tab_beauty), maxLines = 1) })
-                Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.tab_effects), maxLines = 1) })
-                Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text(stringResource(R.string.tab_ai), maxLines = 1) })
+                val tabs = listOf(
+                    Icons.Filled.Palette to R.string.tab_color,
+                    Icons.Filled.Tune to R.string.tab_adjust,
+                    Icons.Filled.Face to R.string.tab_beauty,
+                    Icons.Filled.AutoFixHigh to R.string.tab_effects,
+                    Icons.Filled.AutoAwesome to R.string.tab_ai,
+                )
+                tabs.forEachIndexed { i, (icon, label) ->
+                    Tab(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        icon = { Icon(icon, contentDescription = null) },
+                        text = { Text(stringResource(label), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                    )
+                }
             }
             when (tab) {
                 4 -> AiPanel(vm, tools, preview?.takeIf { it.photoId == photoId })
@@ -217,8 +242,12 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                         enabled = photo != null && EditorLogic.hasSceneEdit(photo),
                         onClick = vm::applyToScene,
                         modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.btn_apply_scene)) }
+                    ) {
+                        ButtonIcon(Icons.Filled.DoneAll)
+                        Text(stringResource(R.string.btn_apply_scene), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     Button(enabled = !isSaving, onClick = onSave, modifier = Modifier.weight(1f)) {
+                        ButtonIcon(Icons.Filled.Save)
                         val label = when {
                             !isSaving -> R.string.btn_save
                             photoId in detecting && analysisStatus[photoId] == AnalysisStatus.RUNNING -> R.string.face_detecting
@@ -254,7 +283,10 @@ private fun ColorTab(vm: EditorViewModel, s: Session, photoId: String, p: EditPa
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onOpenLuts) { Text(stringResource(R.string.btn_lut_library)) }
+            TextButton(onClick = onOpenLuts) {
+                ButtonIcon(Icons.Filled.Palette)
+                Text(stringResource(R.string.btn_lut_library))
+            }
         }
         ColorMatchButton(vm)
         LutStrip(
@@ -296,6 +328,7 @@ private fun ColorMatchButton(vm: EditorViewModel) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
         }
+        if (!running) ButtonIcon(Icons.Filled.Colorize)
         Text(stringResource(R.string.btn_color_match))
     }
     picked?.let { uri ->
