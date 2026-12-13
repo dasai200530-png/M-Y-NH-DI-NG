@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111111">
+<title>Ảnh của bạn</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="banner" hidden>Đang kết nối lại…</div>
+
+<section id="pin-screen" class="screen center" hidden>
+  <h1>Nhập mã PIN</h1>
+  <p class="hint">Mã gồm 6 chữ số hiện trên điện thoại của thợ ảnh.</p>
+  <form id="pin-form" autocomplete="off">
+    <input id="pin-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="Mã PIN">
+    <button id="pin-go" class="btn primary" type="submit">Vào</button>
+  </form>
+  <p id="pin-error" class="error" hidden></p>
+</section>
+
+<main id="gallery-screen" class="screen" hidden>
+  <p id="empty" class="empty" hidden></p>
+  <div id="grid"></div>
+  <footer id="bar">
+    <span id="count">Đã chọn 0 ảnh</span>
+    <button id="take" class="btn primary" type="button" disabled>Lấy ảnh (0)</button>
+  </footer>
+</main>
+
+<div id="viewer" hidden>
+  <button id="v-close" class="btn" type="button">Đóng</button>
+  <div id="v-stage"><img id="v-img" alt=""></div>
+  <div id="v-bar">
+    <button id="v-prev" class="btn" type="button" aria-label="Ảnh trước">◀</button>
+    <button id="v-pick" class="btn primary" type="button">Chọn ảnh này</button>
+    <button id="v-next" class="btn" type="button" aria-label="Ảnh sau">▶</button>
+  </div>
+</div>
+
+<div id="overlay" hidden>
+  <div id="ov-body" class="center"></div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
