@@ -461,10 +461,10 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     val previewError: StateFlow<String?> = _previewError.asStateFlow()
 
     /** Ảnh đang Lưu (Lưu chạy ở scope của app nên tiếp tục khi rời màn hình). */
-    val saving: StateFlow<Set<String>> = savingIds.asStateFlow()
+    val saving: StateFlow<Set<String>> = PhotoSaving.savingIds.asStateFlow()
 
     /** Ảnh đang Lưu mà đang chờ kết quả phân tích khuôn mặt (để làm đẹp) trước khi xuất. */
-    val savingDetect: StateFlow<Set<String>> = savingDetectIds.asStateFlow()
+    val savingDetect: StateFlow<Set<String>> = PhotoSaving.savingDetectIds.asStateFlow()
 
     /** Id mảnh vá AI đang bị ẩn khỏi xem trước trong lúc giữ "So sánh trước/sau" (null = hiện đủ). */
     private val _compareHide = MutableStateFlow<String?>(null)
@@ -1187,7 +1187,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     fun save() {
         val pid = _photoId.value
-        if (pid in savingIds.value) return
+        if (pid in PhotoSaving.savingIds.value) return
         val write = persist(edits.flush())
         PhotoSaving.save(app, sessionId, pid) { write?.join() }
     }
@@ -1392,8 +1392,5 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val TAP_COMMIT_DELAY_MS =
             (android.view.ViewConfiguration.getDoubleTapTimeout() + android.view.ViewConfiguration.getLongPressTimeout()).toLong()
 
-        /** Dùng chung giữa các lần mở màn (Lưu vẫn chạy sau khi đóng màn). */
-        val savingIds = MutableStateFlow<Set<String>>(emptySet())
-        val savingDetectIds = MutableStateFlow<Set<String>>(emptySet())
     }
 }

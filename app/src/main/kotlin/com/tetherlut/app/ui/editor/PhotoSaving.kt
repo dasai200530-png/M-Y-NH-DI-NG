@@ -5,6 +5,7 @@ import com.tetherlut.app.TetherApp
 import com.tetherlut.app.beauty.BeautyNeeds
 import com.tetherlut.edit.session.SessionOps
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -12,15 +13,18 @@ import kotlinx.coroutines.launch
 
 /**
  * Lưu một ảnh ra thư viện (dùng chung cho màn sửa ảnh và nút LƯU ở màn Chụp). Chạy trên `app.scope` nên vẫn xong
- * khi đã rời màn. Trạng thái đang lưu dùng chung qua [EditorViewModel.savingIds].
+ * khi đã rời màn. Trạng thái đang lưu dùng chung qua [savingIds].
  */
 object PhotoSaving {
-    val saving: StateFlow<Set<String>> get() = EditorViewModel.savingIds.asStateFlow()
+    /** Dùng chung giữa các lần mở màn (Lưu vẫn chạy sau khi đóng màn). */
+    val savingIds = MutableStateFlow<Set<String>>(emptySet())
+    val savingDetectIds = MutableStateFlow<Set<String>>(emptySet())
+    val saving: StateFlow<Set<String>> = savingIds.asStateFlow()
 
     /** [before]: việc phải xong trước khi đọc buổi (vd. ghi lần sửa đang chờ). Trả false nếu ảnh đang được lưu. */
     fun save(app: TetherApp, sessionId: String, pid: String, before: suspend () -> Unit = {}): Boolean {
-        if (pid in EditorViewModel.savingIds.value) return false
-        EditorViewModel.savingIds.update { it + pid }
+        if (pid in savingIds.value) return false
+        savingIds.update { it + pid }
         app.log("UI: lưu ảnh $pid")
         app.scope.launch {
             try {
@@ -31,11 +35,11 @@ object PhotoSaving {
                 // Có làm đẹp hoặc xóa phông: cần kết quả phân tích (chưa có thì phân tích trước); lỗi → vẫn Lưu, không
                 // làm đẹp / không xóa phông.
                 val analysis = if (BeautyNeeds.needAnalysis(params)) {
-                    EditorViewModel.savingDetectIds.update { it + pid }
+                    savingDetectIds.update { it + pid }
                     try {
                         app.photoRenderer.analysisFor(s, photo, params)
                     } finally {
-                        EditorViewModel.savingDetectIds.update { it - pid }
+                        savingDetectIds.update { it - pid }
                     }
                 } else {
                     null
@@ -62,7 +66,7 @@ object PhotoSaving {
                 app.log("Lưu ảnh $pid thất bại: $e")
                 app.showMessage(EditorLogic.saveErrorMessage(e))
             } finally {
-                EditorViewModel.savingIds.update { it - pid }
+                savingIds.update { it - pid }
             }
         }
         return true
