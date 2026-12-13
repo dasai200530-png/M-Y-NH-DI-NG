@@ -1,0 +1,71 @@
+# Tiến độ TetherLUT
+
+Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `feat/video`)
+
+## Đã xong
+
+- **Bản 1–8**: kết nối máy ảnh, LUT, buổi khách, ghép ảnh, logo, làm đẹp AI, Drive + QR, màn khách trên tablet.
+- **Bản 9 – video ngắn 9:16**: đủ 6 phần, đã sửa các lỗi review cuối (commit `e9c9df0`).
+- **Phần cuối còn dở**: Android 9 (API 28) chưa xin quyền ghi bộ nhớ khi bấm "Tạo video" nên video không lưu được. Đã thêm bước xin quyền (`01ea72d`).
+- **Build trên GitHub**: mỗi lần đẩy lên nhánh `feat/**` hoặc `claude/**`, GitHub tự chạy test và tạo APK.
+- **Giao diện (mục 1–5)** (`6f78862`):
+  1. Nền tối #000–#121212, chữ trắng / xám nhạt.
+  2. Nút icon + 1–2 chữ ở màn Buổi, Khách, Cài đặt.
+  3. Thanh icon dưới: Chụp, Ảnh, Khách, Gửi, Cài đặt.
+  4. Một màu nhấn xanh #2D8CFF cho nút chính, icon đang chọn; góc bo tròn.
+  5. Công tắc "Chế độ ngoài nắng" (Cài đặt, hoặc icon mặt trời ở màn Khách): tương phản cao, chữ và icon to hơn ~15%.
+  - Thêm màn **Ảnh**: lưới ảnh lớn, lọc Tất cả / Đã Lưu / Chưa Lưu / Cần xem, nhấn giữ để xem to.
+
+## Thanh dưới mở đâu
+
+| Nút | Mở |
+|---|---|
+| Chụp | Buổi đang mở (màn chụp hiện có) |
+| Ảnh | Lưới ảnh của buổi đang mở |
+| Khách | Danh sách buổi (mỗi buổi là một khách) |
+| Gửi | Chọn ảnh gửi khách → QR |
+| Cài đặt | Cài đặt |
+
+Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, mẫu ghép).
+
+## Còn lại (theo thứ tự)
+
+- [ ] 6. Thanh trạng thái luôn hiện ở trên (tên máy, cáp OTG, ảnh chờ, 4G, tiến độ Drive) + hướng dẫn khi rút cáp.
+- [ ] 7. Màn Chụp mới: ảnh mới nhất to, dải ảnh, dải LUT một chạm, nút LƯU to.
+- [ ] 8. "Màu cho ảnh tiếp theo" + khóa LUT cho cả buổi.
+- [ ] 9. Lưới lọc nhanh: Giữ/Bỏ, chỉ ảnh đã Lưu hiện cho khách (bộ lọc và cờ chất lượng đã có ở màn Ảnh).
+- [ ] 10. Màn "Gửi cho khách" một chạm: QR, Zalo, Quick Share, Copy link, tiến độ 5/8, số ngày link tự xóa.
+- [ ] 11. Lưu SĐT/Zalo khách để gửi lại; hàng đợi tải lên giữ khi mất mạng.
+- [ ] 12. Logo bật/tắt + góc ở màn Gửi; cắt 4:5 / 9:16 khi xuất.
+- [ ] 13. Màn khách trên tablet: trình chiếu khi rảnh, nút "Lấy ảnh" to, nhắc ghim màn hình.
+- [ ] 14. Cài đặt chia nhóm có icon: Máy ảnh, Màu, Gửi ảnh, Logo, AI, Nhật ký lỗi.
+- [ ] Đổi icon + chữ ngắn cho các màn còn lại (chỉnh ảnh, ghép, video, tablet).
+
+Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất không hiện nếu video thứ hai bắt đầu ngay sau đó.
+
+## Lấy APK
+
+1. Mở repo trên GitHub → tab **Actions** → workflow **Build APK**.
+2. Chọn lần chạy mới nhất của nhánh `claude/hoan-thien-giao-dien` (dấu tích xanh).
+3. Kéo xuống **Artifacts** → tải `TetherLUT-apk` (file zip, trong có `TetherLUT-<mã>.apk`). Giữ 14 ngày.
+4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
+
+## Cách thử
+
+### Giao diện
+- [ ] Mở app: nền đen, nút chính màu xanh, không còn màn trắng.
+- [ ] Thanh dưới có 5 icon; bấm từng cái, icon đang chọn sáng xanh.
+- [ ] Chưa mở buổi nào: bấm Chụp/Ảnh/Gửi → về màn Khách (không lỗi).
+- [ ] Màn Ảnh: đổi bộ lọc, số trên chip đúng; nhấn giữ ảnh → xem to; chạm → chỉnh ảnh.
+- [ ] Bật "Chế độ ngoài nắng": chữ, icon to hơn, tương phản rõ; tắt app mở lại vẫn giữ.
+- [ ] Android 15 (S24): thanh dưới không bị thanh điều hướng hệ thống che.
+
+### Video ngắn (bản 9)
+- [ ] Cài đặt → "Kiểm tra dựng video" báo OK.
+- [ ] 3 ảnh dọc, không nhạc, 15 s → có video 1080×1920 trong Movies/TetherLUT/<Buổi>.
+- [ ] 20 ảnh lẫn ngang/dọc + MP3 từ 0:30, 30 s → ảnh ngang có nền mờ, nhạc nhỏ dần cuối.
+- [ ] Oppo Android 9: lần đầu bấm Tạo video hiện hỏi quyền lưu; từ chối → báo lỗi, đồng ý → video lưu được.
+- [ ] Tắt màn hình giữa chừng → vẫn dựng xong. Bấm Hủy → không có file trong thư viện.
+- [ ] Tạo QR → máy khác tải được MP4; đăng TikTok/Reels đúng chiều, có tiếng.
+
+An toàn: khi sạc máy trong lúc dựng video lâu, dùng sạc zin, cắm ổ 220V chắc chắn, không để máy trên chăn đệm.
