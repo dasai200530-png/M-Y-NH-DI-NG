@@ -25,8 +25,8 @@
     <string name="action_failed">Không thực hiện được, xem log</string>
 
     <!-- Danh sách Buổi -->
-    <string name="sessions_title">Các buổi</string>
-    <string name="btn_new_session">+ Buổi mới</string>
+    <string name="sessions_title">Khách</string>
+    <string name="btn_new_session">Khách mới</string>
     <string name="sessions_empty">Chưa có buổi nào. Bấm \"+ Buổi mới\" để bắt đầu.</string>
     <string name="session_photo_count">%1$d ảnh</string>
     <string name="rename_session_title">Đổi tên buổi</string>
@@ -45,7 +45,7 @@
     <string name="rename_scene_title">Đổi tên cảnh</string>
     <string name="menu_merge_up">Gộp với cảnh trên</string>
     <string name="menu_split">Tách từ ảnh đã chọn</string>
-    <string name="btn_import">+ Nhập ảnh</string>
+    <string name="btn_import">Nhập ảnh</string>
     <string name="importing">Đang nhập ảnh…</string>
     <string name="import_done">Đã nhập %1$d ảnh</string>
     <string name="import_failed">Không nhập được: %1$s</string>

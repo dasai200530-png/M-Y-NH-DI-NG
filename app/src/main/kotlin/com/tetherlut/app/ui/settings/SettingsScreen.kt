@@ -13,6 +13,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.WbSunny
+import com.tetherlut.app.ui.common.IconLabelButton
+import com.tetherlut.app.ui.theme.UiPrefs
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -112,8 +117,25 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(onClick = onLuts) { Text(stringResource(R.string.btn_lut_library)) }
-            Button(onClick = onTemplates) { Text(stringResource(R.string.btn_template_library)) }
+            // Giao diện: chế độ ngoài nắng (tương phản cao, chữ và icon to hơn).
+            val sunlight by UiPrefs.sunlight.collectAsState()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.WbSunny, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("Chế độ ngoài nắng", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Tương phản cao, chữ và icon to hơn để nhìn rõ khi trời nắng gắt",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = sunlight, onCheckedChange = { UiPrefs.setSunlight(context, it) })
+            }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                IconLabelButton(icon = Icons.Filled.Palette, label = "Màu (LUT)", onClick = onLuts)
+                IconLabelButton(icon = Icons.Filled.Dashboard, label = "Mẫu ghép", onClick = onTemplates)
+            }
             HorizontalDivider()
 
             if (gap > 0) {

@@ -28,7 +28,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -68,6 +73,7 @@ import com.tetherlut.app.drive.DriveLine
 import com.tetherlut.app.drive.DriveLineLogic
 import com.tetherlut.app.drive.ItemUpload
 import com.tetherlut.app.ui.common.CameraStatusBar
+import com.tetherlut.app.ui.common.IconLabelButton
 import com.tetherlut.app.ui.tablet.TabletStatusLine
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.sessions.NameDialog
@@ -186,40 +192,61 @@ fun SessionScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = {
-                if (!importing) {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
-            }) {
-                Text(stringResource(if (importing) R.string.importing else R.string.btn_import))
-            }
+            ExtendedFloatingActionButton(
+                onClick = {
+                    if (!importing) {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                },
+                icon = { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null) },
+                text = { Text(stringResource(if (importing) R.string.importing else R.string.btn_import)) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             CameraStatusBar(app.camera)
             val s = session ?: return@Column
             TabletStatusLine(app, s.id)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RecipeRow(
-                    vm = vm,
-                    session = s,
-                    onSaveCurrent = { namingRecipe = true },
-                    onEditRecipe = { firstPhotoId(s)?.let { onEdit(s.id, it, EditTarget.SESSION) } },
-                    // Tên công thức dài bị cắt bớt, nút "Ghép mẫu" luôn hiện.
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }) {
-                    Text(stringResource(R.string.btn_collage))
-                }
-                TextButton(
-                    enabled = ClientPickLogic.pickable(s).isNotEmpty(),
+            RecipeRow(
+                vm = vm,
+                session = s,
+                onSaveCurrent = { namingRecipe = true },
+                onEditRecipe = { firstPhotoId(s)?.let { onEdit(s.id, it, EditTarget.SESSION) } },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // Thao tác chính của Buổi: icon + nhãn ngắn, bấm được bằng một tay.
+            val hasPickable = ClientPickLogic.pickable(s).isNotEmpty()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconLabelButton(
+                    icon = Icons.AutoMirrored.Filled.Send,
+                    label = "Gửi khách",
+                    enabled = hasPickable,
+                    accent = true,
                     onClick = { onPickClient(s.id) },
-                ) { Text(stringResource(R.string.share_button)) }
-                TextButton(
-                    enabled = ClientPickLogic.pickable(s).isNotEmpty(),
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.Dashboard,
+                    label = "Ghép",
+                    enabled = s.photos.isNotEmpty(),
+                    onClick = { onPickTemplate(s.id) },
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.Movie,
+                    label = "Video",
+                    enabled = hasPickable,
                     onClick = { onVideo(s.id) },
-                    modifier = Modifier.padding(end = 8.dp),
-                ) { Text(stringResource(R.string.video_button)) }
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.TabletAndroid,
+                    label = "Màn khách",
+                    onClick = onTablet,
+                )
             }
             qualityProgress?.let { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
