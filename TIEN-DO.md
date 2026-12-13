@@ -36,6 +36,11 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Ảnh đã Bỏ mờ đi, biến khỏi Tất cả / Đã Lưu / Chưa Lưu / Cần xem, nằm riêng ở mục "Đã bỏ".
   - Chạm giữ một ảnh: xem to với ba nút Bỏ / Giữ / Sửa.
   - Khách (màn chọn ảnh, QR, tablet) chỉ thấy ảnh đã Lưu và không bị Bỏ.
+- **Mục 10 – Gửi cho khách một chạm** (tab Gửi):
+  - Mở ra là đã chọn sẵn mọi ảnh đã Lưu; bỏ chọn ảnh nào thì chạm ảnh đó.
+  - Nút to "Tạo QR (n ảnh)": tạo thư mục Drive và hiện QR.
+  - Nút Zalo và Gửi gần: gửi thẳng file gốc qua Zalo hoặc bảng chia sẻ của Android (có Quick Share), không cần Drive.
+  - Màn QR: thanh tiến độ "Đã có 5/8 ảnh", số ngày còn lại trước khi link tự xóa, nút Zalo (gửi link), Copy link, Khác.
 
 ## Thanh dưới mở đâu
 
@@ -51,7 +56,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 10. Màn "Gửi cho khách" một chạm: QR, Zalo, Quick Share, Copy link, tiến độ 5/8, số ngày link tự xóa.
 - [ ] 11. Lưu SĐT/Zalo khách để gửi lại; hàng đợi tải lên giữ khi mất mạng.
 - [ ] 12. Logo bật/tắt + góc ở màn Gửi; cắt 4:5 / 9:16 khi xuất.
 - [ ] 13. Màn khách trên tablet: trình chiếu khi rảnh, nút "Lấy ảnh" to, nhắc ghim màn hình.
@@ -98,6 +102,13 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Bấm ngón cái: nút sáng xanh lá.
 - [ ] Chạm giữ một ảnh: hiện ảnh to và ba nút Bỏ / Giữ / Sửa; Sửa mở màn chỉnh ảnh.
 - [ ] Lưu một ảnh rồi Bỏ nó: màn chọn ảnh của khách và tablet không còn ảnh đó.
+
+### Gửi cho khách (mục 10)
+- [ ] Tab Gửi: mọi ảnh đã Lưu được chọn sẵn, nút ghi "Tạo QR (n ảnh)".
+- [ ] Bấm Zalo: Zalo mở với các ảnh đã chọn; máy chưa cài Zalo thì hiện bảng chia sẻ.
+- [ ] Bấm Gửi gần: bảng chia sẻ của Android hiện, có Quick Share.
+- [ ] Tạo QR: thanh tiến độ chạy đến đủ ảnh, dòng "Ảnh sẽ tự xóa sau n ngày" đúng số ngày còn lại.
+- [ ] Ở màn QR bấm Zalo / Copy link / Khác: link thư mục được gửi hoặc sao chép.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

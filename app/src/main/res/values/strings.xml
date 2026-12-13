@@ -290,7 +290,7 @@
     <string name="share_button">Khách chọn ảnh</string>
     <string name="share_qr_list_title">QR đã tạo</string>
     <string name="share_qr_row">%1$s · %2$d ảnh</string>
-    <string name="share_pick_title">Khách chọn ảnh</string>
+    <string name="share_pick_title">Gửi cho khách</string>
     <string name="share_pick_empty">Chưa có ảnh nào đã Lưu trong buổi này.</string>
     <string name="share_select_all">Chọn hết</string>
     <string name="share_select_none">Bỏ chọn</string>
