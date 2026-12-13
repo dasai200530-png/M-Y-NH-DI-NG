@@ -242,6 +242,8 @@ private fun AiSection(app: TetherApp) {
     var limitText by remember { mutableStateOf("") }
     val usage by app.aiStore.usage.collectAsState()
     val config = remember { app.aiStore.config() }
+    var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var testing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { last4 = app.secretStore.read()?.takeLast(4) }
@@ -292,6 +294,32 @@ private fun AiSection(app: TetherApp) {
                 last4 = null
             }
         }) { Text(stringResource(R.string.ai_key_clear)) }
+    }
+    Button(enabled = last4 != null && !testing, onClick = {
+        val model = AiConfig(suggestModel, imageModel).sanitized().suggestModel
+        app.log("UI: thử khóa AI")
+        testing = true
+        testResult = null
+        app.scope.launch {
+            testResult = try {
+                if (!app.network.online.value) throw com.tetherlut.edit.ai.GeminiError.Network()
+                app.gemini.ping(model)
+                true to "Khóa dùng được với model $model"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: com.tetherlut.edit.ai.GeminiError) {
+                app.log("Thử khóa AI lỗi: ${e.javaClass.simpleName}")
+                false to e.messageVi
+            } catch (e: Exception) {
+                app.log("Thử khóa AI lỗi: ${e.javaClass.simpleName}")
+                false to "Không thử được khóa"
+            } finally {
+                testing = false
+            }
+        }
+    }) { Text(if (testing) "Đang thử…" else "Thử khóa") }
+    testResult?.let { (ok, msg) ->
+        Text(msg, color = if (ok) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.error)
     }
 
     OutlinedTextField(

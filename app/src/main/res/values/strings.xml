@@ -81,7 +81,8 @@
     <string name="drive_upload_on_save">Tự tải lên khi Lưu</string>
     <string name="drive_retention">Số ngày tự xóa thư mục (1–30)</string>
     <string name="drive_dev_error">Chưa đăng ký app trong Google Cloud (tên gói + SHA-1) – xem Cách cài đặt lần đầu</string>
-    <string name="drive_sign_in_failed">Không đăng nhập được Google Drive</string>
+    <string name="drive_sign_in_failed">Không đăng nhập được Google Drive (mã %1$s)</string>
+    <string name="drive_sign_in_cancelled">Chưa đăng nhập: bạn đã hủy, hoặc Google không cho tài khoản này. Kiểm tra bước 4 (Gmail đã được thêm vào Test users).</string>
     <string name="drive_sign_out_note">Đăng xuất chỉ quên đăng nhập trong app. Để thu hồi quyền, vào tài khoản Google → Bảo mật → Kết nối của bên thứ ba rồi gỡ TetherLUT.</string>
     <string name="drive_setup_title">Cách cài đặt lần đầu</string>
     <string name="drive_package">Tên gói: %1$s</string>
@@ -89,7 +90,7 @@
     <string name="drive_sha1_unknown">SHA-1: không đọc được</string>
     <string name="drive_copy">Sao chép</string>
     <string name="drive_copied">Đã sao chép</string>
-    <string name="drive_setup_steps">1. Vào console.cloud.google.com, tạo một project Google Cloud.\n2. Bật Google Drive API cho project.\n3. Màn hình đồng ý OAuth: chọn loại External, thêm scope drive.file, rồi chuyển trạng thái sang In production.\n4. Tạo OAuth client ID loại Android với tên gói và SHA-1 ở trên.\n5. Quay lại đây bấm Đăng nhập Google Drive.</string>
+    <string name="drive_setup_steps">1. Vào console.cloud.google.com, tạo một project mới (hoặc dùng project của khóa Gemini).\n2. Tìm \"Google Drive API\" và bấm Enable.\n3. Mở Google Auth Platform (APIs &amp; Services → OAuth consent screen) → Get started: điền tên app, email của bạn, chọn Audience là External.\n4. Mục Audience: bấm Add users, thêm đúng Gmail bạn sẽ đăng nhập trên điện thoại (hoặc bấm Publish app).\n5. Mục Clients → Create client → loại Android: dán Tên gói và SHA-1 ở trên (bấm Sao chép), rồi Create.\n6. Chờ khoảng 5 phút rồi quay lại đây bấm Đăng nhập Google Drive, chọn đúng Gmail đã thêm ở bước 4.\nĐiện thoại cần có Google Play services và đã đăng nhập Gmail đó.</string>
     <string name="ai_title">AI (Gemini)</string>
     <string name="ai_key_label">Khóa API Gemini</string>
     <string name="ai_key_save">Lưu khóa</string>
@@ -103,7 +104,7 @@
     <string name="ai_monthly_limit">Giới hạn lượt gọi mỗi tháng</string>
     <string name="ai_save_config">Lưu cài đặt AI</string>
     <string name="ai_usage">Hôm nay: %1$d lượt · Tháng này: %2$d/%3$d</string>
-    <string name="ai_note">Lấy khóa miễn phí ở Google AI Studio (aistudio.google.com). Gói Gemini trong ứng dụng Gemini không kèm khóa API. Hãy đọc điều khoản dữ liệu của gói bạn dùng: gói miễn phí có thể dùng dữ liệu gửi lên để cải thiện sản phẩm.</string>
+    <string name="ai_note">Cách lấy khóa: mở aistudio.google.com bằng tài khoản Google, bấm Get API key → Create API key, sao chép khóa (bắt đầu bằng AIza…), dán vào ô trên rồi bấm Lưu khóa và Thử khóa. Gói Gemini trong ứng dụng Gemini không kèm khóa API. Model sửa ảnh thường không có gói miễn phí, cần bật thanh toán trong AI Studio; gợi ý chỉnh màu dùng được gói miễn phí. Gói miễn phí có thể dùng dữ liệu gửi lên để cải thiện sản phẩm.</string>
     <string name="logo_title">Logo / chữ ký</string>
     <string name="logo_pick">Chọn ảnh PNG</string>
     <string name="logo_remove">Xóa logo</string>

@@ -53,6 +53,7 @@ internal fun DriveSection(app: TetherApp) {
     var settings by remember { mutableStateOf(DriveSettings()) }
     var daysText by remember { mutableStateOf("") }
     var errorRes by remember { mutableStateOf<Int?>(null) }
+    var errorCode by remember { mutableStateOf("?") }
     var busy by remember { mutableStateOf(false) }
     var sha1 by remember { mutableStateOf<String?>(null) }
 
@@ -66,6 +67,7 @@ internal fun DriveSection(app: TetherApp) {
 
     fun failed(e: Throwable) {
         app.log("Drive: đăng nhập lỗi ${e.javaClass.simpleName}")
+        errorCode = if (e is ApiException) e.statusCode.toString() else e.javaClass.simpleName
         errorRes = if (e is ApiException && e.statusCode == DriveAuth.DEVELOPER_ERROR) {
             R.string.drive_dev_error
         } else {
@@ -75,8 +77,25 @@ internal fun DriveSection(app: TetherApp) {
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         busy = false
-        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult // hủy: giữ nguyên
         val data = result.data
+        if (result.resultCode != Activity.RESULT_OK) {
+            // Hủy, hoặc Google từ chối (tài khoản chưa là Test user…): đọc mã lỗi nếu có, không im lặng.
+            app.log("Drive: màn đồng ý trả về ${result.resultCode}")
+            uiScope.launch {
+                try {
+                    if (data == null) throw IllegalStateException("cancelled")
+                    app.driveAuth.completeSignIn(data)
+                    errorRes = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ApiException) {
+                    failed(e)
+                } catch (e: Exception) {
+                    errorRes = R.string.drive_sign_in_cancelled
+                }
+            }
+            return@rememberLauncherForActivityResult
+        }
         uiScope.launch {
             try {
                 app.driveAuth.completeSignIn(data)
@@ -99,7 +118,10 @@ internal fun DriveSection(app: TetherApp) {
             },
         ),
     )
-    errorRes?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+    errorRes?.let {
+        val msg = if (it == R.string.drive_sign_in_failed) stringResource(it, errorCode) else stringResource(it)
+        Text(msg, color = MaterialTheme.colorScheme.error)
+    }
 
     if (signedIn) {
         Button(enabled = !busy, onClick = {
