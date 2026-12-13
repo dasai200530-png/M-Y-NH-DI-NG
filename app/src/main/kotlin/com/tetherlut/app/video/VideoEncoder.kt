@@ -3,6 +3,7 @@ package com.tetherlut.app.video
 import android.graphics.Bitmap
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.view.Surface
@@ -30,6 +31,9 @@ fun interface ItemLoader {
 }
 
 class VideoEncoder(private val log: (String) -> Unit) {
+    private companion object {
+        val FALLBACK = VideoSize(720, 1280)
+    }
 
     suspend fun encode(
         timeline: VideoTimeline,
@@ -39,10 +43,10 @@ class VideoEncoder(private val log: (String) -> Unit) {
         audio: EncodedAudio?,
         out: File,
         onProgress: (framesDone: Int, frameCount: Int) -> Unit,
-    ) {
+    ): VideoSize { // kích thước thực dùng (có thể là 720×1280 nếu 1080×1920 bị từ chối)
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         try {
-            withContext(dispatcher) {
+            return withContext(dispatcher) {
                 run(timeline, size, loader, logoOverlay, audio, out, onProgress)
             }
         } catch (e: CancellationException) {
@@ -68,20 +72,22 @@ class VideoEncoder(private val log: (String) -> Unit) {
     ) = coroutineScope {
         val s = Session(audio, out)
         var ok = false
+        var usedSize: VideoSize = size
         val pending = HashMap<Int, Deferred<Bitmap>>()
         try {
-            val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, VideoSpec.VIDEO_BITRATE)
-                setInteger(MediaFormat.KEY_FRAME_RATE, VideoSpec.FPS)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, VideoSpec.I_FRAME_INTERVAL_S)
+            val candidates = if (size.width > FALLBACK.width) listOf(size, FALLBACK) else listOf(size)
+            var opened: VideoSize? = null
+            for (cand in candidates) {
+                if (s.openCodec(cand, log)) {
+                    opened = cand
+                    break
+                }
             }
-            val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            s.codec = codec
-            codec.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val input = codec.createInputSurface() // sau configure(), trước start()
-            s.input = input
-            codec.start()
+            if (opened == null) throw VideoError("Máy không hỗ trợ dựng video H.264 dọc")
+            val size = opened
+            usedSize = size
+            val codec = s.codec!!
+            val input = s.input!!
             log("Dựng video: ${codec.name} ${size.width}x${size.height}, ${timeline.frameCount} khung, " +
                 (if (audio != null) "có nhạc" else "không nhạc"))
 
@@ -125,7 +131,7 @@ class VideoEncoder(private val log: (String) -> Unit) {
                 onProgress(k + 1, timeline.frameCount)
             }
             codec.signalEndOfInputStream() // input là Surface: không queueInputBuffer(EOS)
-            s.drain(eos = true)
+            s.drain(eos = true, log = log)
             s.writeAudioUpTo(Long.MAX_VALUE)
             check(s.muxerStarted) { "muxer chưa chạy" }
             s.muxer!!.stop()
@@ -139,6 +145,7 @@ class VideoEncoder(private val log: (String) -> Unit) {
                 try { out.delete() } catch (e: Throwable) { log("Dựng video: xóa file ${e.javaClass.simpleName}") }
             }
         }
+        usedSize
     }
 
     private class Session(val audio: EncodedAudio?, val out: File) {
@@ -156,15 +163,49 @@ class VideoEncoder(private val log: (String) -> Unit) {
         private val audioPts: LongArray =
             audio?.samples?.let { list -> LongArray(list.size) { list[it].ptsUs } } ?: LongArray(0)
 
-        fun drain(eos: Boolean) {
+        /** Chọn đúng bộ mã hóa hỗ trợ định dạng này, configure → createInputSurface → start. */
+        fun openCodec(size: VideoSize, log: (String) -> Unit): Boolean {
+            var c: MediaCodec? = null
+            var surface: Surface? = null
+            try {
+                val fmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    setInteger(MediaFormat.KEY_BIT_RATE, VideoSpec.VIDEO_BITRATE)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, VideoSpec.FPS)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, VideoSpec.I_FRAME_INTERVAL_S)
+                }
+                val name = MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(fmt)
+                if (name == null) {
+                    log("Dựng video: không có bộ mã hóa cho ${size.width}x${size.height}")
+                    return false
+                }
+                c = MediaCodec.createByCodecName(name)
+                c.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                surface = c.createInputSurface() // sau configure(), trước start()
+                c.start()
+                codec = c
+                input = surface
+                return true
+            } catch (e: Throwable) {
+                log("Dựng video: mở codec ${size.width}x${size.height} lỗi ${e.javaClass.simpleName}")
+                try { c?.release() } catch (_: Throwable) {}
+                try { surface?.release() } catch (_: Throwable) {}
+                return false
+            }
+        }
+
+        fun drain(eos: Boolean, log: (String) -> Unit = {}) {
             val codec = codec!!
             var lastOutput = System.nanoTime()
             while (true) {
-                val i = codec.dequeueOutputBuffer(info, 10_000)
+                val i = codec.dequeueOutputBuffer(info, if (eos) 10_000 else 0)
                 when {
                     i == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                         if (!eos) return
-                        check(System.nanoTime() - lastOutput < 5_000_000_000L) { "bộ mã hóa không trả dữ liệu" }
+                        if (System.nanoTime() - lastOutput >= 5_000_000_000L) {
+                            log("Dựng video: hết chờ EOS, hoàn tất file với dữ liệu đã có")
+                            return
+                        }
                     }
                     i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         check(!muxerStarted) { "format đổi sau khi muxer chạy" }

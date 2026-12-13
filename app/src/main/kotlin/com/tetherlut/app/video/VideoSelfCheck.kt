@@ -37,9 +37,9 @@ object VideoSelfCheck {
                 bmp.eraseColor(if (index == 0) Color.RED else Color.BLUE)
                 bmp
             }
-            VideoEncoder(log).encode(timeline, size, loader, null, audio, mp4) { _, _ -> }
+            val used = VideoEncoder(log).encode(timeline, size, loader, null, audio, mp4) { _, _ -> }
 
-            val result = verify(mp4, size.width, size.height)
+            val result = verify(mp4, used.width, used.height)
             log("Tự kiểm dựng video: $result")
             result
         } catch (e: CancellationException) {

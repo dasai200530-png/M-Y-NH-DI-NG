@@ -150,7 +150,7 @@ object AudioTranscoder {
             while (!encoderDone) {
                 job?.ensureActive()
                 val before = samples.size
-                drainEncoder(enc)
+                drainEncoder(enc, TIMEOUT_US)
                 if (samples.size != before) drainStart = System.nanoTime()
                 if (System.nanoTime() - drainStart > STALL_NS) error("encoder stall")
             }
@@ -247,10 +247,10 @@ object AudioTranscoder {
         }
 
         /** Lấy mọi đầu ra đang có của encoder; trả về khi hết hoặc khi gặp EOS. */
-        private fun drainEncoder(enc: MediaCodec) {
+        private fun drainEncoder(enc: MediaCodec, timeoutUs: Long = 0) {
             val bi = MediaCodec.BufferInfo()
             while (!encoderDone) {
-                val oi = enc.dequeueOutputBuffer(bi, 0)
+                val oi = enc.dequeueOutputBuffer(bi, timeoutUs)
                 when {
                     oi == MediaCodec.INFO_TRY_AGAIN_LATER -> return
                     oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> outFormat = enc.outputFormat
