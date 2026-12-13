@@ -1,0 +1,104 @@
+package com.tetherlut.app.video
+
+import com.tetherlut.edit.session.SavedInfo
+import com.tetherlut.edit.session.VideoClip
+import com.tetherlut.edit.video.VideoStyle
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class VideoControllerTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val job = Job()
+    private val scope = CoroutineScope(job + Dispatchers.Default)
+    private val gate = CompletableDeferred<Unit>()
+    private var outcome: (() -> VideoState.Done)? = null
+    private val running = ArrayList<Boolean>()
+
+    @Volatile private var seenDir: File? = null
+
+    private val req = VideoRequest("s", listOf("p:1", "p:2", "p:3"), VideoStyle.NHE_NHANG, 15_000, null, false)
+    private val clip = VideoClip("v", 1L, "a.mp4", 15_000, VideoStyle.NHE_NHANG, emptyList(), false, false, SavedInfo("u", "", 1L))
+
+    private fun runningSnapshot() = synchronized(running) { running.toList() }
+
+    private fun controller() = VideoController(
+        scope,
+        { _, dir, _ ->
+            seenDir = dir
+            File(dir, "f").writeText("x")
+            gate.await()
+            (outcome ?: { VideoState.Done("s", clip, 0) })()
+        },
+        VideoCache(File(tmp.root, "video")),
+        { synchronized(running) { running.add(it) } },
+        {},
+    )
+
+    @After fun stop() = job.cancel()
+
+    private suspend fun VideoController.await(pred: (VideoState) -> Boolean) = withTimeout(5000) { state.first(pred) }
+
+    @Test fun startRunsAndRefusesSecond() = runBlocking {
+        val c = controller()
+        assertTrue(c.start(req))
+        assertTrue(c.state.value is VideoState.Running)
+        assertFalse(c.start(req))
+        assertEquals(listOf(true), runningSnapshot())
+        gate.complete(Unit)
+        c.await { it is VideoState.Done }
+        Unit
+    }
+
+    @Test fun cancelCleansUp() = runBlocking {
+        val c = controller()
+        c.start(req)
+        withTimeout(5000) { while (seenDir == null) delay(10) }
+        c.cancel()
+        c.await { it is VideoState.Cancelled }
+        withTimeout(5000) { while (runningSnapshot().size < 2) delay(10) }
+        assertFalse(seenDir!!.exists())
+        assertEquals(listOf(true, false), runningSnapshot())
+    }
+
+    @Test fun videoErrorMessage() = runBlocking {
+        outcome = { throw VideoError("X") }
+        val c = controller()
+        c.start(req)
+        gate.complete(Unit)
+        assertEquals(VideoState.Failed("X"), c.await { it is VideoState.Failed })
+    }
+
+    @Test fun otherErrorGeneric() = runBlocking {
+        outcome = { throw IllegalStateException("boom") }
+        val c = controller()
+        c.start(req)
+        gate.complete(Unit)
+        assertEquals(VideoState.Failed("Không dựng được video, xem log"), c.await { it is VideoState.Failed })
+    }
+
+    @Test fun acknowledgeThenStartAgain() = runBlocking {
+        val c = controller()
+        c.start(req)
+        gate.complete(Unit)
+        val done = c.await { it is VideoState.Done }
+        assertEquals(VideoState.Done("s", clip, 0), done)
+        c.acknowledge()
+        assertEquals(VideoState.Idle, c.state.value)
+        assertTrue(c.start(req))
+    }
+}

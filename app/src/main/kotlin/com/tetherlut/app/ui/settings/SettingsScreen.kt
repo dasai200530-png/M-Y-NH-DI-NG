@@ -44,6 +44,7 @@ import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.logo.LogoPainter
 import com.tetherlut.app.video.VideoSelfCheck
+import com.tetherlut.app.video.VideoState
 import com.tetherlut.edit.ai.AiConfig
 import com.tetherlut.edit.ai.UsageCounter
 import androidx.compose.foundation.text.KeyboardOptions
@@ -163,7 +164,8 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
             HorizontalDivider()
 
             Text(gpu ?: stringResource(R.string.gpu_checking))
-            Button(enabled = !videoChecking, onClick = {
+            val videoJobRunning = app.video.state.collectAsState().value is VideoState.Running
+            Button(enabled = !videoChecking && !videoJobRunning, onClick = {
                 videoChecking = true
                 videoCheckResult = context.getString(R.string.video_check_running)
                 app.log("UI: kiểm tra dựng video")
@@ -181,6 +183,7 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
                     videoChecking = false
                 }
             }) { Text(stringResource(R.string.btn_video_check)) }
+            if (videoJobRunning) Text(stringResource(R.string.video_check_busy))
             videoCheckResult?.let { Text(it) }
             Button(onClick = {
                 app.log("UI: chia sẻ log")

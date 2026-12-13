@@ -21,6 +21,7 @@ import com.tetherlut.edit.session.Collage
 import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.store.LogoSettings
+import com.tetherlut.edit.template.Template
 import com.tetherlut.edit.store.SessionStore
 import com.tetherlut.edit.store.SettingsStore
 import java.io.File
@@ -73,25 +74,9 @@ class CollageExporter(
                 null
             }
         }
-        // Ảnh đã bị xóa khỏi Buổi (hoặc mất tệp): ô đó coi như trống.
-        fun photoFile(photoId: String): File? =
-            session.photos[photoId]?.let { File(store.sessionDir(session.id), it.file) }?.takeIf { it.exists() }
-        CollageRendererLogic.requireFilled(template, collage.slots.filterValues { photoFile(it.photoId) != null }.keys)
-        // Cùng ngân sách bộ nhớ với lưu ảnh đơn: ảnh ra và ảnh trong ô (mỗi lần một ô) đều nằm trong đó.
-        val mem = ActivityManager.MemoryInfo()
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
-        val maxPixels = ExportSizing.maxPixels(mem.availMem)
         val tmp = File(context.cacheDir, "collage-${UUID.randomUUID()}.jpg")
         try {
-            val bmp = CollageRenderer.render(
-                template, collage, template.width, session.name, now,
-                photo = { photoId, longEdge -> photoFile(photoId)?.let { photos.render(session, photoId, longEdge) } },
-                image = { name -> templates.image(template.id, name) },
-                logo = logo,
-                placeholders = false,
-                photoSize = { photoId -> photoFile(photoId)?.let { f -> withContext(Dispatchers.IO) { ImageLoader.orientedSize(f) } } },
-                maxPixels = maxPixels,
-            )
+            val bmp = renderBitmap(session, collage, template, template.width, now, logo)
             try {
                 withContext(Dispatchers.IO) {
                     tmp.outputStream().use { out -> check(bmp.compress(Bitmap.CompressFormat.JPEG, 95, out)) { "Nén JPEG thất bại" } }
@@ -110,6 +95,43 @@ class CollageExporter(
         } finally {
             tmp.delete()
         }
+    }
+
+    /**
+     * Dựng ảnh ghép cho video: như lúc lưu nhưng không logo, không ô giữ chỗ, không ghi thư viện. Không khóa
+     * [ExportGate]: người gọi (VideoJob) đã giữ khóa cho từng ảnh. Người gọi recycle bitmap.
+     */
+    suspend fun renderForVideo(session: Session, collage: Collage, outW: Int): Bitmap {
+        val template = templates.all().firstOrNull { it.template.id == collage.templateId }?.template
+            ?: throw IllegalStateException("Không tìm thấy mẫu ghép ${collage.templateId}")
+        return renderBitmap(session, collage, template, outW, System.currentTimeMillis(), null)
+    }
+
+    private suspend fun renderBitmap(
+        session: Session,
+        collage: Collage,
+        template: Template,
+        outW: Int,
+        now: Long,
+        logo: Pair<Bitmap, LogoSettings>?,
+    ): Bitmap {
+        // Ảnh đã bị xóa khỏi Buổi (hoặc mất tệp): ô đó coi như trống.
+        fun photoFile(photoId: String): File? =
+            session.photos[photoId]?.let { File(store.sessionDir(session.id), it.file) }?.takeIf { it.exists() }
+        CollageRendererLogic.requireFilled(template, collage.slots.filterValues { photoFile(it.photoId) != null }.keys)
+        // Cùng ngân sách bộ nhớ với lưu ảnh đơn: ảnh ra và ảnh trong ô (mỗi lần một ô) đều nằm trong đó.
+        val mem = ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mem)
+        val maxPixels = ExportSizing.maxPixels(mem.availMem)
+        return CollageRenderer.render(
+            template, collage, outW, session.name, now,
+            photo = { photoId, longEdge -> photoFile(photoId)?.let { photos.render(session, photoId, longEdge) } },
+            image = { name -> templates.image(template.id, name) },
+            logo = logo,
+            placeholders = false,
+            photoSize = { photoId -> photoFile(photoId)?.let { f -> withContext(Dispatchers.IO) { ImageLoader.orientedSize(f) } } },
+            maxPixels = maxPixels,
+        )
     }
 
     /**

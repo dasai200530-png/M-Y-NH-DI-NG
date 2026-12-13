@@ -119,6 +119,12 @@
     <string name="gpu_checking">GPU tự kiểm: đang chạy…</string>
     <string name="btn_video_check">Kiểm tra dựng video</string>
     <string name="video_check_running">Đang kiểm tra…</string>
+    <string name="video_check_busy">Đang dựng video</string>
+    <string name="video_channel_name">Dựng video</string>
+    <string name="video_notif_title">Đang dựng video</string>
+    <string name="video_notif_cancel">Hủy</string>
+    <string name="video_notif_done">Đã lưu video vào thư viện</string>
+    <string name="video_notif_failed">Dựng video thất bại</string>
     <string name="btn_share_log">Chia sẻ log</string>
     <string name="share_log_title">Chia sẻ log TetherLUT</string>
     <string name="share_log_failed">Không chia sẻ được log</string>
