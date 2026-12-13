@@ -106,9 +106,9 @@ class DriveAuth(
     /** Chờ `auth.json` nạp xong (và [signedIn]/[needsReauth] đã phản ánh nó) trước khi quyết định theo trạng thái đăng nhập. */
     suspend fun awaitLoaded() {
         loaded.await()
-        val loadedState = state.value
-        signedIn.first { it == loadedState.signedIn }
-        needsReauth.first { it == loadedState.needsReauth }
+        // Đọc lại state.value trong điều kiện: nếu trạng thái đổi giữa chừng, vẫn chờ tới giá trị mới nhất, không treo.
+        signedIn.first { it == state.value.signedIn }
+        needsReauth.first { it == state.value.needsReauth }
     }
 
     /** Drive báo 401 vẫn còn sau khi làm mới token: ghi bền "cần đăng nhập lại" cho đến khi người dùng đăng nhập lại. */
