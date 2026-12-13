@@ -18,7 +18,10 @@ sealed interface VideoSource {
 object VideoPicks {
     /** Khóa của lượt chia sẻ mới nhất, theo thứ tự [pickable], tối đa 20. */
     fun initial(pickable: List<String>, shares: List<DriveShare>): List<String> {
-        val newest = shares.maxByOrNull { it.createdAtMs } ?: return emptyList()
+        val pool = pickable.toSet()
+        // Lượt chia sẻ mới nhất có ít nhất một khóa chọn được (bỏ qua lượt chỉ có video).
+        val newest = shares.filter { s -> s.itemKeys.any { it in pool } }.maxByOrNull { it.createdAtMs }
+            ?: return emptyList()
         val chosen = newest.itemKeys.toSet()
         return pickable.filter { it in chosen }.take(VideoSpec.MAX_ITEMS)
     }

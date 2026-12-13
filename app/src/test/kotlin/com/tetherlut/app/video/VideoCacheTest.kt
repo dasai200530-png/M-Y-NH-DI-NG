@@ -21,6 +21,28 @@ class VideoCacheTest {
         assertTrue(File(b, "y.jpg").exists())
     }
 
+    @Test fun failedImportKeepsPreviousMusic() {
+        val c = cache()
+        val first = c.copyMusic("old".byteInputStream(), "mp3")
+        try {
+            c.copyMusic("toolongdata".byteInputStream(), "wav", maxBytes = 3)
+            org.junit.Assert.fail("expected VideoError")
+        } catch (e: VideoError) {
+        }
+        assertTrue(first.exists())
+        assertTrue(first.readText() == "old")
+        assertFalse(File(c.musicDir, "current.wav").exists())
+        assertFalse(File(c.musicDir, "import.part").exists())
+    }
+
+    @Test fun successfulImportRemovesOlderOtherExtension() {
+        val c = cache()
+        val first = c.copyMusic("old".byteInputStream(), "mp3")
+        val second = c.copyMusic("new".byteInputStream(), "wav")
+        assertFalse(first.exists())
+        assertTrue(second.readText() == "new")
+    }
+
     @Test fun sweepAllLeavesMusic() {
         val c = cache()
         val a = c.newJobDir()

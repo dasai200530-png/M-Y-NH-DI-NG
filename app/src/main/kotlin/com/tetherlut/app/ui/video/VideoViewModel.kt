@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** Nhạc đã nhập và đọc được độ dài. */
 data class MusicUi(val file: java.io.File, val displayName: String, val durationMs: Long)
@@ -125,7 +126,8 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
                     val picked = VideoPicks.initial(pickable, shares)
                     _selection.value = picked
                     _preselected.value = picked.size
-                    val newest = shares.maxByOrNull { it.createdAtMs }
+                    val pool = pickable.toSet()
+                    val newest = shares.filter { sh -> sh.itemKeys.any { it in pool } }.maxByOrNull { it.createdAtMs }
                     _preselectTrimmed.value = newest != null &&
                         pickable.count { it in newest.itemKeys.toSet() } > VideoSpec.MAX_ITEMS
                 }
@@ -150,6 +152,11 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
 
     fun setLengthMs(ms: Int) {
         _userLengthMs.value = VideoDuration.clampMs(ms)
+    }
+
+    /** Thanh trượt tính bằng giây: làm tròn về giây nguyên. */
+    fun setLengthSeconds(sec: Float) {
+        setLengthMs(sec.roundToInt() * 1000)
     }
 
     fun setMusicStartMs(ms: Long) {
@@ -182,8 +189,12 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
                 val (name, us, f) = result
                 val problem = if (us == null) "Không đọc được file nhạc" else MusicPlan.problem(us)
                 if (us == null || problem != null) {
-                    withContext(Dispatchers.IO) { f.delete() }
-                    _musicError.value = problem
+                    withContext(Dispatchers.IO) {
+                        f.delete()
+                        // Cùng đuôi file thì bản cũ đã bị thay: bỏ tham chiếu mồ côi.
+                        if (_music.value?.file?.exists() != true) _music.value = null
+                    }
+                    _musicError.value = problem ?: "Không đọc được file nhạc"
                 } else {
                     _music.value = MusicUi(f, name, us / 1000)
                     _musicStartMs.value = 0
@@ -192,9 +203,11 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
                 throw e
             } catch (e: VideoError) {
                 _musicError.value = e.messageVi
+                if (_music.value?.file?.exists() != true) _music.value = null
             } catch (e: Exception) {
                 app.log("Video ngắn: nhạc lỗi ${e.javaClass.simpleName}")
                 _musicError.value = "Không đọc được file nhạc"
+                if (_music.value?.file?.exists() != true) _music.value = null
             } finally {
                 _musicLoading.value = false
             }

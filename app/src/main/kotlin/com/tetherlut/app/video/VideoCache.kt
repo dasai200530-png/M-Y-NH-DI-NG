@@ -27,12 +27,19 @@ class VideoCache(private val root: File) {
         val name = displayName(resolver, uri)
         val ext = name?.substringAfterLast('.', "")?.lowercase()?.filter { it.isLetterOrDigit() }?.take(5)
             ?.takeIf { it.isNotEmpty() } ?: "audio"
+        val input = resolver.openInputStream(uri) ?: throw VideoError("Không đọc được file nhạc")
+        copyMusic(input, ext)
+    }
+
+    /**
+     * Chép [input] vào file tạm rồi đổi tên thành `current.<ext>`; chỉ sau khi thành công mới xóa
+     * các `current.*` cũ khác tên. Lỗi thì file nhạc cũ còn nguyên.
+     */
+    internal fun copyMusic(input: java.io.InputStream, ext: String, maxBytes: Long = VideoSpec.MAX_MUSIC_BYTES): File {
         musicDir.mkdirs()
-        musicDir.listFiles()?.forEach { it.delete() }
-        val tmp = File(musicDir, "current.part")
+        val tmp = File(musicDir, "import.part")
         val dest = File(musicDir, "current.$ext")
         try {
-            val input = resolver.openInputStream(uri) ?: throw VideoError("Không đọc được file nhạc")
             input.use { ins ->
                 tmp.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
@@ -41,13 +48,15 @@ class VideoCache(private val root: File) {
                         val n = ins.read(buf)
                         if (n < 0) break
                         total += n
-                        if (total > VideoSpec.MAX_MUSIC_BYTES) throw VideoError("File nhạc quá lớn (tối đa 100 MB)")
+                        if (total > maxBytes) throw VideoError("File nhạc quá lớn (tối đa 100 MB)")
                         out.write(buf, 0, n)
                     }
                 }
             }
+            if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) throw VideoError("Không đọc được file nhạc")
-            dest
+            musicDir.listFiles()?.forEach { if (it.name != dest.name) it.delete() }
+            return dest
         } finally {
             tmp.delete()
         }

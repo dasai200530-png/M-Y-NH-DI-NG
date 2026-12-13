@@ -308,6 +308,7 @@ fun SessionScreen(
                             )
                         }
                         items(s.videos.sortedByDescending { it.createdAtMs }, key = { "video-${it.id}" }) { clip ->
+                            val qrReason = ClientPickLogic.createDisabledReason(driveOnline, driveSignedIn, 1)
                             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(24.dp)) {
                                     DriveBadge(
@@ -321,10 +322,11 @@ fun SessionScreen(
                                         stringResource(R.string.video_row_info, clip.style.labelVi, clip.durationMs / 1000),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
+                                    qrReason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                 }
                                 TextButton(onClick = { openVideo(context, clip) }) { Text(stringResource(R.string.video_row_view)) }
                                 TextButton(
-                                    enabled = !creatingVideoShare,
+                                    enabled = qrReason == null && !creatingVideoShare,
                                     onClick = {
                                         creatingVideoShare = true
                                         uiScope.launch {
@@ -335,7 +337,8 @@ fun SessionScreen(
                                                 throw e
                                             } catch (e: Exception) {
                                                 app.log("Màn buổi: tạo QR video lỗi ${e.javaClass.simpleName}")
-                                                Toast.makeText(context, R.string.share_create_failed, Toast.LENGTH_LONG).show()
+                                                val res = if (e is com.tetherlut.edit.drive.DriveError.NeedsSignIn) R.string.share_need_sign_in else R.string.share_create_failed
+                                                Toast.makeText(context, res, Toast.LENGTH_LONG).show()
                                             } finally {
                                                 creatingVideoShare = false
                                             }

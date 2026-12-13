@@ -204,7 +204,7 @@ fun VideoScreen(
                     Text(stringResource(R.string.video_length, totalMs / 1000), style = MaterialTheme.typography.titleSmall)
                     Slider(
                         value = totalMs / 1000f,
-                        onValueChange = { vm.setLengthMs((it * 1000).toInt()) },
+                        onValueChange = { vm.setLengthSeconds(it) },
                         valueRange = (VideoSpec.MIN_MS / 1000f)..(VideoSpec.MAX_MS / 1000f),
                         steps = (VideoSpec.MAX_MS - VideoSpec.MIN_MS) / 1000 - 1,
                     )
@@ -213,6 +213,7 @@ fun VideoScreen(
                         musicStartMs = musicStart,
                         totalMs = totalMs,
                         loading = musicLoading,
+                        locked = running,
                         error = musicError,
                         onPick = { musicPicker.launch("audio/*") },
                         onNone = vm::clearMusic,
@@ -257,6 +258,7 @@ private fun MusicSection(
     musicStartMs: Long,
     totalMs: Int,
     loading: Boolean,
+    locked: Boolean,
     error: String?,
     onPick: () -> Unit,
     onNone: () -> Unit,
@@ -265,8 +267,8 @@ private fun MusicSection(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.video_music_title), style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onPick, enabled = !loading) { Text(stringResource(R.string.video_music_pick)) }
-            TextButton(onClick = onNone, enabled = music != null && !loading) { Text(stringResource(R.string.video_music_none)) }
+            OutlinedButton(onClick = onPick, enabled = !loading && !locked) { Text(stringResource(R.string.video_music_pick)) }
+            TextButton(onClick = onNone, enabled = music != null && !loading && !locked) { Text(stringResource(R.string.video_music_none)) }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

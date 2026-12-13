@@ -63,6 +63,12 @@ class VideoPicksTest {
     }
 
     @Test
+    fun initialSkipsNewerVideoOnlyShare() {
+        val r = VideoPicks.initial(listOf("p:a", "p:b"), listOf(share(1, listOf("p:a")), share(2, listOf("v:1"))))
+        assertEquals(listOf("p:a"), r)
+    }
+
+    @Test
     fun resolveCapsAt20() {
         val photos = (1..25).associate { "$it" to photo("$it", true) }
         val s = Session(id = "s", name = "n", createdAtMs = 0, photos = photos)
