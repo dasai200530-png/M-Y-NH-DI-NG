@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SessionsScreen(app: TetherApp, onOpen: (String) -> Unit, onSettings: () -> Unit) {
+fun SessionsScreen(app: TetherApp, onOpen: (String) -> Unit, onSettings: () -> Unit, onTablet: () -> Unit) {
     val sessions by app.repository.sessions.collectAsState()
     val uiScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -77,6 +77,7 @@ fun SessionsScreen(app: TetherApp, onOpen: (String) -> Unit, onSettings: () -> U
             TopAppBar(
                 title = { Text(stringResource(R.string.sessions_title)) },
                 actions = {
+                    TextButton(onClick = onTablet) { Text(stringResource(R.string.tablet_title)) }
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
                     }

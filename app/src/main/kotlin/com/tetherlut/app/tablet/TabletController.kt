@@ -55,6 +55,10 @@ class TabletController(
     val selectedCount: StateFlow<Int> =
         hub.snapshot.map { it.selected.size }.stateIn(scope, SharingStarted.Eagerly, 0)
 
+    /** Số ảnh đang hiện trên màn khách (Buổi đang mở). */
+    val shownCount: StateFlow<Int> =
+        hub.snapshot.map { it.items.size }.stateIn(scope, SharingStarted.Eagerly, 0)
+
     private val _pin = MutableStateFlow("")
 
     /** PIN hiện tại; rỗng cho tới khi đọc xong từ đĩa (ngoài Main). */

@@ -301,4 +301,26 @@
     <string name="tablet_notif_title">Màn khách đang bật</string>
     <string name="tablet_notif_stop">Tắt</string>
     <string name="tablet_start_failed">Không bật được màn khách</string>
+    <string name="tablet_title">Màn khách</string>
+    <string name="tablet_menu_item">Màn khách (máy tính bảng)</string>
+    <string name="tablet_off_hint">Khách xem và chọn ảnh trên máy tính bảng, không cần cài app.</string>
+    <string name="tablet_start">Bật màn khách</string>
+    <string name="tablet_stop">Tắt màn khách</string>
+    <string name="tablet_showing">Đang hiện: %1$s · %2$d ảnh</string>
+    <string name="tablet_step1">Bước 1: Nối máy tính bảng vào Wi-Fi</string>
+    <string name="tablet_step1_empty">Nhập tên Wi-Fi bên dưới để hiện mã QR Wi-Fi</string>
+    <string name="tablet_step2">Bước 2: Quét để mở trang</string>
+    <string name="tablet_step3">Bước 3: Nhập mã PIN</string>
+    <string name="tablet_pin_placeholder">……</string>
+    <string name="tablet_reset_pin">Đổi PIN</string>
+    <string name="tablet_reset_pin_title">Đổi PIN?</string>
+    <string name="tablet_reset_pin_msg">Các máy tính bảng đã nối phải nhập PIN mới.</string>
+    <string name="tablet_hide_flagged">Ẩn ảnh bị đánh dấu hỏng</string>
+    <string name="tablet_wifi_name">Tên Wi-Fi</string>
+    <string name="tablet_wifi_password">Mật khẩu Wi-Fi</string>
+    <string name="tablet_wifi_show">Hiện mật khẩu</string>
+    <string name="tablet_wifi_hide">Ẩn mật khẩu</string>
+    <string name="tablet_wifi_save">Lưu Wi-Fi</string>
+    <string name="tablet_pin_hint">Giữ khách trong trang: Android – Cài đặt › Bảo mật › Ghim ứng dụng; iPad – Cài đặt › Trợ năng › Truy cập được hướng dẫn</string>
+    <string name="tablet_cancel">Hủy</string>
 </resources>
