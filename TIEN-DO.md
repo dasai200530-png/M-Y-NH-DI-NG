@@ -61,6 +61,13 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
 - **Icon cho các màn còn lại**:
   - Chỉnh ảnh: tab Màu / Chỉnh / Làm đẹp / Hiệu ứng / AI có icon; nút hoàn tác, làm lại là icon; nút Lưu, Áp cho cả cảnh, Thư viện LUT, Lấy màu theo ảnh có icon.
   - Ghép ảnh, Video ngắn, Tablet: các nút chính có icon đứng trước chữ ngắn.
+- **Làm đẹp tự nhiên (sửa theo phản hồi 13/12)**:
+  - Da: làm mịn giữ lại vân da và lỗ chân lông (60 % chi tiết nhỏ), chỉ làm đều vết loang lớn; vẫn chỉ trên vùng da.
+  - Mặt: lực tối đa nhẹ hơn (mắt 11 % thay 18 %, gọn mặt 4 % thay 6 %, cằm 3,5 %, mũi 2 %); nền cạnh má vẫn thẳng.
+  - Dáng: gọn người 3 %, eo 3,5 %, tay 4,5 % (cũ 4/5/6 %); chỉ dời người, nền giữ thẳng.
+  - Áo: là áo giữ sợi vải, lực 0,6 thay 0,7.
+  - Cọ đẩy: hết lỗi đẩy đầu ra nền thì đầu bị nền đè mất; mỗi nét dời tối đa nửa vòng cọ (cũ 0,8), cọ to nhất 48 dp.
+  - Xóa vật thể: vùng vá nở thêm vài điểm ảnh để không sót viền mờ quanh vật; gợi ý dùng AI cho vật lớn.
 
 ## Thanh dưới mở đâu
 
@@ -148,6 +155,12 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Mở Cài đặt: thấy các thẻ có icon, chỉ Giao diện mở sẵn.
 - [ ] Chạm từng thẻ: mở ra đúng phần (Drive ở Gửi ảnh, khóa Gemini ở AI, gửi log ở Nhật ký lỗi); chạm lại thì gập.
 - [ ] Xoay màn hình: thẻ đang mở vẫn mở.
+
+### Làm đẹp tự nhiên
+- [ ] Ảnh chân dung, Da & áo → Mịn da 60: da đều màu nhưng còn thấy lỗ chân lông, không bết như sáp.
+- [ ] Mặt → Mắt to / Gọn mặt kéo hết 100: vẫn ra mặt người thật, khung cửa cạnh má không cong.
+- [ ] Công cụ → Cọ đẩy: kéo mép tóc ra ngoài vài nét ngắn: tóc đi theo ngón tay, không bị mất.
+- [ ] Công cụ → Xóa vật thể: tô một vật nhỏ trên tường: không còn quầng viền quanh chỗ xóa.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

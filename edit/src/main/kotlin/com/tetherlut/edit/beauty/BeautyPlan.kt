@@ -56,8 +56,8 @@ class BeautyPlan(
         val l = max(w, h).toFloat()
         return ops.map {
             when (it) {
-                is WarpOp.Scale -> WarpOp.Scale(Vec2(it.c.x * w, it.c.y * h), it.r * l, it.a)
-                is WarpOp.Move -> WarpOp.Move(Vec2(it.c.x * w, it.c.y * h), it.r * l, it.v * l)
+                is WarpOp.Scale -> it.copy(c = Vec2(it.c.x * w, it.c.y * h), r = it.r * l)
+                is WarpOp.Move -> it.copy(c = Vec2(it.c.x * w, it.c.y * h), r = it.r * l, v = it.v * l)
             }
         }
     }
@@ -95,7 +95,8 @@ object BeautyPlanner {
     const val RHO_CLOTHES = 0.012f
     const val MAX_PUSH = 64
     const val MAX_RESTORES = 256
-    private const val PUSH_CLAMP = 0.8f
+    /** Mỗi nét cọ đẩy dời tối đa nửa bán kính cọ (cũ 0.8 R: vài nét là kéo lệch hẳn một vùng). */
+    const val PUSH_CLAMP = 0.5f
     private const val LEG_MAX_GAIN = 0.10f
     private const val LEG_MIN_GAP = 0.05f
     private const val LEG_MIN_F = 1.005f
@@ -143,14 +144,15 @@ object BeautyPlanner {
         val ih = analysis.imageH
         val l = max(iw, ih).toFloat()
         fun norm(it: WarpOp): WarpOp = when (it) {
-            is WarpOp.Scale -> WarpOp.Scale(Vec2(it.c.x / iw, it.c.y / ih), it.r / l, it.a)
-            is WarpOp.Move -> WarpOp.Move(Vec2(it.c.x / iw, it.c.y / ih), it.r / l, it.v * (1f / l))
+            is WarpOp.Scale -> it.copy(c = Vec2(it.c.x / iw, it.c.y / ih), r = it.r / l)
+            is WarpOp.Move -> it.copy(c = Vec2(it.c.x / iw, it.c.y / ih), r = it.r / l, v = it.v * (1f / l))
         }
         val ops = ArrayList<WarpOp>()
-        WarpPlanner.plan(analysis.faces, p, iw, ih).mapTo(ops, ::norm)
+        WarpPlanner.plan(analysis.faces, p, iw, ih).mapTo(ops) { norm(it.gate()) }
         if (cat != null && analysis.bodies.isNotEmpty()) {
             try {
-                BodyWarpPlanner.plan(analysis.bodies, cat, p, iw, ih, log).mapTo(ops, ::norm)
+                // Mặt và thân: chỉ dời người, nền giữ thẳng. Cọ đẩy dời cả vùng (không bị nền đè mất).
+                BodyWarpPlanner.plan(analysis.bodies, cat, p, iw, ih, log).mapTo(ops) { norm(it.gate()) }
             } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -183,7 +185,7 @@ object BeautyPlanner {
         )
     }
 
-    /** Formula 6: MOVE (c = start, R = brush radius, V = end - start clamped to |V| <= 0.8 R); normalized form. */
+    /** Formula 6: MOVE (c = start, R = brush radius, V = end - start clamped to |V| <= PUSH_CLAMP R); normalized form. */
     private fun pushOps(strokes: List<PushStroke>): List<WarpOp> {
         val out = ArrayList<WarpOp>()
         for (st in strokes) {

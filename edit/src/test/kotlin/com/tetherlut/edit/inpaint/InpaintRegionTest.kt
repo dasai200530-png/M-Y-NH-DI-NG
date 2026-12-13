@@ -52,4 +52,18 @@ class InpaintRegionTest {
         assertEquals(0, a(2, 2))
         assertEquals(0x102030, p[20 * w + 20] and 0xFFFFFF)
     }
+
+    @Test
+    fun growWidensTheMaskSoTheHaloIsFilledToo() {
+        val w = 40
+        val h = 20
+        val m = ByteArray(w * h)
+        m[10 * w + 20] = -1
+        val g = InpaintRegion.grow(m, w, h, 2)
+        assertEquals(25, g.count { it.toInt() != 0 })
+        assertTrue(g[8 * w + 18].toInt() != 0 && g[12 * w + 22].toInt() != 0)
+        assertEquals(0, g[10 * w + 23].toInt())
+        assertEquals(2, InpaintRegion.growPx(100, 50))
+        assertEquals(8, InpaintRegion.growPx(2048, 1000))
+    }
 }

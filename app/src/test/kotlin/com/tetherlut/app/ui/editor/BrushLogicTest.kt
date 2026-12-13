@@ -80,12 +80,12 @@ class BrushLogicTest {
     }
 
     @Test
-    fun pushStrokeClampsDisplacementTo08R() {
+    fun pushStrokeClampsDisplacementToHalfR() {
         val s = BrushLogic.pushStroke(Vec2(100f, 100f), Vec2(100f + 300f, 100f + 400f), 100f, 1000, 500)!!
-        assertEquals(0.08f, hypot(s.vx, s.vy), eps)
+        assertEquals(0.05f, hypot(s.vx, s.vy), eps)
         // Hướng giữ nguyên (3:4).
-        assertEquals(0.048f, s.vx, eps)
-        assertEquals(0.064f, s.vy, eps)
+        assertEquals(0.03f, s.vx, eps)
+        assertEquals(0.04f, s.vy, eps)
     }
 
     @Test

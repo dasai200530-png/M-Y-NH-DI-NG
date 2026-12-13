@@ -32,8 +32,17 @@ import kotlin.math.sin
 object BeautyMath {
     private const val SIGMA2 = 2f * 0.08f * 0.08f
     private const val CLOTHES_SIGMA2 = 2f * 0.05f * 0.05f
-    private const val CLOTHES_GAIN = 0.7f
+    private const val CLOTHES_GAIN = 0.6f
     private const val SMOOTH_MAX = 0.85f
+
+    /**
+     * Giữ vân da (bản tự nhiên): ngoài trung bình song phương rộng (rho) còn lấy một trung bình rất hẹp
+     * (rho * [FINE], sigma 0.1); phần chi tiết nhỏ c - hẹp (lỗ chân lông, vân da) được cộng lại [TEXTURE_KEEP]
+     * vào nền đã mịn, nên da đều màu mà không bị bệt, nhòe như nhựa. Shader dùng đúng các hằng này.
+     */
+    const val FINE = 0.12f
+    private const val FINE_SIGMA2 = 2f * 0.1f * 0.1f
+    const val TEXTURE_KEEP = 0.6f
     private const val WHITEN_GAIN = 0.18f
     private const val WHITEN_BLUE = 0.04f
 
@@ -89,6 +98,7 @@ object BeautyMath {
         val rhoC = plan.clothesRadiusPx(w, h)
         val tap = FloatArray(3)
         val mean = FloatArray(3)
+        val fine = FloatArray(3)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val o = 3 * (y * w + x)
@@ -118,10 +128,12 @@ object BeautyMath {
                         }
                         if (smooth != 0f) {
                             bilateral(buf, w, h, x, y, rho, SIGMA2, r, g, b, tap, mean)
+                            bilateral(buf, w, h, x, y, rho * FINE, FINE_SIGMA2, r, g, b, tap, fine)
                             val k = SMOOTH_MAX * smooth / 100f * m
-                            r += (mean[0] - r) * k
-                            g += (mean[1] - g) * k
-                            b += (mean[2] - b) * k
+                            // Nền mịn + vân da nhỏ giữ lại.
+                            r += (mean[0] + (r - fine[0]) * TEXTURE_KEEP - r) * k
+                            g += (mean[1] + (g - fine[1]) * TEXTURE_KEEP - g) * k
+                            b += (mean[2] + (b - fine[2]) * TEXTURE_KEEP - b) * k
                         }
                         if (whiten != 0f) {
                             val t = whiten / 100f * m
@@ -137,10 +149,12 @@ object BeautyMath {
                     val cm = samplePlane(masks, masks.clothes, u, v)
                     if (cm > 0f) {
                         bilateral(buf, w, h, x, y, rhoC, CLOTHES_SIGMA2, r, g, b, tap, mean)
+                        bilateral(buf, w, h, x, y, rhoC * FINE, FINE_SIGMA2, r, g, b, tap, fine)
                         val k = CLOTHES_GAIN * plan.clothes * cm
-                        r += (mean[0] - r) * k
-                        g += (mean[1] - g) * k
-                        b += (mean[2] - b) * k
+                        // Nếp nhăn lớn đều đi, sợi vải nhỏ giữ lại (như da).
+                        r += (mean[0] + (r - fine[0]) * TEXTURE_KEEP - r) * k
+                        g += (mean[1] + (g - fine[1]) * TEXTURE_KEEP - g) * k
+                        b += (mean[2] + (b - fine[2]) * TEXTURE_KEEP - b) * k
                     }
                 }
                 out[y * w + x] =(0xFF shl 24) or (to8(r) shl 16) or (to8(g) shl 8) or to8(b)
@@ -166,9 +180,13 @@ object BeautyMath {
             legShift = p1y - py
             py = p1y
         }
-        var factor = if (masks == null) 1f else samplePlane(masks, masks.person, px / w, py / h)
-        if (dots.isNotEmpty()) factor *= 1f - restoreAt(px, py, dots)
-        WarpField.displacement(px, py, ops, d, factor)
+        val person = if (masks == null) 1f else samplePlane(masks, masks.person, px / w, py / h)
+        WarpField.displacement(px, py, ops, d, person)
+        if (dots.isNotEmpty()) {
+            val keep = 1f - restoreAt(px, py, dots)
+            d[0] *= keep
+            d[1] *= keep
+        }
         d[1] += legShift
     }
 

@@ -111,9 +111,11 @@ object BeautyShaderSource {
         }
 
         // Formula 1: total displacement at continuous point p (pixels), before the person factor. Op i = texels
-        // 2i (c.x, c.y, R, kind) and 2i+1 (a or V.x, V.y, 0, 0) of uOpsTex; kind 0 = Scale, 1 = Move.
-        vec2 displacement(vec2 p) {
+        // 2i (c.x, c.y, R, kind) and 2i+1 (a or V.x, V.y, 0, 0) of uOpsTex; kind 0 = Scale, 1 = Move, +2 = gated
+        // (face and body ops: only the person moves; push strokes are not gated). Returns the free ops' sum; the gated ops' sum goes to [gated].
+        vec2 displacement(vec2 p, out vec2 gated) {
             vec2 d = vec2(0.0);
+            gated = vec2(0.0);
             for (int i = 0; i < uOpCount; i++) {
                 vec4 head = texelFetch(uOpsTex, ivec2(2 * i, 0), 0);
                 vec2 rel = p - head.xy;
@@ -123,11 +125,15 @@ object BeautyShaderSource {
                 float q = r / head.z;
                 float t = 1.0 - q * q;
                 float wt = t * t;
-                if (head.w < 0.5) {
-                    d -= rel * tail.x * wt;
+                float kind = head.w;
+                vec2 dv = vec2(0.0);
+                if (kind > 1.5) kind -= 2.0;
+                if (kind < 0.5) {
+                    dv = rel * tail.x * wt;
                 } else {
-                    d -= tail.xy * wt;
+                    dv = tail.xy * wt;
                 }
+                if (head.w > 1.5) gated -= dv; else d -= dv;
             }
             return d;
         }
@@ -143,13 +149,15 @@ object BeautyShaderSource {
             }
             vec2 d = vec2(0.0);
             if (uOpCount > 0) {
-                // Only the person is warped: person read at p1, and the restore dots take the warp away.
+                // Face and body ops move only the person (person read at p1), push strokes move everything;
+                // the restore dots take the warp away.
                 float f = 1.0;
                 if (uHasPerson != 0) f = texture(uPerson, c / vec2(uImageSize)).r;
-                d = displacement(c);
+                vec2 g;
+                d = displacement(c, g);
+                d += g * f;
                 // restore only scales d: skip its loop where nothing moves (same result).
-                if (uRestoreCount > 0 && d != vec2(0.0)) f *= 1.0 - restoreAt(c);
-                d *= f;
+                if (uRestoreCount > 0 && d != vec2(0.0)) d *= 1.0 - restoreAt(c);
             }
             d.y += shift;
             return d;
@@ -227,11 +235,14 @@ $MAPPING_UNIFORMS
         uniform float uClothesRadius; // rho_c in pixels
 
         const float SMOOTH_MAX = 0.85;
+        const float FINE = ${com.tetherlut.edit.beauty.BeautyMath.FINE};
+        const float FINE_SIGMA = 0.1;
+        const float TEXTURE_KEEP = ${com.tetherlut.edit.beauty.BeautyMath.TEXTURE_KEEP};
         const float WHITEN_GAIN = 0.18;
         const float WHITEN_BLUE = 0.04;
         const float SIGMA = 0.08;
         const float CLOTHES_SIGMA = 0.05;
-        const float CLOTHES_GAIN = 0.7;
+        const float CLOTHES_GAIN = 0.6;
         // 8 taps at 0.5 rho (angle j*45), 8 at rho (angle j*45 + 22.5); same floats as BeautyMath.
         const vec2 TAPS[16] = vec2[16](
             ${(0 until 16).joinToString(",\n            ") { "vec2(${TAPS[2 * it]}, ${TAPS[2 * it + 1]})" }}
@@ -276,10 +287,12 @@ $MAPPING_GLSL
             return s / sw;
         }
 
-        // Formula 3.
+        // Formula 3, bản giữ vân da: nền mịn (rho) + chi tiết nhỏ c - mean(rho * FINE) giữ lại TEXTURE_KEEP.
         vec3 smoothSkin(ivec2 g, vec3 c, float amount, float m) {
             float k = SMOOTH_MAX * amount / 100.0 * m;
-            return c + (bilateralMean(g, c, uRadius, SIGMA) - c) * k;
+            vec3 base = bilateralMean(g, c, uRadius, SIGMA);
+            vec3 fine = bilateralMean(g, c, uRadius * FINE, FINE_SIGMA);
+            return c + (base + (c - fine) * TEXTURE_KEEP - c) * k;
         }
 
         // Formula 4.
@@ -318,7 +331,9 @@ $MAPPING_GLSL
             if (cm > 0.0) {
                 // Formula 7, after the skin steps: centre = post-skin colour, taps from the warped image.
                 float k = CLOTHES_GAIN * uClothes * cm;
-                c += (bilateralMean(g, c, uClothesRadius, CLOTHES_SIGMA) - c) * k;
+                vec3 cBase = bilateralMean(g, c, uClothesRadius, CLOTHES_SIGMA);
+                vec3 cFine = bilateralMean(g, c, uClothesRadius * FINE, FINE_SIGMA);
+                c += (cBase + (c - cFine) * TEXTURE_KEEP - c) * k;
             }
             fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
         }
@@ -333,10 +348,11 @@ $MAPPING_GLSL
             out[o] = op.c.x
             out[o + 1] = op.c.y
             out[o + 2] = op.r
+            out[o + 3] = if (op.gated) 2f else 0f
             when (op) {
                 is WarpOp.Scale -> out[o + 4] = op.a
                 is WarpOp.Move -> {
-                    out[o + 3] = 1f
+                    out[o + 3] += 1f
                     out[o + 4] = op.v.x
                     out[o + 5] = op.v.y
                 }

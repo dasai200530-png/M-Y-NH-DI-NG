@@ -274,7 +274,7 @@ fun BrushOverlay(
             }
             pushStart?.let { s ->
                 if (tool == BrushTool.PUSH) {
-                    // Điểm cuối thật của nét bị kẹp ở 0.8 R: vẽ đúng chỗ đó, không phải chỗ ngón tay.
+                    // Điểm cuối thật của nét bị kẹp ở PUSH_CLAMP R: vẽ đúng chỗ đó, không phải chỗ ngón tay.
                     val d = f - s
                     val len = d.getDistance()
                     val cap = BrushLogic.PUSH_CLAMP * r

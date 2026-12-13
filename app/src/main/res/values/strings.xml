@@ -237,9 +237,9 @@
     <string name="tool_erase">Xóa vật thể</string>
     <string name="tool_brush_size">Cỡ cọ</string>
     <string name="tool_done">Xong</string>
-    <string name="tool_hint_push">Kéo một ngón để đẩy (cọ đẩy chỉ dời phần người); hai ngón để phóng to/dời ảnh</string>
+    <string name="tool_hint_push">Kéo một ngón để đẩy nhẹ, nhiều nét ngắn tự nhiên hơn một nét dài; hai ngón để phóng to/dời ảnh</string>
     <string name="tool_hint_restore">Tô lên chỗ đã chỉnh để trả lại hình dáng gốc; hai ngón để phóng to/dời ảnh</string>
-    <string name="tool_hint_erase">Tô đỏ vật cần xóa rồi bấm \"Xóa\"; hai ngón để phóng to/dời ảnh</string>
+    <string name="tool_hint_erase">Tô đỏ phủ kín vật cần xóa rồi bấm \"Xóa\". Vật nhỏ trên nền đơn giản xóa tốt nhất; vật lớn dùng tab AI, mục Xóa vật lớn</string>
     <string name="tool_erase_run">Xóa</string>
     <string name="tool_erase_clear">Bỏ vùng tô</string>
     <string name="tool_erasing">Đang xóa… %1$d%%</string>
