@@ -1,6 +1,7 @@
 package com.tetherlut.edit.session
 
 import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.video.VideoStyle
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -42,6 +43,21 @@ data class Session(
     val scenes: List<Scene> = emptyList(),
     val photos: Map<String, Photo> = emptyMap(),
     val collages: List<Collage> = emptyList(),
+    val videos: List<VideoClip> = emptyList(),
+)
+
+/** Video ngắn 9:16 đã dựng và lưu vào thư viện; khóa Drive là `v:<id>`. */
+@Serializable
+data class VideoClip(
+    val id: String,
+    val createdAtMs: Long,
+    val fileName: String,
+    val durationMs: Int,
+    val style: VideoStyle,
+    val itemKeys: List<String>,
+    val withMusic: Boolean,
+    val withLogo: Boolean,
+    val saved: SavedInfo,
 )
 
 /** Một ô của ảnh ghép: ảnh [photoId] với độ phóng [zoom] (1..5) và dịch [panX]/[panY] (−1..1). */

@@ -64,6 +64,19 @@ object ExportNaming {
         val clean = cleanName(sessionName)
         return if (clean.isEmpty()) "Pictures/TetherLUT" else "Pictures/TetherLUT/$clean"
     }
+
+    /** "<tên Buổi hoặc TetherLUT>_video_<yyyyMMdd_HHmmss>.mp4". */
+    fun videoFileName(sessionName: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val clean = cleanName(sessionName).ifEmpty { "TetherLUT" }
+        val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", java.util.Locale.US)
+            .format(java.time.Instant.ofEpochMilli(nowMs).atZone(zone))
+        return "${clean}_video_$stamp.mp4"
+    }
+
+    fun videoRelativePath(sessionName: String): String {
+        val clean = cleanName(sessionName)
+        return if (clean.isEmpty()) "Movies/TetherLUT" else "Movies/TetherLUT/$clean"
+    }
 }
 
 data class ExportResult(val saved: SavedInfo, val downscaledToMp: Int?, val beautyDropped: Boolean = false)

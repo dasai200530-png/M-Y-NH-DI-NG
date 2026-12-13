@@ -2,7 +2,7 @@ package com.tetherlut.edit.drive
 
 import kotlinx.serialization.Serializable
 
-/** Trạng thái Drive của một mục; [key] là `p:<photoId>` hoặc `c:<collageId>`. */
+/** Trạng thái Drive của một mục; [key] là `p:<photoId>`, `c:<collageId>` hoặc `v:<videoId>`. */
 @Serializable
 data class DriveItem(
     val key: String,

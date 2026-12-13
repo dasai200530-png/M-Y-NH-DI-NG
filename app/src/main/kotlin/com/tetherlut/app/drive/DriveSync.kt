@@ -13,6 +13,7 @@ import com.tetherlut.edit.drive.DriveShare
 import com.tetherlut.edit.drive.DriveStateStore
 import com.tetherlut.edit.drive.RetryPolicy
 import com.tetherlut.edit.drive.UploadPlanner
+import com.tetherlut.edit.session.SavedItems
 import com.tetherlut.edit.session.Session
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -135,8 +136,7 @@ class DriveSync(
             scope.launch {
                 flow.map { list ->
                     list.flatMap { s ->
-                        s.photos.values.mapNotNull { p -> p.saved?.let { Triple(s.id, "p:${p.id}", it.savedAtMs) } } +
-                            s.collages.mapNotNull { c -> c.saved?.let { Triple(s.id, "c:${c.id}", it.savedAtMs) } }
+                        SavedItems.all(s).map { Triple(s.id, it.key, it.saved.savedAtMs) }
                     }.toSet()
                 }.distinctUntilChanged().collect { kick() }
             }
@@ -603,21 +603,15 @@ class DriveSync(
 
     private fun savedAtOf(sessionId: String, key: String): Long? {
         val s = sessions().firstOrNull { it.id == sessionId } ?: return null
-        return when {
-            key.startsWith("p:") -> s.photos[key.substring(2)]?.saved?.savedAtMs
-            key.startsWith("c:") -> s.collages.firstOrNull { it.id == key.substring(2) }?.saved?.savedAtMs
-            else -> null
-        }
+        return SavedItems.find(s, key)?.saved?.savedAtMs
     }
 
-    private fun fileNameFor(session: Session, key: String): String = when {
-        key.startsWith("p:") -> {
-            val name = session.photos[key.substring(2)]?.displayName ?: key.substring(2)
-            val dot = name.lastIndexOf('.')
-            (if (dot > 0) name.substring(0, dot) else name) + "_TL.jpg"
+    private fun fileNameFor(session: Session, key: String): String =
+        SavedItems.find(session, key)?.driveFileName ?: when {
+            // Mục đã bị xóa/chưa Lưu: giữ cách đặt tên cũ theo id.
+            key.startsWith("p:") -> SavedItems.photoFileName(session.photos[key.substring(2)]?.displayName ?: key.substring(2))
+            else -> SavedItems.collageFileName(key.substring(2))
         }
-        else -> "TetherLUT_${key.substring(2)}.jpg"
-    }
 
     private fun sessionFolderName(session: Session): String {
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(session.createdAtMs))

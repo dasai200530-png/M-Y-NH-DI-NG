@@ -16,10 +16,16 @@ object MediaStoreBody {
             return null
         }
         val length = sizeOf(resolver, parsed) ?: return null
-        return DriveBody("image/jpeg", length) {
+        val type = contentType(try { resolver.getType(parsed) } catch (e: Exception) { null })
+        return DriveBody(type, length) {
             resolver.openInputStream(parsed) ?: throw FileNotFoundException("uri")
         }
     }
+
+    /** ảnh hoặc video giữ nguyên; mọi thứ khác (kể cả null) là `image/jpeg`. */
+    fun contentType(resolverType: String?): String =
+        if (resolverType != null && (resolverType.startsWith("image/") || resolverType.startsWith("video/"))) resolverType
+        else "image/jpeg"
 
     private fun sizeOf(resolver: ContentResolver, uri: Uri): Long? {
         try {

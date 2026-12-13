@@ -179,6 +179,11 @@ object SessionOps {
 
     fun removeCollage(s: Session, id: String): Session = s.copy(collages = s.collages.filter { it.id != id })
 
+    fun addVideo(s: Session, v: VideoClip): Session = s.copy(videos = s.videos + v)
+
+    /** Removes the entry only; the gallery file stays. */
+    fun removeVideo(s: Session, id: String): Session = s.copy(videos = s.videos.filter { it.id != id })
+
     /** Removes every reference to a deleted LUT so those levels inherit again (history states included). */
     fun clearLutEverywhere(s: Session, lutId: String): Session {
         fun EditLayer.clear(): EditLayer = if (this.lutId == LutRef.Use(lutId)) withLut(null) else this
