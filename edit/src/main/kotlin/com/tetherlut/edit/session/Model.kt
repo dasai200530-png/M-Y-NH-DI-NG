@@ -1,6 +1,7 @@
 package com.tetherlut.edit.session
 
 import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.LutRef
 import com.tetherlut.edit.video.VideoStyle
 import kotlinx.serialization.Serializable
 
@@ -44,6 +45,10 @@ data class Session(
     val photos: Map<String, Photo> = emptyMap(),
     val collages: List<Collage> = emptyList(),
     val videos: List<VideoClip> = emptyList(),
+    /** Màu cho ảnh tiếp theo (xem [NextLut]); null = ảnh mới theo màu của buổi. */
+    val nextLut: LutRef? = null,
+    /** Khóa màu cho cả buổi: dải LUT ở khu Chụp không đổi được. */
+    val lutLocked: Boolean = false,
 )
 
 /** Video ngắn 9:16 đã dựng và lưu vào thư viện; khóa Drive là `v:<id>`. */

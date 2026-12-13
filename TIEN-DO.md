@@ -24,8 +24,13 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
 - **Mục 7 – khu Chụp** (đầu màn buổi, cuộn cùng lưới ảnh):
   - Ảnh mới nhất hiện to; máy ảnh gửi ảnh mới về thì tự nhảy sang ảnh mới. Chạm ảnh to để sửa.
   - Dải ảnh gần đây (40 ảnh), chạm để xem to; dấu tích xanh là ảnh đã Lưu.
-  - Dải LUT một chạm cho cả buổi: Gốc + LUT trong thư viện (yêu thích trước).
+  - Dải LUT một chạm: Gốc + LUT trong thư viện (yêu thích trước). Từ mục 8, chạm là chọn màu cho ảnh tiếp theo.
   - Nút LƯU to: LƯU / Đang lưu… / Đã Lưu / Lưu lại (khi đã sửa sau lần Lưu). Lưu giống hệt nút Lưu trong màn sửa.
+- **Mục 8 – màu cho ảnh tiếp theo**:
+  - Dòng "Màu ảnh tiếp theo: <tên LUT>" trên dải LUT.
+  - Chạm một LUT: ảnh đang xem đổi màu ngay, các ảnh chụp sau tự mang màu đó; ảnh cũ giữ màu cũ.
+  - "Áp cả buổi": mọi ảnh trong buổi dùng màu đang chọn (bỏ màu riêng của từng ảnh, từng cảnh).
+  - Nút ổ khóa: khóa màu cho cả buổi, dải LUT và "Áp cả buổi" không bấm được cho đến khi mở khóa.
 
 ## Thanh dưới mở đâu
 
@@ -41,7 +46,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 8. "Màu cho ảnh tiếp theo" + khóa LUT cho cả buổi.
 - [ ] 9. Lưới lọc nhanh: Giữ/Bỏ, chỉ ảnh đã Lưu hiện cho khách (bộ lọc và cờ chất lượng đã có ở màn Ảnh).
 - [ ] 10. Màn "Gửi cho khách" một chạm: QR, Zalo, Quick Share, Copy link, tiến độ 5/8, số ngày link tự xóa.
 - [ ] 11. Lưu SĐT/Zalo khách để gửi lại; hàng đợi tải lên giữ khi mất mạng.
@@ -79,7 +83,9 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 ### Khu Chụp (mục 7)
 - [ ] Cắm máy, chụp 3 tấm: ảnh to tự đổi sang tấm mới nhất, dải ảnh có đủ 3 tấm.
 - [ ] Chạm ảnh cũ trong dải: ảnh to đổi theo; chụp thêm tấm mới thì tự quay về tấm mới.
-- [ ] Chạm một LUT trong dải: cả buổi đổi màu; chạm Gốc để bỏ màu.
+- [ ] Chạm một LUT: ảnh to đổi màu, dòng "Màu ảnh tiếp theo" đổi tên; chụp tấm mới thì tấm mới cũng mang màu đó, tấm cũ không đổi.
+- [ ] Bấm "Áp cả buổi": mọi ảnh đổi sang màu đang chọn.
+- [ ] Bấm ổ khóa: dải LUT mờ đi, chạm không đổi được; chụp tiếp vẫn đúng màu đã khóa. Bấm lại để mở.
 - [ ] Bấm LƯU: nút thành "Đang lưu…" rồi "Đã Lưu", ảnh có trong thư viện điện thoại.
 - [ ] Sửa ảnh đã Lưu rồi quay lại: nút ghi "Lưu lại".
 

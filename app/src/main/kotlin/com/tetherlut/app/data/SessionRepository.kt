@@ -2,6 +2,7 @@ package com.tetherlut.app.data
 
 import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.inpaint.PatchStore
+import com.tetherlut.edit.session.NextLut
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.SceneRules
 import com.tetherlut.edit.session.Session
@@ -65,7 +66,7 @@ class SessionRepository(
         val gapMs = settings.get().sceneGapMinutes * 60_000L
         updateLocked(id) { s ->
             photos.fold(s) { acc, p ->
-                if (p.id in acc.photos) acc else SceneRules.addPhoto(acc, p, gapMs) { UUID.randomUUID().toString() }
+                if (p.id in acc.photos) acc else SceneRules.addPhoto(acc, NextLut.forIncoming(acc, p), gapMs) { UUID.randomUUID().toString() }
             }
         }
     }

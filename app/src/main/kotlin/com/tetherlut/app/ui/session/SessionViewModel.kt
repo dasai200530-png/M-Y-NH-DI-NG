@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.session.NextLut
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import com.tetherlut.edit.store.Recipe
@@ -132,10 +133,15 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
         viewModelScope.launch(safe) { _luts.value = app.withLuts { it.entries.toList() } }
     }
 
-    /** Đổi LUT cho cả buổi (null = Gốc). Tên công thức bỏ đi vì màu không còn đúng công thức đã chọn. */
-    fun setSessionLut(id: String?) = change { s ->
-        s.copy(recipeName = null, recipeLayer = s.recipeLayer.copy(lutId = id?.let { LutRef.Use(it) }))
+    /** Chọn màu cho ảnh tiếp theo (null = Gốc), áp luôn cho ảnh đang xem [currentPhotoId]. */
+    fun chooseNextLut(id: String?, currentPhotoId: String?) = change { s ->
+        NextLut.choose(s, id?.let { LutRef.Use(it) } ?: LutRef.None, currentPhotoId)
     }
+
+    /** Áp màu đang chọn cho mọi ảnh của buổi. */
+    fun applyLutToAll() = change(NextLut::applyToAll)
+
+    fun toggleLutLock() = change(NextLut::toggleLock)
 
     fun refreshRecipes() {
         viewModelScope.launch(safe + Dispatchers.IO) { _recipes.value = app.recipes.list() }

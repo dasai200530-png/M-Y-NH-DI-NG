@@ -18,14 +18,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,6 +48,7 @@ import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.editor.PhotoSaving
 import com.tetherlut.edit.LutRef
 import com.tetherlut.edit.lut.LutEntry
+import com.tetherlut.edit.session.NextLut
 import com.tetherlut.edit.session.Session
 
 /** Logic thuần của khu Chụp (test được). */
@@ -55,6 +60,9 @@ object ShootLogic {
 
     /** LUT đang dùng cho cả buổi (null = Gốc). */
     fun sessionLut(s: Session): String? = (s.recipeLayer.lutId as? LutRef.Use)?.id
+
+    /** LUT hiện là "màu ảnh tiếp theo" (null = Gốc). */
+    fun nextLutId(s: Session): String? = (NextLut.shown(s) as? LutRef.Use)?.id
 
     /** Dải LUT: yêu thích trước, rồi theo tên. */
     fun lutStrip(entries: List<LutEntry>): List<LutEntry> =
@@ -93,7 +101,8 @@ fun ShootPanel(
     val changed by vm.unsaved.collectAsState()
     val luts by vm.luts.collectAsState()
     val strip = remember(luts) { ShootLogic.lutStrip(luts) }
-    val currentLut = ShootLogic.sessionLut(session)
+    val currentLut = ShootLogic.nextLutId(session)
+    val locked = session.lutLocked
     val film = rememberLazyListState()
     LaunchedEffect(newest) { film.scrollToItem(0) }
 
@@ -148,10 +157,26 @@ fun ShootPanel(
             }
         }
 
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val name = currentLut?.let { id -> luts.firstOrNull { it.id == id }?.name ?: "LUT đã xóa" } ?: "Gốc"
+            Column(Modifier.weight(1f)) {
+                Text("Màu ảnh tiếp theo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            TextButton(onClick = vm::applyLutToAll, enabled = !locked) { Text("Áp cả buổi") }
+            IconButton(onClick = vm::toggleLutLock) {
+                Icon(
+                    if (locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                    contentDescription = if (locked) "Mở khóa màu" else "Khóa màu",
+                    tint = if (locked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(end = 8.dp)) {
-            item(key = "goc") { LutChip("Gốc", currentLut == null) { vm.setSessionLut(null) } }
+            item(key = "goc") { LutChip("Gốc", currentLut == null, !locked) { vm.chooseNextLut(null, hero) } }
             items(strip, key = { it.id }) { e ->
-                LutChip(e.name, e.id == currentLut) { vm.setSessionLut(e.id) }
+                LutChip(e.name, e.id == currentLut, !locked) { vm.chooseNextLut(e.id, hero) }
             }
         }
 
@@ -173,9 +198,10 @@ fun ShootPanel(
 }
 
 @Composable
-private fun LutChip(name: String, selected: Boolean, onClick: () -> Unit) {
+private fun LutChip(name: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
+        enabled = enabled,
         onClick = onClick,
         label = { Text(name, maxLines = 1) },
         colors = FilterChipDefaults.filterChipColors(
