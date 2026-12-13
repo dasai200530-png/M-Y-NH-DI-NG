@@ -74,6 +74,7 @@ class BrushLogicTest {
     fun eraseModeShowsThePreviewWithoutTheBeautyPlan() {
         val plan = BeautyPlan(emptyList(), null, 0f, 0f, FloatArray(0), FloatArray(0), 0.1f, legs = legs)
         assertEquals(null, BrushLogic.previewBeauty(plan, BrushTool.ERASE))
+        assertEquals(null, BrushLogic.previewBeauty(plan, BrushTool.HEAL))
         assertEquals(plan, BrushLogic.previewBeauty(plan, BrushTool.PUSH))
         assertEquals(plan, BrushLogic.previewBeauty(plan, BrushTool.RESTORE))
         assertEquals(plan, BrushLogic.previewBeauty(plan, null))

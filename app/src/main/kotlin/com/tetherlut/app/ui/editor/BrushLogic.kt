@@ -128,7 +128,7 @@ object BrushLogic {
         if (legs == null || imageH <= 0) p else Vec2(p.x, BeautyMath.legInverse(p.y, legs, imageH))
 
     /** Khi tô vùng xóa, ảnh xem trước bỏ kế hoạch làm đẹp (nét đỏ nằm trên toạ độ gốc mà InpaintRunner dùng). */
-    fun previewBeauty(plan: BeautyPlan?, tool: BrushTool?): BeautyPlan? = if (tool == BrushTool.ERASE) null else plan
+    fun previewBeauty(plan: BeautyPlan?, tool: BrushTool?): BeautyPlan? = if (tool?.masks == true) null else plan
 
     /**
      * Một nét đẩy từ [startScreen] tới [endScreen] (px của ảnh [imageW]x[imageH]) với bán kính [rPx] (px ảnh): tâm chuẩn hóa theo

@@ -246,6 +246,8 @@
     <string name="tool_done">Xong</string>
     <string name="tool_hint_push">Kéo một ngón để đẩy nhẹ, nhiều nét ngắn tự nhiên hơn một nét dài; hai ngón để phóng to/dời ảnh</string>
     <string name="tool_hint_restore">Tô lên chỗ đã chỉnh để trả lại hình dáng gốc; hai ngón để phóng to/dời ảnh</string>
+    <string name="tool_heal">Chấm mụn</string>
+    <string name="tool_hint_heal">Chạm lên từng nốt mụn hoặc vết thâm, nhấc tay là xóa ngay. Cọ nhỏ vừa nốt mụn là tự nhiên nhất; hai ngón để phóng to</string>
     <string name="tool_hint_erase">Tô đỏ phủ kín vật cần xóa rồi bấm \"Xóa\". Vật nhỏ trên nền đơn giản xóa tốt nhất; vật lớn dùng tab AI, mục Xóa vật lớn</string>
     <string name="tool_erase_run">Xóa</string>
     <string name="tool_erase_clear">Bỏ vùng tô</string>

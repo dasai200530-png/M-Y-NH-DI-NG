@@ -73,6 +73,7 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - "Lưu combo" lưu đúng chỉnh đang thấy trên ảnh; giữ lâu một combo để xóa. Chỉnh riêng từng mặt, nét đẩy, vùng xóa không vào combo.
   - "Ảnh chụp tiếp": các ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi. Ở khu Chụp có hàng "Chỉnh ảnh tiếp theo" để chọn combo đã lưu hoặc Bỏ.
   - "Công thức" cũ đổi tên thành "Combo cả buổi" (áp cho mọi ảnh của buổi), dùng chung kho combo.
+- **Chấm mụn**: Làm đẹp → Công cụ → Chấm mụn. Chạm lên nốt mụn hoặc vết thâm, nhấc tay là vá ngay bằng bộ vá của Xóa vật thể (vùng nhỏ nên nhanh và tự nhiên). Vào công cụ là cọ tự nhỏ lại, thoát ra thì trả cỡ cọ cũ.
 
 ## Thanh dưới mở đâu
 
@@ -171,6 +172,10 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Chỉnh một ảnh (LUT + sáng + tương phản) → Lưu combo "Phố cổ" → mở ảnh khác, chạm "Phố cổ": ảnh giống hệt, kéo thanh tiếp vẫn được.
 - [ ] Chạm "Ảnh chụp tiếp" → chụp thêm từ máy ảnh: ảnh mới hiện ngay ở khu Chụp với đúng chỉnh đó; ảnh cũ không đổi.
 - [ ] Khu Chụp → "Chọn combo" → chọn combo khác → chụp: ảnh mới theo combo mới; bấm "Bỏ" thì ảnh sau chỉ còn màu.
+
+### Chấm mụn
+- [ ] Ảnh chân dung có mụn → Làm đẹp → Công cụ → Chấm mụn → phóng to, chạm từng nốt: nốt biến mất, da quanh đó vẫn có vân, không thành mảng phẳng.
+- [ ] Chạm liên tục nhiều nốt: nốt sau chỉ nhận chạm khi nốt trước vá xong (thanh tiến độ biến mất).
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

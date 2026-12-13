@@ -89,6 +89,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tetherlut.R
+import com.tetherlut.app.beauty.InpaintMask
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.render.PreviewRenderer
@@ -199,6 +200,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                         onSwipe = vm::go,
                         onPush = vm::addPush,
                         onRestore = vm::addRestores,
+                        onHeal = vm::startInpaint,
                         onLegStart = vm::setLegStart,
                     )
                 } else {
@@ -401,6 +403,7 @@ private fun PreviewSurface(
     onSwipe: (Int) -> Unit,
     onPush: (PushStroke) -> Unit,
     onRestore: (List<RestoreDot>) -> Unit,
+    onHeal: (InpaintMask) -> Unit,
     onLegStart: (Float?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -459,7 +462,7 @@ private fun PreviewSurface(
             // Chế độ công cụ: một ngón = công cụ, hai ngón = phóng/dời; không giữ-xem-gốc, không vuốt chuyển ảnh.
             BrushOverlay(
                 tools, image.full.width, image.full.height, busy, beauty?.legs,
-                onPush = onPush, onRestore = onRestore,
+                onPush = onPush, onRestore = onRestore, onHeal = onHeal,
             )
         } else {
             Box(

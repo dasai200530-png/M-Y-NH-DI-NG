@@ -305,6 +305,7 @@ private fun ToolsSection(
         listOf(
             BrushTool.PUSH to R.string.tool_push,
             BrushTool.RESTORE to R.string.tool_restore,
+            BrushTool.HEAL to R.string.tool_heal,
             BrushTool.ERASE to R.string.tool_erase,
         ).forEach { (t, label) ->
             FilterChip(selected = tool == t, onClick = { tools.enter(t) }, label = { Text(stringResource(label)) })
@@ -318,6 +319,7 @@ private fun ToolsSection(
                 BrushTool.PUSH -> R.string.tool_hint_push
                 BrushTool.RESTORE -> R.string.tool_hint_restore
                 BrushTool.ERASE -> R.string.tool_hint_erase
+                BrushTool.HEAL -> R.string.tool_hint_heal
             },
         ),
     )
