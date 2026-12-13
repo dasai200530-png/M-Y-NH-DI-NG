@@ -16,11 +16,12 @@ object TabletUiLogic {
     fun passwordError(pw: String): String? =
         if (pw.isEmpty() || pw.length in MIN_PASSWORD..MAX_PASSWORD) null else "Mật khẩu Wi-Fi phải 8–63 ký tự"
 
-    /** Nội dung QR Wi-Fi; null khi chưa có tên hợp lệ hoặc mật khẩu sai độ dài. */
+    /** Nội dung QR Wi-Fi; null khi chưa có tên hợp lệ, mật khẩu sai độ dài hoặc mật khẩu chưa đọc xong (null). */
     fun wifiQrText(ssid: String, password: String?): String? {
+        if (password == null) return null
         val name = ssid.trim()
         if (name.isEmpty() || ssidError(name) != null) return null
-        if (passwordError(password.orEmpty()) != null) return null
+        if (passwordError(password) != null) return null
         return WifiQr.payload(name, password)
     }
 

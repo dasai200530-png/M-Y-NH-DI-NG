@@ -27,7 +27,10 @@ class TabletUiLogicTest {
     @Test fun wifiQrText() {
         assertNull(TabletUiLogic.wifiQrText("  ", "x"))
         assertEquals(WifiQr.payload("Quán", "matkhau123"), TabletUiLogic.wifiQrText("Quán", "matkhau123"))
-        assertNull(TabletUiLogic.wifiQrText("ấ".repeat(11), null))
+        assertNull(TabletUiLogic.wifiQrText("ấ".repeat(11), "matkhau123"))
+        // Mật khẩu chưa đọc xong (null) thì không được hiện QR mạng mở.
+        assertNull(TabletUiLogic.wifiQrText("Quán", null))
+        assertEquals(WifiQr.payload("Quán", ""), TabletUiLogic.wifiQrText("Quán", ""))
     }
 
     @Test fun statusLines() {

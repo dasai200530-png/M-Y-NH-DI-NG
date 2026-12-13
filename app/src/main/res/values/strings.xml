@@ -309,6 +309,7 @@
     <string name="tablet_showing">Đang hiện: %1$s · %2$d ảnh</string>
     <string name="tablet_step1">Bước 1: Nối máy tính bảng vào Wi-Fi</string>
     <string name="tablet_step1_empty">Nhập tên Wi-Fi bên dưới để hiện mã QR Wi-Fi</string>
+    <string name="tablet_step1_loading">Đang tải thông tin Wi-Fi…</string>
     <string name="tablet_step2">Bước 2: Quét để mở trang</string>
     <string name="tablet_step3">Bước 3: Nhập mã PIN</string>
     <string name="tablet_pin_placeholder">……</string>

@@ -32,8 +32,8 @@ h1 { font-size: 40px; margin: 0 0 8px; }
 .cell .gone-text { display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   align-items: center; justify-content: center; color: #aaa; background: #333; font-size: 22px; }
 .cell.gone .gone-text { display: flex; }
-.chk { position: absolute; top: 6px; right: 6px; width: 56px; height: 56px; border-radius: 50%;
-  background: rgba(0,0,0,.55); border: 3px solid #fff; color: transparent; font-size: 34px; line-height: 50px; text-align: center; }
+.chk { position: absolute; top: 6px; right: 6px; width: 64px; height: 64px; border-radius: 50%;
+  background: rgba(0,0,0,.55); border: 3px solid #fff; color: transparent; font-size: 34px; line-height: 58px; text-align: center; }
 .cell.sel .chk { background: #1e88e5; color: #fff; }
 
 .empty { text-align: center; color: #bbb; padding: 120px 24px; font-size: 28px; }

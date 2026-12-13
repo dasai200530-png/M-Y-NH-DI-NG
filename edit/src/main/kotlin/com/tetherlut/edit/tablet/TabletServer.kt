@@ -342,6 +342,9 @@ class TabletServer(
         private var masked = false
         private var maskLeft = 0
         private var payloadLeft = 0L
+        private var fin = false
+        private var control = false
+        private var messageTotal = 0L
 
         override fun markSupported(): Boolean = false
 
@@ -366,7 +369,11 @@ class TabletServer(
 
         private fun feed(b: Int) {
             when (stage) {
-                0 -> stage = 1
+                0 -> {
+                    fin = b and 0x80 != 0
+                    control = (b and 0x0F) >= 8
+                    stage = 1
+                }
                 1 -> {
                     masked = b and 0x80 != 0
                     val l = b and 0x7F
@@ -399,6 +406,15 @@ class TabletServer(
             if (len < 0 || len > max) {
                 log("IOException: khung WebSocket quá lớn, đóng kết nối")
                 throw IOException("Khung WebSocket quá lớn")
+            }
+            if (!control) {
+                // NanoWSD gom mọi khung nối tiếp đến khi FIN: cộng dồn cả tin nhắn (mỗi khung tính tối thiểu 1 byte).
+                messageTotal += maxOf(len, 1L)
+                if (messageTotal > max) {
+                    log("IOException: tin nhắn WebSocket phân mảnh quá lớn, đóng kết nối")
+                    throw IOException("Tin nhắn WebSocket quá lớn")
+                }
+                if (fin) messageTotal = 0
             }
             if (masked) {
                 maskLeft = 4

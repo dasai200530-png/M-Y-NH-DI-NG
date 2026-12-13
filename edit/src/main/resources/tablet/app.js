@@ -125,6 +125,7 @@
       return;
     }
     ws = sock;
+    var gotFirstState = false;
     sock.onopen = function () { retryIndex = 0; };
     sock.onmessage = function (ev) {
       var msg;
@@ -133,6 +134,7 @@
         retryIndex = 0;
         setBanner(false);
         applyState(msg);
+        if (!gotFirstState) { gotFirstState = true; reloadImages(); }
       }
     };
     sock.onclose = function () {
@@ -185,6 +187,22 @@
     return '/img/' + state.sessionId + '/' + encodeURIComponent(key) + '/' + v;
   }
 
+  var IMG_RETRY_MS = [2000, 5000, 10000];
+
+  // Sau khi nối lại: bỏ trạng thái "không còn" và tải lại ảnh của các ô còn hiển thị.
+  function reloadImages() {
+    for (var k in cells) {
+      if (Object.prototype.hasOwnProperty.call(cells, k)) {
+        var e = cells[k];
+        if (e.timer) { clearTimeout(e.timer); e.timer = null; }
+        var failed = e.el.classList.contains('gone') || e.tries > 0;
+        e.tries = 0;
+        e.el.classList.remove('gone');
+        if (failed && e.img.getAttribute('src')) { e.img.src = e.url + '?r=0'; }
+      }
+    }
+  }
+
   function makeCell(item) {
     var cell = el('div', 'cell');
     var img = el('img');
@@ -198,13 +216,22 @@
     } else {
       img.src = url;
     }
-    img.onerror = function () { cell.classList.add('gone'); };
+    var entry = { el: cell, v: item.v, key: item.key, img: img, url: url, tries: 0, timer: null };
+    img.onerror = function () {
+      if (entry.tries >= IMG_RETRY_MS.length) { cell.classList.add('gone'); return; }
+      var wait = IMG_RETRY_MS[entry.tries];
+      entry.tries++;
+      if (entry.timer) { clearTimeout(entry.timer); }
+      entry.timer = setTimeout(function () {
+        entry.timer = null;
+        img.src = url + '?r=' + entry.tries;
+      }, wait);
+    };
     var gone = el('div', 'gone-text', 'Ảnh không còn');
     var chk = el('div', 'chk', '✓');
     cell.appendChild(img);
     cell.appendChild(gone);
     cell.appendChild(chk);
-    var entry = { el: cell, v: item.v, key: item.key };
     chk.addEventListener('click', function (ev) { ev.stopPropagation(); toggle(entry.key); });
     cell.addEventListener('click', function () { openViewer(entry.key); });
     return entry;

@@ -318,6 +318,52 @@ class TabletServerTest {
     }
 
     @Test
+    fun `many small continuation frames over the total cap close the socket`() {
+        val s = setUp()
+        val port = s.start("127.0.0.1", 0..0)
+        val token = login(port)
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 3_000
+            val out = sock.getOutputStream()
+            val handshake = "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nUpgrade: websocket\r\n" +
+                "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n" +
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nCookie: tl_token=$token\r\n\r\n"
+            out.write(handshake.toByteArray())
+            out.flush()
+            await { s.clients.value == 1 }
+            val payload = ByteArray(1000) { 'a'.code.toByte() }
+            fun frame(opcode: Int): ByteArray =
+                byteArrayOf(opcode.toByte(), (0x80 or 126).toByte(), (payload.size shr 8).toByte(), (payload.size and 0xFF).toByte(), 1, 2, 3, 4) + payload
+            var closed = false
+            try {
+                out.write(frame(0x01)) // text, FIN=0
+                for (i in 0 until 100) { // 101 x 1000 B > 65 536 B
+                    out.write(frame(0x00))
+                    out.flush()
+                }
+            } catch (e: java.io.IOException) {
+                closed = true
+            }
+            val input = sock.getInputStream()
+            val buf = ByteArray(4096)
+            try {
+                while (true) {
+                    if (input.read(buf) < 0) {
+                        closed = true
+                        break
+                    }
+                }
+            } catch (e: java.net.SocketException) {
+                closed = true
+            }
+            assertTrue(closed, "socket phải bị đóng")
+        }
+        await { s.clients.value == 0 }
+        assertEquals(200, get(port, "/").statusCode())
+        assertTrue(logs.any { it.contains("phân mảnh quá lớn") }, logs.toString())
+    }
+
+    @Test
     fun `logs never contain the pin, a token or a cookie`() {
         val s = setUp()
         val port = s.start("127.0.0.1", 0..0)

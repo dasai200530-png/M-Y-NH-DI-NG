@@ -126,7 +126,7 @@ fun TabletScreen(app: TetherApp, onBack: () -> Unit, vm: TabletViewModel = viewM
                     QrImage(wifiText, side)
                     Text(settings.wifiSsid, modifier = Modifier.align(Alignment.CenterHorizontally))
                 } else {
-                    Text(stringResource(R.string.tablet_step1_empty))
+                    Text(stringResource(if (wifiPassword == null) R.string.tablet_step1_loading else R.string.tablet_step1_empty))
                 }
                 if (running != null) {
                     Text(stringResource(R.string.tablet_step2), style = MaterialTheme.typography.titleMedium)
