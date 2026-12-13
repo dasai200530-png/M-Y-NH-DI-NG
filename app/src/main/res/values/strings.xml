@@ -297,4 +297,8 @@
     <string name="share_done">Xong</string>
     <string name="share_problem">Chưa đủ ảnh: %1$s</string>
     <string name="share_gone">Thư mục chia sẻ không còn (đã hết hạn).</string>
+    <string name="tablet_channel_name">Màn khách</string>
+    <string name="tablet_notif_title">Màn khách đang bật</string>
+    <string name="tablet_notif_stop">Tắt</string>
+    <string name="tablet_start_failed">Không bật được màn khách</string>
 </resources>
