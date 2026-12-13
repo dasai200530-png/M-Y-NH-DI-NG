@@ -151,14 +151,16 @@ fun ClientPickScreen(
             }
         },
     ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+        if (s != null) ClientContactRow(app, s.id, s.clientPhone)
         if (s == null || keys.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.share_pick_empty))
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(104.dp),
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -175,6 +177,7 @@ fun ClientPickScreen(
                     )
                 }
             }
+        }
         }
     }
 }

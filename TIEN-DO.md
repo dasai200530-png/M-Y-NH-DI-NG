@@ -41,6 +41,10 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Nút to "Tạo QR (n ảnh)": tạo thư mục Drive và hiện QR.
   - Nút Zalo và Gửi gần: gửi thẳng file gốc qua Zalo hoặc bảng chia sẻ của Android (có Quick Share), không cần Drive.
   - Màn QR: thanh tiến độ "Đã có 5/8 ảnh", số ngày còn lại trước khi link tự xóa, nút Zalo (gửi link), Copy link, Khác.
+- **Mục 11 – SĐT khách và hàng đợi khi mất mạng**:
+  - Tab Gửi có dòng "SĐT/Zalo khách": Thêm / Sửa số, nút "Chat Zalo" mở khung chat với khách để gửi lại sau. Số chỉ lưu trong máy.
+  - Màn QR: có số khách thì thêm nút "Nhắn link cho 0912 345 678" (mở tin nhắn SMS có sẵn link).
+  - Hàng đợi tải Drive vẫn nằm trong máy khi mất mạng; có mạng lại thì tự tải tiếp, kể cả khi app đã tắt.
 
 ## Thanh dưới mở đâu
 
@@ -56,7 +60,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 11. Lưu SĐT/Zalo khách để gửi lại; hàng đợi tải lên giữ khi mất mạng.
 - [ ] 12. Logo bật/tắt + góc ở màn Gửi; cắt 4:5 / 9:16 khi xuất.
 - [ ] 13. Màn khách trên tablet: trình chiếu khi rảnh, nút "Lấy ảnh" to, nhắc ghim màn hình.
 - [ ] 14. Cài đặt chia nhóm có icon: Máy ảnh, Màu, Gửi ảnh, Logo, AI, Nhật ký lỗi.
@@ -109,6 +112,12 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Bấm Gửi gần: bảng chia sẻ của Android hiện, có Quick Share.
 - [ ] Tạo QR: thanh tiến độ chạy đến đủ ảnh, dòng "Ảnh sẽ tự xóa sau n ngày" đúng số ngày còn lại.
 - [ ] Ở màn QR bấm Zalo / Copy link / Khác: link thư mục được gửi hoặc sao chép.
+
+### SĐT khách và mất mạng (mục 11)
+- [ ] Tab Gửi: bấm Thêm, nhập số, Lưu: số hiện dạng 0912 345 678; thoát app vào lại vẫn còn.
+- [ ] Bấm Chat Zalo: Zalo mở khung chat với số đó.
+- [ ] Tạo QR khi đã có số: có nút "Nhắn link cho …", bấm mở tin nhắn có sẵn link.
+- [ ] Tắt mạng, Lưu vài ảnh, đóng app, bật mạng lại: thanh trạng thái báo "Chờ tải" rồi tải hết mà không cần mở app.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

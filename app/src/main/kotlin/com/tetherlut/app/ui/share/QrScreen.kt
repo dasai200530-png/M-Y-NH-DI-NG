@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Button
@@ -133,6 +134,18 @@ fun QrScreen(app: TetherApp, sessionId: String, shareId: String, onDone: () -> U
             ) {
                 Icon(Icons.Filled.Share, contentDescription = null)
                 Text(" Khác", maxLines = 1)
+            }
+        }
+        val sessions by app.repository.sessions.collectAsState()
+        val phone = sessions.firstOrNull { it.id == sessionId }?.clientPhone
+        if (phone != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { openSms(context, app, phone, link) },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Icon(Icons.Filled.Sms, contentDescription = null)
+                Text(" Nhắn link cho ${ClientContact.pretty(phone)}", maxLines = 1)
             }
         }
         Spacer(Modifier.height(8.dp))

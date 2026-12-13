@@ -54,6 +54,8 @@ data class Session(
     val nextLut: LutRef? = null,
     /** Khóa màu cho cả buổi: dải LUT ở khu Chụp không đổi được. */
     val lutLocked: Boolean = false,
+    /** SĐT / Zalo của khách để gửi lại ảnh; chỉ lưu trong máy, không ghi nhật ký. */
+    val clientPhone: String? = null,
 )
 
 /** Video ngắn 9:16 đã dựng và lưu vào thư viện; khóa Drive là `v:<id>`. */
