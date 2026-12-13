@@ -72,7 +72,6 @@ import com.tetherlut.app.TetherApp
 import com.tetherlut.app.drive.DriveLine
 import com.tetherlut.app.drive.DriveLineLogic
 import com.tetherlut.app.drive.ItemUpload
-import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.IconLabelButton
 import com.tetherlut.app.ui.tablet.TabletStatusLine
 import com.tetherlut.app.ui.common.PhotoThumbnail
@@ -206,7 +205,6 @@ fun SessionScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            CameraStatusBar(app.camera)
             val s = session ?: return@Column
             TabletStatusLine(app, s.id)
             RecipeRow(

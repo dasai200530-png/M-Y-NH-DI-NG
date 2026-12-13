@@ -15,6 +15,12 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   4. Một màu nhấn xanh #2D8CFF cho nút chính, icon đang chọn; góc bo tròn.
   5. Công tắc "Chế độ ngoài nắng" (Cài đặt, hoặc icon mặt trời ở màn Khách): tương phản cao, chữ và icon to hơn ~15%.
   - Thêm màn **Ảnh**: lưới ảnh lớn, lọc Tất cả / Đã Lưu / Chưa Lưu / Cần xem, nhấn giữ để xem to.
+- **Mục 6 – thanh trạng thái trên cùng** (luôn hiện ở 5 màn chính):
+  - Máy ảnh: tên máy / đang nhận % / chưa cắm / lỗi. Chạm để xem cách cắm OTG.
+  - Số ảnh chưa Lưu của buổi đang mở.
+  - Mạng: Wi-Fi, 4G, mạng yếu, mất mạng.
+  - Drive: chờ tải, đang tải, dừng, lỗi, xong (ẩn khi chưa đăng nhập Drive).
+  - Rút cáp giữa buổi: dòng đỏ "Mất kết nối máy ảnh" với nút Cách cắm và Thử lại; bấm "Đã rút có chủ ý" để ẩn.
 
 ## Thanh dưới mở đâu
 
@@ -30,7 +36,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 6. Thanh trạng thái luôn hiện ở trên (tên máy, cáp OTG, ảnh chờ, 4G, tiến độ Drive) + hướng dẫn khi rút cáp.
 - [ ] 7. Màn Chụp mới: ảnh mới nhất to, dải ảnh, dải LUT một chạm, nút LƯU to.
 - [ ] 8. "Màu cho ảnh tiếp theo" + khóa LUT cho cả buổi.
 - [ ] 9. Lưới lọc nhanh: Giữ/Bỏ, chỉ ảnh đã Lưu hiện cho khách (bộ lọc và cờ chất lượng đã có ở màn Ảnh).
@@ -59,6 +64,13 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Màn Ảnh: đổi bộ lọc, số trên chip đúng; nhấn giữ ảnh → xem to; chạm → chỉnh ảnh.
 - [ ] Bật "Chế độ ngoài nắng": chữ, icon to hơn, tương phản rõ; tắt app mở lại vẫn giữ.
 - [ ] Android 15 (S24): thanh dưới không bị thanh điều hướng hệ thống che.
+
+### Thanh trạng thái (mục 6)
+- [ ] Chưa cắm máy: ô máy ảnh ghi "Chưa cắm", không có dòng đỏ.
+- [ ] Cắm máy qua OTG: ô đổi thành tên máy, màu xanh lá; chụp thì hiện "Đang nhận %".
+- [ ] Rút cáp: hiện dòng đỏ "Mất kết nối máy ảnh"; Cách cắm mở hướng dẫn; cắm lại thì dòng đỏ tự mất.
+- [ ] Số "chờ" giảm khi bấm Lưu ảnh.
+- [ ] Tắt Wi-Fi để dùng 4G: ô mạng ghi "4G". Bật chế độ máy bay: "Mất mạng", ô Drive chuyển "Drive dừng".
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

@@ -52,7 +52,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
-import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.settings.freeSpace
 import com.tetherlut.edit.store.Cleanup
@@ -120,7 +119,6 @@ fun SessionsScreen(app: TetherApp, onOpen: (String) -> Unit, onSettings: () -> U
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            CameraStatusBar(app.camera)
             if (lowStorage) {
                 Text(
                     stringResource(R.string.settings_low_storage),

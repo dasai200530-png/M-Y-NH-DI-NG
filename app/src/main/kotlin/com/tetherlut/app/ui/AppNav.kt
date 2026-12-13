@@ -18,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.ui.photos.PhotosScreen
+import com.tetherlut.app.ui.status.TopStatusStrip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,6 +72,7 @@ fun AppNav(app: TetherApp) {
     val tab = MainTab.forRoute(current?.destination?.route)
     val scope = rememberCoroutineScope()
     Scaffold(
+        topBar = { if (tab != null) TopStatusStrip(app) },
         bottomBar = {
             if (tab != null) {
                 MainBottomBar(selected = tab, onSelect = { t -> scope.launch { openTab(app, nav, t) } })
