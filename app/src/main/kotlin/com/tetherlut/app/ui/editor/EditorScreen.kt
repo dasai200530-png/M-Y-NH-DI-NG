@@ -285,9 +285,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                         vm.setCrop(cropDraft)
                     },
                 )
-                else -> Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Adjust.color.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
-                }
+                else -> AdjustTab(vm, s, photoId, p)
             }
             if (vm.target == EditTarget.PHOTO) {
                 val photo = s.photos[photoId]

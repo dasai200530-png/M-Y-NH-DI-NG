@@ -76,6 +76,7 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
 - **Chấm mụn**: Làm đẹp → Công cụ → Chấm mụn. Chạm lên nốt mụn hoặc vết thâm, nhấc tay là vá ngay bằng bộ vá của Xóa vật thể (vùng nhỏ nên nhanh và tự nhiên). Vào công cụ là cọ tự nhỏ lại, thoát ra thì trả cỡ cọ cũ.
 - **Cắt và xoay thẳng**: tab Cắt ở màn sửa ảnh (chỉ khi sửa một ảnh). Chọn tỉ lệ (Tự do, Gốc, 1:1, 4:5, 3:2, 2:3, 16:9, 9:16), kéo trong khung để dời, kéo góc để đổi cỡ, thanh Xoay thẳng ±15°. Ảnh lưu, ảnh thu nhỏ, ghép, video và gửi khách đều theo khung đã cắt; khung cắt 4:5/9:16 lúc Lưu (Cài đặt logo) cắt tiếp từ ảnh đã cắt. Xem trước ở các tab khác vẫn hiện cả ảnh, có nhãn "Đã cắt".
 - **Mẫu video**: ở màn Video chọn mẫu (Cưới, Du lịch, Kỷ yếu, Phố, Nhịp nhanh, hoặc mẫu tự tạo). Ảnh chọn tự lấp vào các ô theo thứ tự; nút Xem trước chạy thử ngay trên máy. "Quản lý mẫu" để tạo, sửa, sao chép, xoá, nhập và xuất gói mẫu (.zip). Trong màn sửa mẫu: mỗi ô có thời lượng, chuyển động (phóng, lùi, lia), chuyển cảnh riêng, chữ (vị trí, cỡ) và ảnh PNG phủ riêng; cả mẫu có chuyển cảnh chung, nhạc (MP3/M4A của bạn), khung PNG phủ cả video, đoạn mở đầu và kết thúc MP4 tối đa 5 giây. Sau khi dựng có nút "Mở trong CapCut" để gửi video sang CapCut chỉnh tiếp. Mẫu của CapCut không nhập được vào app.
+- **HSL chỉnh từng màu**: tab Chỉnh, dưới các thanh cơ bản có mục "HSL – chỉnh từng màu" với 8 chấm màu (Đỏ, Cam, Vàng, Xanh lá, Xanh ngọc, Xanh dương, Tím, Hồng). Mỗi màu có Sắc độ (xoay màu tối đa 30°), Bão hòa và Độ sáng. Các dải màu chuyển mềm sang nhau, màu xám và trắng không bị ảnh hưởng. Chấm có dấu trắng là màu đã chỉnh; "Đặt lại HSL" bỏ hết trong một bước hoàn tác. Lưu vào combo và áp cho cả cảnh như các thanh khác.
 
 ## Thanh dưới mở đâu
 
@@ -190,6 +191,12 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Quản lý mẫu → Tạo mẫu mới → gắn nhạc MP3, khung PNG 1080×1920, mở đầu MP4 ngắn, chữ ô 1 → Lưu → dựng video: có nhạc, khung, đoạn mở đầu.
 - [ ] Xuất gói mẫu ra .zip, xoá mẫu, nhập lại .zip: mẫu về đủ nhạc và ảnh phủ.
 - [ ] Sau khi dựng xong, bấm "Mở trong CapCut": máy có CapCut thì mở CapCut, không có thì hiện danh sách app để chia sẻ.
+
+### HSL
+- [ ] Ảnh có trời xanh: chọn chấm Xanh dương, kéo Độ sáng về -60: trời tối và đậm hơn, da người không đổi.
+- [ ] Chấm Cam, kéo Sắc độ +40 và Bão hòa -20: da ngả vàng nhẹ, bớt đỏ. Chấm Cam có dấu trắng.
+- [ ] Ảnh thử màu xám/trắng (giấy, tường trắng): kéo mọi thanh HSL, vùng trắng xám không đổi màu.
+- [ ] Đặt lại HSL: ảnh về như trước, bấm Hoàn tác một lần thì HSL quay lại.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

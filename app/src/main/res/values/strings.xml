@@ -435,4 +435,6 @@
     <string name="vt_discard">Bỏ thay đổi</string>
     <string name="video_capcut">Mở trong CapCut</string>
     <string name="video_capcut_missing">Chưa thấy CapCut trên máy, chọn app khác để mở video</string>
+    <string name="hsl_title">HSL – chỉnh từng màu</string>
+    <string name="hsl_reset_all">Đặt lại HSL</string>
 </resources>

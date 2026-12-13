@@ -728,6 +728,9 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         }
     }
 
+    /** Bỏ mọi thanh HSL ở bậc đang sửa: một mục lịch sử. */
+    fun resetHsl() = edit("đặt lại HSL") { layer -> Adjust.hsl.fold(layer) { acc, a -> acc.without(a) } }
+
     /** Chạm một nhóm hiệu ứng sẵn: một mục lịch sử ở bậc đang sửa (giữ Xóa phông, xem `EffectPresets.apply`). */
     fun applyEffectPreset(preset: EffectPreset) = edit("nhóm hiệu ứng ${preset.nameVi}") { EffectPresets.apply(it, preset) }
 

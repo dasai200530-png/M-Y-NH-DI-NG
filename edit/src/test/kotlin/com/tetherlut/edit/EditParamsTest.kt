@@ -51,9 +51,9 @@ class EditParamsTest {
 
     @Test
     fun adjustGroups() {
-        assertEquals(33, Adjust.entries.size)
+        assertEquals(57, Adjust.entries.size)
         assertEquals(11, Adjust.effects.size)
-        assertEquals(11, Adjust.color.size)
+        assertEquals(35, Adjust.color.size)
         assertEquals(11, Adjust.beauty.size)
         assertTrue(Adjust.beauty.all { it.group == AdjustGroup.BEAUTY && it.min == 0f && it.max == 100f && it.default == 0f })
     }
@@ -124,9 +124,9 @@ class EditParamsTest {
 
     @Test
     fun adjustCountsAndScopes() {
-        assertEquals(33, Adjust.entries.size)
+        assertEquals(57, Adjust.entries.size)
         assertEquals(11, Adjust.effects.size)
-        assertEquals(11, Adjust.color.size)
+        assertEquals(35, Adjust.color.size)
         assertEquals(11, Adjust.beauty.size)
         assertNull(Adjust.EXPOSURE.scope)
         listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE, Adjust.NOSE_SLIM)

@@ -48,10 +48,38 @@ enum class Adjust(
     SPLIT_AMOUNT(0f, 100f, 0f, "Tách tông", AdjustGroup.EFFECT),
     SPLIT_SHADOW_HUE(0f, 360f, 210f, "Màu vùng tối", AdjustGroup.EFFECT),
     SPLIT_HIGHLIGHT_HUE(0f, 360f, 40f, "Màu vùng sáng", AdjustGroup.EFFECT),
+    // HSL theo 8 dải màu (nhóm COLOR, cùng pipeline màu; giao diện hiện riêng ở mục HSL).
+    HSL_RED_HUE(-100f, 100f, 0f, "Đỏ · Sắc độ"),
+    HSL_RED_SAT(-100f, 100f, 0f, "Đỏ · Bão hòa"),
+    HSL_RED_LUM(-100f, 100f, 0f, "Đỏ · Độ sáng"),
+    HSL_ORANGE_HUE(-100f, 100f, 0f, "Cam · Sắc độ"),
+    HSL_ORANGE_SAT(-100f, 100f, 0f, "Cam · Bão hòa"),
+    HSL_ORANGE_LUM(-100f, 100f, 0f, "Cam · Độ sáng"),
+    HSL_YELLOW_HUE(-100f, 100f, 0f, "Vàng · Sắc độ"),
+    HSL_YELLOW_SAT(-100f, 100f, 0f, "Vàng · Bão hòa"),
+    HSL_YELLOW_LUM(-100f, 100f, 0f, "Vàng · Độ sáng"),
+    HSL_GREEN_HUE(-100f, 100f, 0f, "Xanh lá · Sắc độ"),
+    HSL_GREEN_SAT(-100f, 100f, 0f, "Xanh lá · Bão hòa"),
+    HSL_GREEN_LUM(-100f, 100f, 0f, "Xanh lá · Độ sáng"),
+    HSL_AQUA_HUE(-100f, 100f, 0f, "Xanh ngọc · Sắc độ"),
+    HSL_AQUA_SAT(-100f, 100f, 0f, "Xanh ngọc · Bão hòa"),
+    HSL_AQUA_LUM(-100f, 100f, 0f, "Xanh ngọc · Độ sáng"),
+    HSL_BLUE_HUE(-100f, 100f, 0f, "Xanh dương · Sắc độ"),
+    HSL_BLUE_SAT(-100f, 100f, 0f, "Xanh dương · Bão hòa"),
+    HSL_BLUE_LUM(-100f, 100f, 0f, "Xanh dương · Độ sáng"),
+    HSL_PURPLE_HUE(-100f, 100f, 0f, "Tím · Sắc độ"),
+    HSL_PURPLE_SAT(-100f, 100f, 0f, "Tím · Bão hòa"),
+    HSL_PURPLE_LUM(-100f, 100f, 0f, "Tím · Độ sáng"),
+    HSL_MAGENTA_HUE(-100f, 100f, 0f, "Hồng · Sắc độ"),
+    HSL_MAGENTA_SAT(-100f, 100f, 0f, "Hồng · Bão hòa"),
+    HSL_MAGENTA_LUM(-100f, 100f, 0f, "Hồng · Độ sáng"),
     ;
 
     companion object {
         val color: List<Adjust> = entries.filter { it.group == AdjustGroup.COLOR }
+        val hsl: List<Adjust> = entries.filter { it.name.startsWith("HSL_") }
+        /** Thanh chỉnh màu cơ bản (không gồm HSL). */
+        val basicColor: List<Adjust> = color.filter { !it.name.startsWith("HSL_") }
         val beauty: List<Adjust> = entries.filter { it.group == AdjustGroup.BEAUTY }
         val effects: List<Adjust> = entries.filter { it.group == AdjustGroup.EFFECT }
     }
