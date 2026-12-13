@@ -1,5 +1,6 @@
 package com.tetherlut.app.ui.status
 
+import com.tetherlut.edit.session.Cull
 import com.tetherlut.app.ai.NetKind
 import com.tetherlut.app.drive.DriveStatus
 import com.tetherlut.app.usb.UsbCameraConnector
@@ -43,7 +44,7 @@ object StatusStripLogic {
         }
 
     /** Ảnh chưa Lưu trong buổi đang mở. */
-    fun pendingPhotos(session: Session?): Int = session?.photos?.values?.count { it.saved == null } ?: 0
+    fun pendingPhotos(session: Session?): Int = session?.photos?.values?.count { it.saved == null && it.cull != Cull.REJECT } ?: 0
 
     fun network(online: Boolean, kind: NetKind): Chip = when {
         kind == NetKind.NONE -> Chip("Mất mạng", Tone.ERROR)

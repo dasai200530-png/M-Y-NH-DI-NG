@@ -8,6 +8,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class PhotoSource { CAMERA, LIBRARY }
 
+/** Lọc nhanh: Giữ hay Bỏ (null = chưa xét). Ảnh Bỏ không bao giờ hiện cho khách. */
+@Serializable
+enum class Cull { KEEP, REJECT }
+
 @Serializable
 data class SavedInfo(val uri: String, val renderKey: String, val savedAtMs: Long)
 
@@ -24,6 +28,7 @@ data class Photo(
     val layer: EditLayer = EditLayer(),
     val history: EditHistory = EditHistory(),
     val saved: SavedInfo? = null,
+    val cull: Cull? = null,
 )
 
 @Serializable

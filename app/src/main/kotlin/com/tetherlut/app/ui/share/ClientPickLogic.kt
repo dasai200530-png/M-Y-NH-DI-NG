@@ -1,5 +1,6 @@
 package com.tetherlut.app.ui.share
 
+import com.tetherlut.edit.session.Cull
 import com.tetherlut.edit.drive.DriveShare
 import com.tetherlut.edit.session.Session
 
@@ -13,7 +14,7 @@ object ClientPickLogic {
      */
     fun pickable(session: Session): List<String> {
         val photoKeys = session.scenes.flatMap { it.photoIds }
-            .filter { session.photos[it]?.saved != null }
+            .filter { session.photos[it]?.let { p -> p.saved != null && p.cull != Cull.REJECT } == true }
             .map { "p:$it" }
         val collageKeys = session.collages
             .filter { it.saved != null }

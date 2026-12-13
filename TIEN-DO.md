@@ -31,6 +31,11 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Chạm một LUT: ảnh đang xem đổi màu ngay, các ảnh chụp sau tự mang màu đó; ảnh cũ giữ màu cũ.
   - "Áp cả buổi": mọi ảnh trong buổi dùng màu đang chọn (bỏ màu riêng của từng ảnh, từng cảnh).
   - Nút ổ khóa: khóa màu cho cả buổi, dải LUT và "Áp cả buổi" không bấm được cho đến khi mở khóa.
+- **Mục 9 – lọc nhanh Giữ/Bỏ** (tab Ảnh):
+  - Mỗi ô ảnh có hai nút tròn: dấu X (Bỏ) và ngón cái (Giữ). Bấm lại nút đang sáng để bỏ đánh dấu.
+  - Ảnh đã Bỏ mờ đi, biến khỏi Tất cả / Đã Lưu / Chưa Lưu / Cần xem, nằm riêng ở mục "Đã bỏ".
+  - Chạm giữ một ảnh: xem to với ba nút Bỏ / Giữ / Sửa.
+  - Khách (màn chọn ảnh, QR, tablet) chỉ thấy ảnh đã Lưu và không bị Bỏ.
 
 ## Thanh dưới mở đâu
 
@@ -46,7 +51,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 9. Lưới lọc nhanh: Giữ/Bỏ, chỉ ảnh đã Lưu hiện cho khách (bộ lọc và cờ chất lượng đã có ở màn Ảnh).
 - [ ] 10. Màn "Gửi cho khách" một chạm: QR, Zalo, Quick Share, Copy link, tiến độ 5/8, số ngày link tự xóa.
 - [ ] 11. Lưu SĐT/Zalo khách để gửi lại; hàng đợi tải lên giữ khi mất mạng.
 - [ ] 12. Logo bật/tắt + góc ở màn Gửi; cắt 4:5 / 9:16 khi xuất.
@@ -88,6 +92,12 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Bấm ổ khóa: dải LUT mờ đi, chạm không đổi được; chụp tiếp vẫn đúng màu đã khóa. Bấm lại để mở.
 - [ ] Bấm LƯU: nút thành "Đang lưu…" rồi "Đã Lưu", ảnh có trong thư viện điện thoại.
 - [ ] Sửa ảnh đã Lưu rồi quay lại: nút ghi "Lưu lại".
+
+### Lọc nhanh Giữ/Bỏ (mục 9)
+- [ ] Tab Ảnh: bấm X ở một ảnh, ảnh mờ đi và chuyển sang mục "Đã bỏ"; bấm X lần nữa ảnh quay lại.
+- [ ] Bấm ngón cái: nút sáng xanh lá.
+- [ ] Chạm giữ một ảnh: hiện ảnh to và ba nút Bỏ / Giữ / Sửa; Sửa mở màn chỉnh ảnh.
+- [ ] Lưu một ảnh rồi Bỏ nó: màn chọn ảnh của khách và tablet không còn ảnh đó.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.
