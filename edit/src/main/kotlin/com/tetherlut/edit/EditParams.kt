@@ -50,6 +50,8 @@ enum class Adjust(
     SPLIT_AMOUNT(0f, 100f, 0f, "Tách tông", AdjustGroup.EFFECT),
     SPLIT_SHADOW_HUE(0f, 360f, 210f, "Màu vùng tối", AdjustGroup.EFFECT),
     SPLIT_HIGHLIGHT_HUE(0f, 360f, 40f, "Màu vùng sáng", AdjustGroup.EFFECT),
+    CLARITY(-100f, 100f, 0f, "Rõ nét", AdjustGroup.EFFECT),
+    DEHAZE(-100f, 100f, 0f, "Khử mờ", AdjustGroup.EFFECT),
     // HSL theo 8 dải màu (nhóm COLOR, cùng pipeline màu; giao diện hiện riêng ở mục HSL).
     HSL_RED_HUE(-100f, 100f, 0f, "Đỏ · Sắc độ"),
     HSL_RED_SAT(-100f, 100f, 0f, "Đỏ · Bão hòa"),

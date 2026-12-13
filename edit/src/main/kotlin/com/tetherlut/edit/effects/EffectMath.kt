@@ -27,14 +27,16 @@ data class EffectSettings(
     val splitAmount: Float,
     val splitShadowHue: Float,
     val splitHighlightHue: Float,
+    val clarity: Float = 0f,
+    val dehaze: Float = 0f,
 ) {
     /** Mọi thanh cường độ bằng 0 (tông đen trắng và hai màu tách tông chỉ là tham số phụ, không tính). */
     val isIdentity: Boolean
         get() = grain == 0f && vignette == 0f && lightLeak == 0f && bgBlur == 0f && bloom == 0f &&
-            halation == 0f && bw == 0f && splitAmount == 0f
+            halation == 0f && bw == 0f && splitAmount == 0f && clarity == 0f && dehaze == 0f
 
-    /** Có hiệu ứng cần bản nhỏ làm mờ (xóa phông, phát sáng, viền sáng). */
-    val needsLow: Boolean get() = bgBlur > 0f || bloom > 0f || halation > 0f
+    /** Có hiệu ứng cần bản nhỏ làm mờ (xóa phông, phát sáng, viền sáng, rõ nét, khử mờ dương). */
+    val needsLow: Boolean get() = bgBlur > 0f || bloom > 0f || halation > 0f || clarity != 0f || dehaze > 0f
 
     companion object {
         fun from(p: EditParams) = EffectSettings(
@@ -49,6 +51,8 @@ data class EffectSettings(
             splitAmount = p[Adjust.SPLIT_AMOUNT],
             splitShadowHue = p[Adjust.SPLIT_SHADOW_HUE],
             splitHighlightHue = p[Adjust.SPLIT_HIGHLIGHT_HUE],
+            clarity = p[Adjust.CLARITY],
+            dehaze = p[Adjust.DEHAZE],
         )
     }
 }
@@ -58,7 +62,8 @@ class LowImage(val w: Int, val h: Int, val rgb: FloatArray)
 
 /**
  * Các mặt phẳng làm mờ trên lưới [w] x [h] của bản nhỏ (chỉ dựng cái cần, còn lại null): [bg1]/[bg2] = nền làm mờ hai
- * mức (rgb xen kẽ), [bgWeight] = 1 − người (một kênh), [bloom] = ánh sáng lan (rgb xen kẽ), [halo] = viền sáng (một kênh).
+ * mức (rgb xen kẽ), [bgWeight] = 1 − người (một kênh), [bloom] = ánh sáng lan (rgb xen kẽ), [halo] = viền sáng (một kênh),
+ * [local] = độ sáng trung bình vùng quanh (một kênh, cho Rõ nét), [haze] = mức sương mù (một kênh, cho Khử mờ).
  */
 class EffectLow(
     val w: Int,
@@ -68,6 +73,8 @@ class EffectLow(
     val bgWeight: FloatArray?,
     val bloom: FloatArray?,
     val halo: FloatArray?,
+    val local: FloatArray? = null,
+    val haze: FloatArray? = null,
 )
 
 /**
@@ -82,6 +89,13 @@ object EffectMath {
     private const val BLOOM_R = 10
     private const val HALO_R = 3
     private const val GRAIN_CELL_EDGE = 1600f
+    const val CLARITY_R = 6
+    const val HAZE_R = 10
+    const val CLARITY_GAIN = 0.9f
+    const val CLARITY_MAX_D = 0.25f
+    const val DEHAZE_GAIN = 0.6f
+    const val HAZE_GREY = 0.92f
+    const val HAZE_LIFT = 0.45f
 
     private fun luma(r: Float, g: Float, b: Float): Float = 0.2126f * r + 0.7152f * g + 0.0722f * b
 
@@ -172,7 +186,18 @@ object EffectMath {
             val src = FloatArray(n) { smoothstep(0.75f, 1f, luma(rgb[3 * it], rgb[3 * it + 1], rgb[3 * it + 2])) }
             halo = boxBlur3(src, lw, lh, 1, HALO_R)
         }
-        return EffectLow(lw, lh, bg1, bg2, bgWeight, bloom, halo)
+        var local: FloatArray? = null
+        if (s.clarity != 0f) {
+            val src = FloatArray(n) { luma(rgb[3 * it], rgb[3 * it + 1], rgb[3 * it + 2]) }
+            local = boxBlur3(src, lw, lh, 1, CLARITY_R)
+        }
+        var haze: FloatArray? = null
+        if (s.dehaze > 0f) {
+            // Dark channel: min of r, g, b, then the min over a square of radius HAZE_R, then smoothed.
+            val src = FloatArray(n) { min(rgb[3 * it], min(rgb[3 * it + 1], rgb[3 * it + 2])) }
+            haze = boxBlur3(minFilter(src, lw, lh, HAZE_R), lw, lh, 1, HAZE_R)
+        }
+        return EffectLow(lw, lh, bg1, bg2, bgWeight, bloom, halo, local, haze)
     }
 
     /**
@@ -220,6 +245,12 @@ object EffectMath {
         val sLeak = s.lightLeak / 100f
         val sVig = s.vignette / 100f
         val sGrain = s.grain / 100f
+        val sClar = s.clarity / 100f
+        val sHaze = s.dehaze / 100f
+        val localPlane = low?.local
+        val hazePlane = low?.haze
+        val doClarity = low != null && localPlane != null && sClar != 0f
+        val doDehaze = low != null && hazePlane != null && sHaze > 0f
         val bg1 = low?.bg1
         val bgW = low?.bgWeight
         val bg2 = low?.bg2 ?: bg1
@@ -245,6 +276,31 @@ object EffectMath {
                 var r = ((p shr 16) and 0xFF) / 255f
                 var g = ((p shr 8) and 0xFF) / 255f
                 var b = (p and 0xFF) / 255f
+                if (doClarity) {
+                    // 0a. Clarity: local contrast against the area average, strongest in the mid-tones.
+                    sampleLow(localPlane!!, 1, low!!.w, low.h, u, v, t1)
+                    val l = luma(r, g, b)
+                    val d = (l - t1[0]).coerceIn(-CLARITY_MAX_D, CLARITY_MAX_D)
+                    val m = 2f * l - 1f
+                    val k = CLARITY_GAIN * sClar * d * max(0f, 1f - m * m)
+                    r += k
+                    g += k
+                    b += k
+                }
+                if (doDehaze) {
+                    // 0b. Dehaze: take away the local haze level (dark channel), whites stay white.
+                    sampleLow(hazePlane!!, 1, low!!.w, low.h, u, v, t1)
+                    val k = min(0.9f, DEHAZE_GAIN * sHaze * t1[0])
+                    r = (r - k) / (1f - k)
+                    g = (g - k) / (1f - k)
+                    b = (b - k) / (1f - k)
+                } else if (sHaze < 0f) {
+                    // 0b. Negative dehaze: a soft light-grey veil.
+                    val m = -sHaze * HAZE_LIFT
+                    r += (HAZE_GREY - r) * m
+                    g += (HAZE_GREY - g) * m
+                    b += (HAZE_GREY - b) * m
+                }
                 if (doBg) {
                     // 1. Background blur: B = s <= 0.5 ? B1 : mix(B1, B2, 2s - 1); c = mix(c, B, b min(1, 2s)).
                     sampleLow(bgW!!, 1, low!!.w, low.h, u, v, t1)
@@ -390,6 +446,27 @@ object EffectMath {
             val p11 = a[ch * (y1 * lw + x1) + c]
             out[c] = (p00 + (p10 - p00) * tx) * (1f - ty) + (p01 + (p11 - p01) * tx) * ty
         }
+    }
+
+    /** Min over a (2r+1) square, separable, edges clamped, one channel; returns a new array. */
+    private fun minFilter(src: FloatArray, w: Int, h: Int, r: Int): FloatArray {
+        val tmp = FloatArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var m = 1f
+                for (i in max(0, x - r)..min(w - 1, x + r)) m = min(m, src[y * w + i])
+                tmp[y * w + x] = m
+            }
+        }
+        val out = FloatArray(w * h)
+        for (x in 0 until w) {
+            for (y in 0 until h) {
+                var m = 1f
+                for (j in max(0, y - r)..min(h - 1, y + r)) m = min(m, tmp[j * w + x])
+                out[y * w + x] = m
+            }
+        }
+        return out
     }
 
     /** Box blur of radius [r] cells, 3 passes, separable, edges clamped, [ch] interleaved channels; returns a new array. */

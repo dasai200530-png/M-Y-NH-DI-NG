@@ -78,6 +78,7 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
 - **Mẫu video**: ở màn Video chọn mẫu (Cưới, Du lịch, Kỷ yếu, Phố, Nhịp nhanh, hoặc mẫu tự tạo). Ảnh chọn tự lấp vào các ô theo thứ tự; nút Xem trước chạy thử ngay trên máy. "Quản lý mẫu" để tạo, sửa, sao chép, xoá, nhập và xuất gói mẫu (.zip). Trong màn sửa mẫu: mỗi ô có thời lượng, chuyển động (phóng, lùi, lia), chuyển cảnh riêng, chữ (vị trí, cỡ) và ảnh PNG phủ riêng; cả mẫu có chuyển cảnh chung, nhạc (MP3/M4A của bạn), khung PNG phủ cả video, đoạn mở đầu và kết thúc MP4 tối đa 5 giây. Sau khi dựng có nút "Mở trong CapCut" để gửi video sang CapCut chỉnh tiếp. Mẫu của CapCut không nhập được vào app.
 - **HSL chỉnh từng màu**: tab Chỉnh, dưới các thanh cơ bản có mục "HSL – chỉnh từng màu" với 8 chấm màu (Đỏ, Cam, Vàng, Xanh lá, Xanh ngọc, Xanh dương, Tím, Hồng). Mỗi màu có Sắc độ (xoay màu tối đa 30°), Bão hòa và Độ sáng. Các dải màu chuyển mềm sang nhau, màu xám và trắng không bị ảnh hưởng. Chấm có dấu trắng là màu đã chỉnh; "Đặt lại HSL" bỏ hết trong một bước hoàn tác. Lưu vào combo và áp cho cả cảnh như các thanh khác.
 - **Trắng răng, sáng mắt**: tab Làm đẹp → mục "Da, răng, mắt", chỉnh chung hoặc riêng từng mặt. Trắng răng chỉ tác động trong viền môi trong và chỉ lên điểm sáng không đỏ (răng), nên môi, lợi và khoảng tối trong miệng giữ nguyên: bớt vàng, bớt bão hòa, sáng nhẹ. Sáng mắt: lòng trắng sáng hơn, bớt tia đỏ; mống mắt đậm màu và trong hơn. Mặt nạ vẽ từ điểm mốc khuôn mặt, đi theo các phép bóp mặt.
+- **Rõ nét, Khử mờ**: tab Hiệu ứng → nhóm "Chi tiết". Rõ nét (−100..100) tăng hoặc giảm tương phản vùng so với độ sáng trung bình xung quanh, mạnh ở vùng trung tính, nhẹ ở vùng rất sáng và rất tối để không cháy. Khử mờ dương lấy đi lớp sương theo kênh tối (dark channel), nền trắng giữ trắng; âm phủ một lớp sương xám nhẹ. Hai thanh này không bị nhóm hiệu ứng sẵn xóa đi.
 
 ## Thanh dưới mở đâu
 
@@ -198,6 +199,14 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Chấm Cam, kéo Sắc độ +40 và Bão hòa -20: da ngả vàng nhẹ, bớt đỏ. Chấm Cam có dấu trắng.
 - [ ] Ảnh thử màu xám/trắng (giấy, tường trắng): kéo mọi thanh HSL, vùng trắng xám không đổi màu.
 - [ ] Đặt lại HSL: ảnh về như trước, bấm Hoàn tác một lần thì HSL quay lại.
+
+### Rõ nét, Khử mờ
+- [ ] Ảnh phong cảnh có mây: Rõ nét 60: chi tiết mây và đá nổi hơn, không có viền sáng dày quanh mép trời.
+- [ ] Rõ nét −60: da mịn hơn, ảnh mềm hơn, không bị nhòe hẳn.
+- [ ] Ảnh trời mù hoặc qua kính: Khử mờ 50: trời xanh đậm hơn, xa rõ hơn; vùng trắng vẫn trắng.
+- [ ] Khử mờ −50: ảnh có lớp sương nhẹ, mềm.
+- [ ] Đặt Rõ nét 40 rồi bấm nhóm sẵn "Film": Rõ nét vẫn là 40.
+- [ ] Xuất ảnh: kết quả giống ảnh xem trước.
 
 ### Trắng răng, sáng mắt
 - [ ] Ảnh cười thấy răng: kéo Trắng răng 60: răng trắng hơn, môi và lợi không đổi màu, không có viền trắng quanh miệng.
