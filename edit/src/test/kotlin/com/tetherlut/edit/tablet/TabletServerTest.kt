@@ -280,6 +280,44 @@ class TabletServerTest {
     }
 
     @Test
+    fun `a frame declaring eight gigabytes closes the socket without allocating`() {
+        val s = setUp()
+        val port = s.start("127.0.0.1", 0..0)
+        val token = login(port)
+        Socket("127.0.0.1", port).use { sock ->
+            sock.soTimeout = 3_000
+            val out = sock.getOutputStream()
+            val handshake = "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nUpgrade: websocket\r\n" +
+                "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n" +
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nCookie: tl_token=$token\r\n\r\n"
+            out.write(handshake.toByteArray())
+            out.flush()
+            await { s.clients.value == 1 }
+            val frame = byteArrayOf(0x81.toByte(), 0xFF.toByte(), 0, 0, 0, 2, 0, 0, 0, 0, 1, 2, 3, 4)
+            out.write(frame)
+            out.flush()
+            val input = sock.getInputStream()
+            val buf = ByteArray(4096)
+            var eof = false
+            try {
+                while (true) {
+                    if (input.read(buf) < 0) {
+                        eof = true
+                        break
+                    }
+                }
+            } catch (e: java.net.SocketException) {
+                eof = true
+            }
+            assertTrue(eof, "socket phải bị đóng")
+        }
+        await { s.clients.value == 0 }
+        assertEquals(200, get(port, "/").statusCode())
+        assertTrue(logs.none { it.contains("OutOfMemoryError") }, logs.toString())
+        assertTrue(logs.any { it.contains("khung WebSocket quá lớn") })
+    }
+
+    @Test
     fun `logs never contain the pin, a token or a cookie`() {
         val s = setUp()
         val port = s.start("127.0.0.1", 0..0)

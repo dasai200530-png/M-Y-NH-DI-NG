@@ -315,7 +315,107 @@ class TabletServer(
             return r
         }
 
-        override fun openWebSocket(handshake: IHTTPSession): WebSocket = TabletSocket(handshake)
+        override fun openWebSocket(handshake: IHTTPSession): WebSocket =
+            TabletSocket(GuardedSession(handshake, FrameGuard(handshake.inputStream, MAX_FRAME, log)))
+    }
+
+    /** Cho [NanoWSD.WebSocket] đọc qua [FrameGuard] thay vì luồng gốc. */
+    private class GuardedSession(
+        private val delegate: NanoHTTPD.IHTTPSession,
+        private val guarded: InputStream,
+    ) : NanoHTTPD.IHTTPSession by delegate {
+        override fun getInputStream(): InputStream = guarded
+    }
+
+    /**
+     * Soi tiêu đề từng khung WebSocket đến; độ dài khai báo (kể cả 16/64 bit) vượt [max] thì ném [IOException]
+     * trước khi NanoWSD cấp phát bộ nhớ cho nội dung khung.
+     */
+    private class FrameGuard(
+        input: InputStream,
+        private val max: Long,
+        private val log: (String) -> Unit,
+    ) : java.io.FilterInputStream(input) {
+        private var stage = 0
+        private var extLeft = 0
+        private var len = 0L
+        private var masked = false
+        private var maskLeft = 0
+        private var payloadLeft = 0L
+
+        override fun markSupported(): Boolean = false
+
+        override fun read(): Int {
+            val b = super.read()
+            if (b >= 0) feed(b)
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, length: Int): Int {
+            val n = super.read(b, off, length)
+            for (i in 0 until n) feed(b[off + i].toInt() and 0xFF)
+            return n
+        }
+
+        override fun skip(n: Long): Long {
+            val buf = ByteArray(minOf(n, 4096L).toInt().coerceAtLeast(0))
+            if (buf.isEmpty()) return 0
+            val r = read(buf, 0, buf.size)
+            return if (r < 0) 0 else r.toLong()
+        }
+
+        private fun feed(b: Int) {
+            when (stage) {
+                0 -> stage = 1
+                1 -> {
+                    masked = b and 0x80 != 0
+                    val l = b and 0x7F
+                    if (l < 126) {
+                        len = l.toLong()
+                        afterLength()
+                    } else {
+                        extLeft = if (l == 126) 2 else 8
+                        len = 0
+                        stage = 2
+                    }
+                }
+                2 -> {
+                    len = (len shl 8) or b.toLong()
+                    extLeft--
+                    if (extLeft == 0) afterLength()
+                }
+                3 -> {
+                    maskLeft--
+                    if (maskLeft == 0) startPayload()
+                }
+                else -> {
+                    payloadLeft--
+                    if (payloadLeft == 0L) stage = 0
+                }
+            }
+        }
+
+        private fun afterLength() {
+            if (len < 0 || len > max) {
+                log("IOException: khung WebSocket quá lớn, đóng kết nối")
+                throw IOException("Khung WebSocket quá lớn")
+            }
+            if (masked) {
+                maskLeft = 4
+                stage = 3
+            } else {
+                startPayload()
+            }
+        }
+
+        private fun startPayload() {
+            if (len == 0L) {
+                stage = 0
+            } else {
+                payloadLeft = len
+                stage = 4
+            }
+        }
     }
 
     private inner class TabletSocket(handshake: NanoHTTPD.IHTTPSession) : NanoWSD.WebSocket(handshake) {
@@ -402,5 +502,6 @@ class TabletServer(
     private companion object {
         const val SOCKET_TIMEOUT_MS = 45_000
         const val MAX_BODY = 4_096L
+        const val MAX_FRAME = 65_536L
     }
 }
