@@ -17,6 +17,10 @@ import com.tetherlut.app.ai.SecretStore
 import com.tetherlut.app.ai.UrlConnectionTransport
 import com.tetherlut.app.drive.DriveAuth
 import com.tetherlut.app.drive.DriveSettingsStore
+import com.tetherlut.app.drive.DriveSync
+import com.tetherlut.app.drive.DriveSyncWorker
+import com.tetherlut.app.drive.MediaStoreBody
+import com.tetherlut.edit.drive.DriveStateStore
 import com.tetherlut.app.drive.UrlConnectionDriveTransport
 import com.tetherlut.edit.drive.DriveApi
 import com.tetherlut.edit.ai.GeminiClient
@@ -183,6 +187,24 @@ class TetherApp : Application() {
     /** Drive REST v3 qua HttpURLConnection; token lấy từ [driveAuth]. */
     val driveApi: DriveApi by lazy { DriveApi(UrlConnectionDriveTransport(), driveAuth) }
 
+    /** Đồng bộ ảnh đã Lưu lên Drive (trạng thái bền ở `files/drive/state/`). */
+    val driveSync: DriveSync by lazy {
+        DriveSync(
+            scope = scope,
+            api = driveApi,
+            store = DriveStateStore(File(filesDir, "drive/state")),
+            sessions = { repository.sessions.value },
+            bodyFor = { uri -> MediaStoreBody.of(contentResolver, uri) },
+            online = network.online,
+            signedIn = driveAuth.signedIn,
+            settings = { driveSettings.get() },
+            now = System::currentTimeMillis,
+            log = ::log,
+            sessionsFlow = repository.sessions,
+            scheduleBackground = { DriveSyncWorker.enqueueSync(this) },
+        )
+    }
+
     /** Ngày địa phương "yyyy-MM-dd". */
     fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -260,6 +282,19 @@ class TetherApp : Application() {
         }
         scope.launch { lutsJob.await() }
         scope.launch { runGpuSelfCheck() }
+        scope.launch(Dispatchers.IO) {
+            try {
+                repository.load()
+                driveSync.start()
+                DriveSyncWorker.schedulePeriodicCleanup(this@TetherApp)
+                val n = driveSync.cleanup()
+                if (n > 0) log("Drive: dọn $n thư mục quá hạn")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Drive: khởi động đồng bộ lỗi: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     fun log(line: String) = logger.log(line)

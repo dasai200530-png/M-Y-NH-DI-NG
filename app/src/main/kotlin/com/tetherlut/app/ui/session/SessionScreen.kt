@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.drive.ItemUpload
 import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.sessions.NameDialog
@@ -102,6 +103,9 @@ fun SessionScreen(
     var menu by remember { mutableStateOf(false) }
     var renamingScene by remember { mutableStateOf<Scene?>(null) }
     var namingRecipe by remember { mutableStateOf(false) }
+    val drive by app.driveSync.status.collectAsState()
+    val driveSignedIn by app.driveAuth.signedIn.collectAsState()
+    var driveFailure by remember { mutableStateOf<Triple<String, String, String>?>(null) }
 
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
 
@@ -194,6 +198,14 @@ fun SessionScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 )
             }
+            val driveLine = when {
+                drive.pausedReason != null -> drive.pausedReason
+                driveSignedIn && drive.pending > 0 -> stringResource(R.string.drive_uploading, drive.pending)
+                else -> null
+            }
+            driveLine?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            }
             if (flaggedIds.isNotEmpty() || onlyFlagged) {
                 FilterChip(
                     selected = onlyFlagged,
@@ -231,6 +243,8 @@ fun SessionScreen(
                                         collage = c,
                                         keyKnown = c.id in collageKeys,
                                         currentKey = collageKeys[c.id],
+                                        upload = if (drive.revision >= 0) app.driveSync.itemStatus(s.id, "c:${c.id}") else ItemUpload.NotQueued,
+                                        onDriveFailed = { r -> driveFailure = Triple(s.id, "c:${c.id}", r) },
                                         onClick = { onOpenCollage(s.id, c.id) },
                                         onLongClick = { deletingCollage = c },
                                         modifier = Modifier.weight(1f),
@@ -263,6 +277,8 @@ fun SessionScreen(
                                         selected = photoId == selected,
                                         unsaved = photoId in unsaved,
                                         flags = flags[photoId].orEmpty(),
+                                        upload = if (drive.revision >= 0) app.driveSync.itemStatus(s.id, "p:$photoId") else ItemUpload.NotQueued,
+                                        onDriveFailed = { r -> driveFailure = Triple(s.id, "p:$photoId", r) },
                                         onDismissFlag = { vm.dismissFlag(photoId) },
                                         onClick = { onEdit(s.id, photoId, EditTarget.PHOTO) },
                                         onLongClick = { vm.toggleSelect(photoId) },
@@ -290,6 +306,20 @@ fun SessionScreen(
                 }) { Text(stringResource(R.string.menu_delete)) }
             },
             dismissButton = { TextButton(onClick = { deletingCollage = null }) { Text(stringResource(R.string.dialog_cancel)) } },
+        )
+    }
+    driveFailure?.let { (sid, key, reason) ->
+        AlertDialog(
+            onDismissRequest = { driveFailure = null },
+            title = { Text(stringResource(R.string.drive_failed_title)) },
+            text = { Text(reason) },
+            confirmButton = {
+                TextButton(onClick = {
+                    driveFailure = null
+                    app.driveSync.retry(sid, key)
+                }) { Text(stringResource(R.string.drive_retry)) }
+            },
+            dismissButton = { TextButton(onClick = { driveFailure = null }) { Text(stringResource(R.string.dialog_cancel)) } },
         )
     }
     renamingScene?.let { scene ->
@@ -427,6 +457,8 @@ private fun PhotoCell(
     selected: Boolean,
     unsaved: Boolean,
     flags: Set<QualityFlag>,
+    upload: ItemUpload,
+    onDriveFailed: (String) -> Unit,
     onDismissFlag: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -486,6 +518,7 @@ private fun PhotoCell(
             ) {
                 Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
+            DriveBadge(upload, onDriveFailed)
         }
     }
 }

@@ -53,6 +53,9 @@
     <string name="menu_quality_filter">Lọc ảnh hỏng</string>
     <string name="quality_progress">Đang lọc ảnh %1$d/%2$d</string>
     <string name="quality_stop">Dừng</string>
+    <string name="drive_uploading">Đang tải lên Drive: %1$d ảnh</string>
+    <string name="drive_failed_title">Không tải lên được</string>
+    <string name="drive_retry">Thử lại</string>
     <string name="quality_chip">Bị đánh dấu (%1$d)</string>
     <string name="quality_dismiss">Bỏ đánh dấu</string>
     <string name="quality_select">Chọn ảnh</string>
