@@ -68,6 +68,7 @@ import com.tetherlut.app.drive.DriveLine
 import com.tetherlut.app.drive.DriveLineLogic
 import com.tetherlut.app.drive.ItemUpload
 import com.tetherlut.app.ui.common.CameraStatusBar
+import com.tetherlut.app.ui.tablet.TabletStatusLine
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.sessions.NameDialog
 import com.tetherlut.app.ui.settings.shareFiles
@@ -96,6 +97,7 @@ fun SessionScreen(
     onOpenCollage: (sessionId: String, collageId: String) -> Unit,
     onPickClient: (sessionId: String) -> Unit,
     onOpenQr: (sessionId: String, shareId: String) -> Unit,
+    onTablet: () -> Unit,
     vm: SessionViewModel = viewModel(),
 ) {
     val session by vm.session.collectAsState()
@@ -150,6 +152,13 @@ fun SessionScreen(
                                 },
                             )
                             DropdownMenuItem(
+                                text = { Text(stringResource(R.string.tablet_menu_item)) },
+                                onClick = {
+                                    menu = false
+                                    onTablet()
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_share_raw)) },
                                 onClick = {
                                     menu = false
@@ -184,6 +193,7 @@ fun SessionScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             CameraStatusBar(app.camera)
             val s = session ?: return@Column
+            TabletStatusLine(app, s.id)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RecipeRow(
                     vm = vm,

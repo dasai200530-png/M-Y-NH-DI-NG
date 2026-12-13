@@ -191,4 +191,29 @@ class SessionRepositoryTest {
         assertEquals(setOf("kept", "fresh"), store.load(s.id)!!.photos.keys)
         assertTrue(after.scenes.all { sc -> sc.photoIds.none { it == "old" } })
     }
+
+    @Test fun `activeId theo setActive va delete`() = runBlocking {
+        val r = repo()
+        val a = r.create("A")
+        r.setActive("b")
+        assertEquals("b", r.activeId.value)
+        r.setActive(a.id)
+        assertEquals(a.id, r.activeId.value)
+        r.delete(a.id)
+        assertNull(r.activeId.value)
+    }
+
+    @Test fun `activeId doc tu Cai dat sau load`() = runBlocking {
+        settings.update { it.copy(activeSessionId = "a") }
+        val r = repo()
+        assertNull(r.activeId.value)
+        r.load()
+        assertEquals("a", r.activeId.value)
+    }
+
+    @Test fun `activeSessionId tao buoi moi thi activeId la id moi`() = runBlocking {
+        val r = repo()
+        val id = r.activeSessionId()
+        assertEquals(id, r.activeId.value)
+    }
 }
