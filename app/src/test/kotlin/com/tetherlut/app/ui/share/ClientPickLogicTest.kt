@@ -96,4 +96,11 @@ class ClientPickLogicTest {
         assertEquals("https://drive.google.com/drive/folders/FOLD", ClientPickLogic.shareLink(blank))
         assertEquals("https://x/1", ClientPickLogic.shareLink(share(1)))
     }
+
+    @Test
+    fun itemNoun() {
+        assertEquals("video", ClientPickLogic.itemNoun(listOf("v:1")))
+        assertEquals("ảnh", ClientPickLogic.itemNoun(listOf("v:1", "p:a")))
+        assertEquals("ảnh", ClientPickLogic.itemNoun(emptyList()))
+    }
 }
