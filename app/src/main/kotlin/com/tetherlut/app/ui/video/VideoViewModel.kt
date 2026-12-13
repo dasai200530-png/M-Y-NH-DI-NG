@@ -203,15 +203,20 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
                 throw e
             } catch (e: VideoError) {
                 _musicError.value = e.messageVi
-                if (_music.value?.file?.exists() != true) _music.value = null
+                dropMissingMusic()
             } catch (e: Exception) {
                 app.log("Video ngắn: nhạc lỗi ${e.javaClass.simpleName}")
                 _musicError.value = "Không đọc được file nhạc"
-                if (_music.value?.file?.exists() != true) _music.value = null
+                dropMissingMusic()
             } finally {
                 _musicLoading.value = false
             }
         }
+    }
+
+    /** Bỏ tham chiếu nhạc mồ côi; kiểm tra file nằm trên IO, không chạm đĩa ở Main. */
+    private suspend fun dropMissingMusic() = withContext(Dispatchers.IO) {
+        if (_music.value?.file?.exists() != true) _music.value = null
     }
 
     private fun queryName(uri: Uri): String? = try {

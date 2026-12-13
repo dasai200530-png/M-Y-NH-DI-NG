@@ -128,7 +128,8 @@ fun VideoScreen(
     val running = state is VideoState.Running
     val count = selection.count { it in keys }
     val totalMs = userLength ?: VideoDuration.defaultMs(count, style)
-    val reason = VideoUiLogic.createDisabledReason(count, running, musicLoading)
+    val selfChecking = com.tetherlut.app.video.VideoSelfCheck.active.collectAsState().value
+    val reason = VideoUiLogic.createDisabledReason(count, running, musicLoading, selfChecking)
 
     // Android 13+: xin quyền thông báo trước khi dựng; bị từ chối vẫn dựng (dịch vụ nền vẫn chạy).
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {

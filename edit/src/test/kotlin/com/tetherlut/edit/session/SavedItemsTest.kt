@@ -35,6 +35,11 @@ class SavedItemsTest {
     }
 
     @Test
+    fun videoFallbackNameIsMp4() {
+        assertEquals("TetherLUT_v9.mp4", SavedItems.videoFallbackName("v9"))
+    }
+
+    @Test
     fun findByKey() {
         assertNotNull(SavedItems.find(session, "v:v1"))
         assertNull(SavedItems.find(session, "v:nope"))

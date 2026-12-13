@@ -5,7 +5,13 @@ import com.tetherlut.edit.video.VideoSpec
 
 /** Phần thuần của màn Video ngắn (kiểm thử được không cần Android). */
 object VideoUiLogic {
-    fun createDisabledReason(selected: Int, running: Boolean, musicLoading: Boolean): String? = when {
+    fun createDisabledReason(
+        selected: Int,
+        running: Boolean,
+        musicLoading: Boolean,
+        selfChecking: Boolean = false,
+    ): String? = when {
+        selfChecking -> "Đang kiểm tra dựng video"
         running -> "Đang dựng một video khác"
         musicLoading -> "Đang đọc file nhạc…"
         else -> VideoDuration.countProblem(selected)

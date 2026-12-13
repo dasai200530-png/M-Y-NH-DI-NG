@@ -10,6 +10,7 @@ class VideoUiLogicTest {
         assertEquals("Đang dựng một video khác", VideoUiLogic.createDisabledReason(5, true, true))
         assertEquals("Đang đọc file nhạc…", VideoUiLogic.createDisabledReason(5, false, true))
         assertNull(VideoUiLogic.createDisabledReason(5, false, false))
+        assertEquals("Đang kiểm tra dựng video", VideoUiLogic.createDisabledReason(5, false, false, true))
     }
 
     @Test fun toggleKeepsOrder() {

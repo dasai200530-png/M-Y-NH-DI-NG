@@ -42,4 +42,7 @@ object SavedItems {
     }
 
     fun collageFileName(id: String): String = "TetherLUT_$id.jpg"
+
+    /** Tên dự phòng cho video đã bị xóa khỏi Buổi (chỉ còn khóa `v:<id>`). */
+    fun videoFallbackName(id: String): String = "TetherLUT_$id.mp4"
 }

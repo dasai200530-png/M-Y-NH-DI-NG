@@ -17,6 +17,9 @@ import java.io.File
 
 /** Dựng thử video 2 giây (hai ảnh màu + tiếng bíp) rồi đọc lại để kiểm tra bộ mã hóa của máy. */
 object VideoSelfCheck {
+    /** true khi đang kiểm tra dựng video (Cài đặt): chặn "Tạo video" để hai bộ mã hóa không chạy cùng lúc. */
+    val active = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     suspend fun run(cacheDir: File, log: (String) -> Unit): String = withContext(Dispatchers.IO) {
         val dir = File(cacheDir, "video/selfcheck")
         val wav = File(dir, "tone.wav")

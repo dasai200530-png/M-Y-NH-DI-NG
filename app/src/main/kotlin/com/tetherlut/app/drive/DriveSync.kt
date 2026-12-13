@@ -610,6 +610,7 @@ class DriveSync(
         SavedItems.find(session, key)?.driveFileName ?: when {
             // Mục đã bị xóa/chưa Lưu: giữ cách đặt tên cũ theo id.
             key.startsWith("p:") -> SavedItems.photoFileName(session.photos[key.substring(2)]?.displayName ?: key.substring(2))
+            key.startsWith("v:") -> SavedItems.videoFallbackName(key.substring(2))
             else -> SavedItems.collageFileName(key.substring(2))
         }
 

@@ -15,20 +15,25 @@ object ItemComposer {
 
     fun compose(src: Bitmap, placement: Placement): Bitmap {
         val out = Bitmap.createBitmap(VideoSpec.PREP_W, VideoSpec.PREP_H, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        placement.backdrop?.let { b ->
-            // Làm mờ rẻ: thu nhỏ 1/32 có lọc rồi phóng lại có lọc.
-            val small = Bitmap.createScaledBitmap(src, (b.w / BLUR_DIV).coerceAtLeast(1), (b.h / BLUR_DIV).coerceAtLeast(1), true)
-            try {
-                canvas.drawBitmap(small, null, rect(b), paint)
-            } finally {
-                if (small !== src) small.recycle()
+        try {
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            placement.backdrop?.let { b ->
+                // Làm mờ rẻ: thu nhỏ 1/32 có lọc rồi phóng lại có lọc.
+                val small = Bitmap.createScaledBitmap(src, (b.w / BLUR_DIV).coerceAtLeast(1), (b.h / BLUR_DIV).coerceAtLeast(1), true)
+                try {
+                    canvas.drawBitmap(small, null, rect(b), paint)
+                } finally {
+                    if (small !== src) small.recycle()
+                }
+                canvas.drawColor(SCRIM)
             }
-            canvas.drawColor(SCRIM)
+            canvas.drawBitmap(src, null, rect(placement.foreground), paint)
+            return out
+        } catch (t: Throwable) {
+            out.recycle()
+            throw t
         }
-        canvas.drawBitmap(src, null, rect(placement.foreground), paint)
-        return out
     }
 
     private fun rect(r: PxRect) = Rect(r.x, r.y, r.x + r.w, r.y + r.h)

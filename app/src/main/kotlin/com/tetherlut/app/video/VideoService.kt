@@ -29,19 +29,25 @@ class VideoService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastPostAt = 0L
     private var lastPct = -1
+    private var latestStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         val app = application as? TetherApp
         if (app == null) {
-            stopSelf()
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_CANCEL) {
             app.video.cancel()
+            // Dịch vụ rảnh (không có việc đang chạy) thì dừng, không để lại dịch vụ started vô ích.
+            if (app.video.state.value !is VideoState.Running) stopSelfResult(startId)
             return START_NOT_STICKY
         }
+        lastPct = -1
+        lastPostAt = 0L
         ensureChannel()
         try {
             ServiceCompat.startForeground(
@@ -54,7 +60,7 @@ class VideoService : Service() {
             // Không được phép chạy foreground: dừng dịch vụ (tránh ForegroundServiceDidNotStartInTime);
             // việc dựng vẫn chạy trong controller khi app đang hiện. Chưa giữ wake lock ở nhánh này.
             app.log("Dựng video: không vào được foreground: ${e.javaClass.simpleName}")
-            stopSelf()
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
         acquireWakeLock(app)
@@ -76,7 +82,7 @@ class VideoService : Service() {
             it.log("Dựng video: hết thời gian foreground, hủy")
             it.video.cancel()
         }
-        stopSelf()
+        stopSelfResult(latestStartId)
     }
 
     override fun onDestroy() {
@@ -108,6 +114,8 @@ class VideoService : Service() {
             is VideoState.Failed -> getString(R.string.video_notif_failed)
             else -> null
         }
+        // Một việc mới đã nhận ca: đừng gỡ foreground / dừng dịch vụ của nó, cứ theo dõi tiếp.
+        if (app.video.state.value is VideoState.Running) return true
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         text?.let {
             val n = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -118,7 +126,7 @@ class VideoService : Service() {
                 .build()
             notifySafe(app, DONE_NOTIFICATION_ID, n)
         }
-        stopSelf()
+        stopSelfResult(latestStartId)
         return false
     }
 

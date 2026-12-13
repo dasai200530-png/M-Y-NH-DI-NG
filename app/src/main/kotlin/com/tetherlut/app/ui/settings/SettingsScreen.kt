@@ -167,6 +167,7 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
             val videoJobRunning = app.video.state.collectAsState().value is VideoState.Running
             Button(enabled = !videoChecking && !videoJobRunning, onClick = {
                 videoChecking = true
+                VideoSelfCheck.active.value = true
                 videoCheckResult = context.getString(R.string.video_check_running)
                 app.log("UI: kiểm tra dựng video")
                 uiScope.launch {
@@ -177,6 +178,8 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
                     } catch (e: Exception) {
                         app.log("Kiểm tra dựng video lỗi: ${e.javaClass.simpleName}")
                         "Dựng video lỗi: ${e.javaClass.simpleName}"
+                    } finally {
+                        VideoSelfCheck.active.value = false
                     }
                     app.log(result)
                     videoCheckResult = result

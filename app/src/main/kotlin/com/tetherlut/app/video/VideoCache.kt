@@ -53,8 +53,11 @@ class VideoCache(private val root: File) {
                     }
                 }
             }
-            if (dest.exists()) dest.delete()
-            if (!tmp.renameTo(dest)) throw VideoError("Không đọc được file nhạc")
+            // Giữ file cũ an toàn đến phút cuối; chỉ khi renameTo không ghi đè được mới xóa rồi đổi tên lại.
+            if (!tmp.renameTo(dest)) {
+                dest.delete()
+                if (!tmp.renameTo(dest)) throw VideoError("Không đọc được file nhạc")
+            }
             musicDir.listFiles()?.forEach { if (it.name != dest.name) it.delete() }
             return dest
         } finally {
