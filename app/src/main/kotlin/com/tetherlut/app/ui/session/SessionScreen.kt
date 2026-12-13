@@ -306,6 +306,10 @@ fun SessionScreen(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 88.dp),
                 ) {
+                    // Khu Chụp: ảnh mới nhất to, dải ảnh, dải LUT, nút LƯU (cuộn cùng lưới ảnh bên dưới).
+                    item(key = "shoot") {
+                        ShootPanel(app, s, vm, onEdit = { pid -> onEdit(s.id, pid, EditTarget.PHOTO) })
+                    }
                     if (activeShares.isNotEmpty()) {
                         item(key = "qr-h") {
                             Text(

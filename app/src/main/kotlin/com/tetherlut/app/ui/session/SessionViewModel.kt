@@ -19,6 +19,8 @@ import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import com.tetherlut.edit.store.Recipe
+import com.tetherlut.edit.LutRef
+import com.tetherlut.edit.lut.LutEntry
 import java.io.File
 import java.time.ZoneId
 import java.util.UUID
@@ -115,9 +117,24 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    private val _luts = MutableStateFlow<List<LutEntry>>(emptyList())
+
+    /** LUT trong thư viện, cho dải LUT một chạm ở khu Chụp. */
+    val luts: StateFlow<List<LutEntry>> = _luts.asStateFlow()
+
     init {
         viewModelScope.launch(safe) { repo.setActive(sessionId) }
         refreshRecipes()
+        refreshLuts()
+    }
+
+    fun refreshLuts() {
+        viewModelScope.launch(safe) { _luts.value = app.withLuts { it.entries.toList() } }
+    }
+
+    /** Đổi LUT cho cả buổi (null = Gốc). Tên công thức bỏ đi vì màu không còn đúng công thức đã chọn. */
+    fun setSessionLut(id: String?) = change { s ->
+        s.copy(recipeName = null, recipeLayer = s.recipeLayer.copy(lutId = id?.let { LutRef.Use(it) }))
     }
 
     fun refreshRecipes() {

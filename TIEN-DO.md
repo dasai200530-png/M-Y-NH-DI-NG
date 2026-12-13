@@ -21,6 +21,11 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Mạng: Wi-Fi, 4G, mạng yếu, mất mạng.
   - Drive: chờ tải, đang tải, dừng, lỗi, xong (ẩn khi chưa đăng nhập Drive).
   - Rút cáp giữa buổi: dòng đỏ "Mất kết nối máy ảnh" với nút Cách cắm và Thử lại; bấm "Đã rút có chủ ý" để ẩn.
+- **Mục 7 – khu Chụp** (đầu màn buổi, cuộn cùng lưới ảnh):
+  - Ảnh mới nhất hiện to; máy ảnh gửi ảnh mới về thì tự nhảy sang ảnh mới. Chạm ảnh to để sửa.
+  - Dải ảnh gần đây (40 ảnh), chạm để xem to; dấu tích xanh là ảnh đã Lưu.
+  - Dải LUT một chạm cho cả buổi: Gốc + LUT trong thư viện (yêu thích trước).
+  - Nút LƯU to: LƯU / Đang lưu… / Đã Lưu / Lưu lại (khi đã sửa sau lần Lưu). Lưu giống hệt nút Lưu trong màn sửa.
 
 ## Thanh dưới mở đâu
 
@@ -36,7 +41,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 7. Màn Chụp mới: ảnh mới nhất to, dải ảnh, dải LUT một chạm, nút LƯU to.
 - [ ] 8. "Màu cho ảnh tiếp theo" + khóa LUT cho cả buổi.
 - [ ] 9. Lưới lọc nhanh: Giữ/Bỏ, chỉ ảnh đã Lưu hiện cho khách (bộ lọc và cờ chất lượng đã có ở màn Ảnh).
 - [ ] 10. Màn "Gửi cho khách" một chạm: QR, Zalo, Quick Share, Copy link, tiến độ 5/8, số ngày link tự xóa.
@@ -71,6 +75,13 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Rút cáp: hiện dòng đỏ "Mất kết nối máy ảnh"; Cách cắm mở hướng dẫn; cắm lại thì dòng đỏ tự mất.
 - [ ] Số "chờ" giảm khi bấm Lưu ảnh.
 - [ ] Tắt Wi-Fi để dùng 4G: ô mạng ghi "4G". Bật chế độ máy bay: "Mất mạng", ô Drive chuyển "Drive dừng".
+
+### Khu Chụp (mục 7)
+- [ ] Cắm máy, chụp 3 tấm: ảnh to tự đổi sang tấm mới nhất, dải ảnh có đủ 3 tấm.
+- [ ] Chạm ảnh cũ trong dải: ảnh to đổi theo; chụp thêm tấm mới thì tự quay về tấm mới.
+- [ ] Chạm một LUT trong dải: cả buổi đổi màu; chạm Gốc để bỏ màu.
+- [ ] Bấm LƯU: nút thành "Đang lưu…" rồi "Đã Lưu", ảnh có trong thư viện điện thoại.
+- [ ] Sửa ảnh đã Lưu rồi quay lại: nút ghi "Lưu lại".
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

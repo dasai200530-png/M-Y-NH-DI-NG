@@ -28,7 +28,6 @@ import com.tetherlut.app.beauty.PatchLayers
 import com.tetherlut.app.beauty.PatchMatchFiller
 import com.tetherlut.app.beauty.RegionFiller
 import com.tetherlut.app.media.ImageLoader
-import com.tetherlut.app.media.PhotoRenderer
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.BeautyScope
@@ -1189,43 +1188,8 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun save() {
         val pid = _photoId.value
         if (pid in savingIds.value) return
-        savingIds.update { it + pid }
         val write = persist(edits.flush())
-        app.log("UI: lưu ảnh $pid")
-        app.scope.launch {
-            try {
-                write?.join()
-                val s = repo.observe(sessionId).value ?: throw IllegalStateException("Không còn buổi này")
-                val photo = s.photos[pid] ?: throw IllegalStateException("Không còn ảnh này")
-                val params = SessionOps.resolvedParams(s, pid)
-                // Có làm đẹp hoặc xóa phông: cần kết quả phân tích (chưa có thì phân tích trước); lỗi → vẫn Lưu, không
-                // làm đẹp / không xóa phông.
-                val analysis = if (BeautyNeeds.needAnalysis(params)) analysisForSave(s, photo, params) else null
-                val beauty = analysis?.plan
-                val result = app.exporter().save(s, photo, params, beauty, analysis?.key, analysis?.person)
-                repo.update(sessionId) { cur ->
-                    val p = cur.photos[pid] ?: return@update cur
-                    cur.copy(photos = cur.photos + (pid to p.copy(saved = result.saved)))
-                }
-                val mp = result.downscaledToMp
-                val notice = EditorLogic.saveNotice(BeautyLogic.hasBeauty(params), beauty != null, result.beautyDropped, mp)
-                app.showMessage(
-                    when (notice) {
-                        SaveNotice.NO_BEAUTY_ANALYSIS -> app.getString(R.string.saved_without_beauty)
-                        SaveNotice.NO_BEAUTY_GPU -> app.getString(R.string.saved_without_beauty_gpu)
-                        SaveNotice.DOWNSCALED -> app.getString(R.string.saved_downscaled, mp)
-                        SaveNotice.SAVED -> app.getString(R.string.saved)
-                    },
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                app.log("Lưu ảnh $pid thất bại: $e")
-                app.showMessage(EditorLogic.saveErrorMessage(e))
-            } finally {
-                savingIds.update { it - pid }
-            }
-        }
+        PhotoSaving.save(app, sessionId, pid) { write?.join() }
     }
 
     /** Ảnh thu nhỏ của ảnh đang sửa qua LUT [entry] (null = "Gốc"); cache trong bộ nhớ. */
@@ -1364,16 +1328,6 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         masksCache?.let { (a, m, built) -> if (a === analysis && m === mask) return built }
         return SkinMask.build(mask, analysis.faces, analysis.imageW, analysis.imageH)
             .also { masksCache = Triple(analysis, mask, it) }
-    }
-
-    /** Phân tích cho Lưu (logic ở [PhotoRenderer.analysisFor]); null khi phân tích hoặc dựng kế hoạch lỗi (đã log). */
-    private suspend fun analysisForSave(s: Session, photo: Photo, params: EditParams): PhotoRenderer.SaveAnalysis? {
-        savingDetectIds.update { it + photo.id }
-        return try {
-            app.photoRenderer.analysisFor(s, photo, params)
-        } finally {
-            savingDetectIds.update { it - photo.id }
-        }
     }
 
     private suspend fun loadLut(id: String): CubeLut? = try {
