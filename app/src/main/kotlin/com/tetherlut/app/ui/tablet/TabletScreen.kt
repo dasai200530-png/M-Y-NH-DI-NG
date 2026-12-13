@@ -22,6 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -144,6 +147,7 @@ fun TabletScreen(app: TetherApp, onBack: () -> Unit, vm: TabletViewModel = viewM
                     OutlinedButton(enabled = pin.isNotEmpty(), onClick = { confirmReset = true }) {
                         Text(stringResource(R.string.tablet_reset_pin))
                     }
+                    PinScreenCard()
                 }
                 OutlinedButton(onClick = { TabletService.stop(context) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.tablet_stop))
@@ -160,7 +164,6 @@ fun TabletScreen(app: TetherApp, onBack: () -> Unit, vm: TabletViewModel = viewM
                 savedPassword = wifiPassword,
                 onSave = vm::saveWifi,
             )
-            Text(stringResource(R.string.tablet_pin_hint), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -179,6 +182,25 @@ fun TabletScreen(app: TetherApp, onBack: () -> Unit, vm: TabletViewModel = viewM
                 TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.tablet_cancel)) }
             },
         )
+    }
+}
+
+/** Bước 4: nhắc ghim màn hình trên tablet để khách không thoát khỏi trang chọn ảnh. */
+@Composable
+private fun PinScreenCard() {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.PushPin, contentDescription = null)
+                Text(stringResource(R.string.tablet_step4), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Text(stringResource(R.string.tablet_pin_android))
+            Text(stringResource(R.string.tablet_pin_ipad))
+            Text(stringResource(R.string.tablet_idle_note), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

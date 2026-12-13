@@ -49,6 +49,11 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Đã chọn tệp logo thì có nút "Logo: bật/tắt" và 4 góc (trên trái, trên phải, dưới trái, dưới phải). Đủ 9 vị trí vẫn ở Cài đặt → Logo.
   - Khung cắt Gốc / 4:5 / 9:16, cắt giữa ảnh. Ảnh ngang thì cắt 5:4 / 16:9 để không mất quá nửa ảnh. Logo in vào góc của ảnh đã cắt.
   - Đổi lựa chọn thì ảnh đã lưu hiện "Chưa lưu" để lưu lại theo kiểu mới. Ảnh ghép không bị cắt.
+- **Mục 13 – Màn khách trên tablet**:
+  - Đầu trang ghi "Ảnh của bạn" và cách chọn; chỉ hiện ảnh đã Lưu, không bị Bỏ của buổi đang mở.
+  - Nút "Lấy n ảnh" to (cao 88px), nút "Chọn hết / Bỏ hết", dòng "Đã chọn 3/12 ảnh".
+  - Không ai chạm 45 giây thì tự chiếu ảnh lớn (5 giây một ảnh, chuyển mờ dần); chạm bất kỳ đâu là về lưới.
+  - Điện thoại: thẻ "Bước 4: Ghim màn hình trên tablet" có cách làm cho Android và iPad; trang PIN trên tablet cũng nhắc.
 
 ## Thanh dưới mở đâu
 
@@ -64,7 +69,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 13. Màn khách trên tablet: trình chiếu khi rảnh, nút "Lấy ảnh" to, nhắc ghim màn hình.
 - [ ] 14. Cài đặt chia nhóm có icon: Máy ảnh, Màu, Gửi ảnh, Logo, AI, Nhật ký lỗi.
 - [ ] Đổi icon + chữ ngắn cho các màn còn lại (chỉnh ảnh, ghép, video, tablet).
 
@@ -127,6 +131,12 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Chọn góc Trên trái, Lưu lại một ảnh: logo nằm góc trên trái.
 - [ ] Chọn 4:5, Lưu một ảnh dọc: ảnh ra tỉ lệ 4:5 (ví dụ 4000×5000). Chọn 9:16 với ảnh ngang: ra 16:9.
 - [ ] Đổi khung xong, ảnh đã lưu trước đó hiện trong lọc "Chưa lưu".
+
+### Màn khách trên tablet (mục 13)
+- [ ] Bật Tablet, vào bằng PIN: đầu trang ghi "Ảnh của bạn", nút "Chọn ảnh để lấy" mờ khi chưa chọn.
+- [ ] Bấm "Chọn hết": mọi ảnh có dấu ✓, nút thành "Lấy 12 ảnh"; bấm "Bỏ hết" thì bỏ.
+- [ ] Để yên 45 giây: tablet chiếu ảnh lớn lần lượt; chạm một cái về lưới, không chọn nhầm ảnh.
+- [ ] Trên điện thoại, màn Tablet có thẻ Bước 4 ghim màn hình.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

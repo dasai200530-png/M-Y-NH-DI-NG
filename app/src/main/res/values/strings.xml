@@ -353,6 +353,10 @@
     <string name="tablet_step1_loading">Đang tải thông tin Wi-Fi…</string>
     <string name="tablet_step2">Bước 2: Quét để mở trang</string>
     <string name="tablet_step3">Bước 3: Nhập mã PIN</string>
+    <string name="tablet_step4">Bước 4: Ghim màn hình trên tablet</string>
+    <string name="tablet_pin_android">Tablet Android: Cài đặt › Bảo mật › Ghim ứng dụng (bật). Mở trình duyệt, vào màn Gần đây, chạm biểu tượng trình duyệt › Ghim.</string>
+    <string name="tablet_pin_ipad">iPad: Cài đặt › Trợ năng › Truy cập được hướng dẫn (bật). Mở trang, bấm nút sườn 3 lần › Bắt đầu.</string>
+    <string name="tablet_idle_note">Không ai chạm 45 giây thì tablet tự chiếu ảnh của khách; chạm là về lưới chọn ảnh.</string>
     <string name="tablet_pin_placeholder">……</string>
     <string name="tablet_reset_pin">Đổi PIN</string>
     <string name="tablet_reset_pin_title">Đổi PIN?</string>
