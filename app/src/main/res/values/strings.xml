@@ -274,4 +274,22 @@
     <string name="templates_delete_confirm">Xóa mẫu \"%1$s\"? Ảnh ghép đang dùng mẫu này sẽ không mở lại được.</string>
     <string name="templates_guide_title">Hướng dẫn tự làm mẫu</string>
     <string name="templates_guide_body">Gói mẫu là một tệp .zip phẳng (không có thư mục) gồm template.json và các ảnh PNG/JPG/WEBP mà mẫu dùng.\n\nTrong template.json: width và height là khổ ảnh ra (200–6000 điểm ảnh); cells là các ô ảnh (x, y, w, h là phần 0..1 của khổ, slot đánh số từ 0 liên tục, tối đa 9 ô); overlays là ảnh PNG trong suốt phủ lên ảnh (khung); shapes là hình khối; texts là chữ sửa được ({ngay} = ngày xuất, {buoi} = tên Buổi).\n\nLàm khung bằng Canva hoặc Photoshop: đặt khổ đúng width×height, chừa lỗ trong suốt ở chỗ ô ảnh rồi tải PNG nền trong suốt.\n\nGói tối đa 20 MB nén, 40 mục, mỗi ảnh tối đa 8 MB giải nén. Xem đầy đủ trong tệp docs/huong-dan-tao-mau.md của mã nguồn.</string>
+    <string name="share_button">Khách chọn ảnh</string>
+    <string name="share_qr_list_title">QR đã tạo</string>
+    <string name="share_qr_row">%1$s · %2$d ảnh</string>
+    <string name="share_pick_title">Khách chọn ảnh</string>
+    <string name="share_pick_empty">Chưa có ảnh nào đã Lưu trong buổi này.</string>
+    <string name="share_select_all">Chọn hết</string>
+    <string name="share_select_none">Bỏ chọn</string>
+    <string name="share_create">Tạo QR (%1$d ảnh)</string>
+    <string name="share_creating">Đang tạo thư mục…</string>
+    <string name="share_create_failed">Không tạo được thư mục chia sẻ</string>
+    <string name="share_need_sign_in">Cần đăng nhập lại Google Drive</string>
+    <string name="share_scan">Quét để tải ảnh</string>
+    <string name="share_progress">Đã có %1$d/%2$d ảnh</string>
+    <string name="share_expires">Ảnh sẽ tự xóa sau %1$d ngày</string>
+    <string name="share_copy_link">Sao chép link</string>
+    <string name="share_link_copied">Đã sao chép link</string>
+    <string name="share_done">Xong</string>
+    <string name="share_gone">Thư mục chia sẻ không còn (đã hết hạn).</string>
 </resources>

@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -67,6 +69,10 @@ import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.sessions.NameDialog
 import com.tetherlut.app.ui.settings.shareFiles
+import com.tetherlut.app.ui.share.ClientPickLogic
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.tetherlut.edit.quality.QualityFlag
 import com.tetherlut.edit.session.Collage
 import com.tetherlut.edit.session.EditTarget
@@ -86,6 +92,8 @@ fun SessionScreen(
     onEdit: (sessionId: String, photoId: String, target: EditTarget) -> Unit,
     onPickTemplate: (sessionId: String) -> Unit,
     onOpenCollage: (sessionId: String, collageId: String) -> Unit,
+    onPickClient: (sessionId: String) -> Unit,
+    onOpenQr: (sessionId: String, shareId: String) -> Unit,
     vm: SessionViewModel = viewModel(),
 ) {
     val session by vm.session.collectAsState()
@@ -180,9 +188,14 @@ fun SessionScreen(
                     // Tên công thức dài bị cắt bớt, nút "Ghép mẫu" luôn hiện.
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }, modifier = Modifier.padding(end = 8.dp)) {
+                TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }) {
                     Text(stringResource(R.string.btn_collage))
                 }
+                TextButton(
+                    enabled = ClientPickLogic.pickable(s).isNotEmpty(),
+                    onClick = { onPickClient(s.id) },
+                    modifier = Modifier.padding(end = 8.dp),
+                ) { Text(stringResource(R.string.share_button)) }
             }
             qualityProgress?.let { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -214,6 +227,12 @@ fun SessionScreen(
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
             }
+            // Đọc revision để vẽ lại khi share đổi; share hết hạn không hiện.
+            val activeShares = if (drive.revision >= 0) {
+                ClientPickLogic.activeShares(app.driveSync.shares(s.id), System.currentTimeMillis(), app.driveSettings.get().retentionDays)
+            } else {
+                emptyList()
+            }
             if (s.scenes.isEmpty() && s.collages.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.session_empty))
@@ -226,6 +245,24 @@ fun SessionScreen(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 88.dp),
                 ) {
+                    if (activeShares.isNotEmpty()) {
+                        item(key = "qr-h") {
+                            Text(
+                                stringResource(R.string.share_qr_list_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                            )
+                        }
+                        items(activeShares, key = { "qr-${it.id}" }) { share ->
+                            val time = remember(share.createdAtMs) {
+                                SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()).format(Date(share.createdAtMs))
+                            }
+                            Text(
+                                stringResource(R.string.share_qr_row, time, share.itemKeys.distinct().size),
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenQr(s.id, share.id) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
                     if (s.collages.isNotEmpty()) {
                         item(key = "collages-h") {
                             Text(

@@ -391,6 +391,14 @@ class DriveSync(
         return share
     }
 
+    /** Các share đã tạo của buổi (kể cả đã hết hạn chưa dọn); đọc từ bộ nhớ đệm, không gọi mạng. */
+    fun shares(sessionId: String): List<DriveShare> =
+        try {
+            stateOf(sessionId)?.shares.orEmpty()
+        } catch (e: Exception) {
+            emptyList()
+        }
+
     /** Xóa share và thư mục buổi quá hạn; trả số thư mục đã xóa. Không bao giờ xóa thư mục gốc. */
     suspend fun cleanup(): Int = runMutex.withLock {
         if (!signedIn.value) return@withLock 0
