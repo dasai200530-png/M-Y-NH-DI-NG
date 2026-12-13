@@ -26,10 +26,11 @@ class TabletPreviews(
     private val resolver: ContentResolver,
     private val dir: File,
     private val log: (String) -> Unit,
+    now: () -> Long = System::currentTimeMillis,
 ) {
     private val gate = Semaphore(MAX_PARALLEL)
     private val locks = ConcurrentHashMap<String, Any>()
-    private val failed: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val failures = FailureCache(now)
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "tablet-previews").apply { isDaemon = true }
     }
@@ -43,10 +44,10 @@ class TabletPreviews(
             val target = File(File(dir, sessionId), PreviewSizing.fileName(key, saved.savedAtMs, size))
             if (target.isFile) return target
             val lockKey = "$sessionId/$key/${saved.savedAtMs}"
-            if (lockKey in failed) return null
+            if (failures.isBlocked(lockKey)) return null
             synchronized(locks.getOrPut("$sessionId/$key") { Any() }) {
                 if (target.isFile) return target
-                if (lockKey in failed) return null
+                if (failures.isBlocked(lockKey)) return null
                 gate.acquire()
                 try {
                     build(sessionId, key, saved, lockKey)
@@ -92,7 +93,7 @@ class TabletPreviews(
             executor.execute {
                 try {
                     dir.listFiles().orEmpty().filter { it.name != sessionId }.forEach { it.deleteRecursively() }
-                    failed.removeAll { !it.startsWith("$sessionId/") }
+                    failures.retain { it.startsWith("$sessionId/") }
                     locks.keys.removeAll { !it.startsWith("$sessionId/") }
                 } catch (e: Throwable) {
                     log("Màn khách: không dọn được cache xem trước: ${e.javaClass.simpleName}")
@@ -128,6 +129,7 @@ class TabletPreviews(
             folder.listFiles().orEmpty().forEach {
                 if (PreviewSizing.isStale(it.name, key, saved.savedAtMs)) it.delete()
             }
+            failures.clear(lockKey)
         } catch (e: Throwable) {
             failOnce(lockKey, e)
         } finally {
@@ -168,7 +170,7 @@ class TabletPreviews(
     }
 
     private fun failOnce(lockKey: String, e: Throwable) {
-        if (failed.add(lockKey)) log("Màn khách: không dựng được xem trước: ${e.javaClass.simpleName}")
+        if (failures.record(lockKey)) log("Màn khách: không dựng được xem trước: ${e.javaClass.simpleName}")
     }
 
     private companion object {
