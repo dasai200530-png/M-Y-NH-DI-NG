@@ -117,6 +117,8 @@
     <string name="btn_cleanup">Dọn ảnh chưa lưu quá 3 ngày</string>
     <string name="cleanup_done">Đã dọn %1$d ảnh</string>
     <string name="gpu_checking">GPU tự kiểm: đang chạy…</string>
+    <string name="btn_video_check">Kiểm tra dựng video</string>
+    <string name="video_check_running">Đang kiểm tra…</string>
     <string name="btn_share_log">Chia sẻ log</string>
     <string name="share_log_title">Chia sẻ log TetherLUT</string>
     <string name="share_log_failed">Không chia sẻ được log</string>

@@ -43,6 +43,7 @@ import com.tetherlut.BuildConfig
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.logo.LogoPainter
+import com.tetherlut.app.video.VideoSelfCheck
 import com.tetherlut.edit.ai.AiConfig
 import com.tetherlut.edit.ai.UsageCounter
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,6 +81,8 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
     var gap by remember { mutableIntStateOf(0) }
     var freeBytes by remember { mutableLongStateOf(-1L) }
     var cleaning by remember { mutableStateOf(false) }
+    var videoChecking by remember { mutableStateOf(false) }
+    var videoCheckResult by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -160,6 +163,25 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
             HorizontalDivider()
 
             Text(gpu ?: stringResource(R.string.gpu_checking))
+            Button(enabled = !videoChecking, onClick = {
+                videoChecking = true
+                videoCheckResult = context.getString(R.string.video_check_running)
+                app.log("UI: kiểm tra dựng video")
+                uiScope.launch {
+                    val result = try {
+                        withContext(Dispatchers.IO) { VideoSelfCheck.run(app.cacheDir, app::log) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        app.log("Kiểm tra dựng video lỗi: ${e.javaClass.simpleName}")
+                        "Dựng video lỗi: ${e.javaClass.simpleName}"
+                    }
+                    app.log(result)
+                    videoCheckResult = result
+                    videoChecking = false
+                }
+            }) { Text(stringResource(R.string.btn_video_check)) }
+            videoCheckResult?.let { Text(it) }
             Button(onClick = {
                 app.log("UI: chia sẻ log")
                 val files = listOf(app.logFile, File(app.logFile.parentFile, "log.1")).filter { it.exists() }
