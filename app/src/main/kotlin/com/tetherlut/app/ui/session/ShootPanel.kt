@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tetherlut.app.TetherApp
@@ -63,6 +66,13 @@ object ShootLogic {
 
     /** LUT hiện là "màu ảnh tiếp theo" (null = Gốc). */
     fun nextLutId(s: Session): String? = (NextLut.shown(s) as? LutRef.Use)?.id
+
+    /** Tên chỉnh gắn vào ảnh chụp tiếp theo: tên combo, "như ảnh đã chỉnh" hoặc chỉ màu. */
+    fun nextComboLabel(s: Session): String = when {
+        s.nextCombo == null -> "Chỉ màu, chưa gắn combo"
+        s.nextComboName != null -> s.nextComboName!!
+        else -> "Như ảnh đã chỉnh"
+    }
 
     /** Dải LUT: yêu thích trước, rồi theo tên. */
     fun lutStrip(entries: List<LutEntry>): List<LutEntry> =
@@ -180,6 +190,8 @@ fun ShootPanel(
             }
         }
 
+        ComboNextRow(session, vm)
+
         val label = ShootLogic.saveLabel(session, hero, saving, changed)
         Button(
             onClick = { PhotoSaving.save(app, session.id, hero) },
@@ -213,3 +225,47 @@ private fun LutChip(name: String, selected: Boolean, enabled: Boolean, onClick: 
 }
 
 private const val FILM_MAX = 40
+
+/** Hàng "Chỉnh ảnh tiếp theo": combo gắn vào ảnh mới về, chọn từ combo đã lưu hoặc bỏ. */
+@Composable
+private fun ComboNextRow(session: Session, vm: SessionViewModel) {
+    val combos by vm.recipes.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Chỉnh ảnh tiếp theo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                ShootLogic.nextComboLabel(session),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (session.nextCombo != null) TextButton(onClick = vm::clearNextCombo) { Text("Bỏ") }
+        Box {
+            TextButton(onClick = {
+                vm.refreshRecipes()
+                open = true
+            }) { Text("Chọn combo ▾") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                if (combos.isEmpty()) {
+                    DropdownMenuItem(
+                        text = { Text("Chưa có combo, lưu ở màn sửa ảnh") },
+                        enabled = false,
+                        onClick = { open = false },
+                    )
+                }
+                combos.forEach { r ->
+                    DropdownMenuItem(
+                        text = { Text((if (r.name == session.nextComboName) "✓ " else "") + r.name) },
+                        onClick = {
+                            open = false
+                            vm.useComboForNext(r)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

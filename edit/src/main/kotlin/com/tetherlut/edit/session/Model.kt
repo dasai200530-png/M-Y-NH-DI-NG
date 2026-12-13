@@ -54,6 +54,9 @@ data class Session(
     val nextLut: LutRef? = null,
     /** Khóa màu cho cả buổi: dải LUT ở khu Chụp không đổi được. */
     val lutLocked: Boolean = false,
+    /** Combo gắn vào ảnh chụp tiếp theo (xem [Combos.useForNext]); chỉ các thanh, LUT nằm ở [nextLut]. */
+    val nextCombo: EditLayer? = null,
+    val nextComboName: String? = null,
     /** SĐT / Zalo của khách để gửi lại ảnh; chỉ lưu trong máy, không ghi nhật ký. */
     val clientPhone: String? = null,
 )

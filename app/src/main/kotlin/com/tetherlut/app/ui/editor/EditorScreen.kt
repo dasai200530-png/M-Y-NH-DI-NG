@@ -208,6 +208,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 message?.let { CenterMessage(it) }
             }
             if (s == null || p == null) return@Column
+            if (vm.target == EditTarget.PHOTO) ComboBar(vm, s)
             TabRow(selectedTabIndex = tab) {
                 val tabs = listOf(
                     Icons.Filled.Palette to R.string.tab_color,

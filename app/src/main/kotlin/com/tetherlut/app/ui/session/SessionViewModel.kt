@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.session.Combos
 import com.tetherlut.edit.session.NextLut
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
@@ -149,6 +150,11 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
 
     /** `null` = "Không dùng công thức". */
     fun applyRecipe(recipe: Recipe?) = change { SessionOps.applyRecipe(it, recipe?.name, recipe?.layer ?: EditLayer()) }
+
+    /** Gắn combo đã lưu vào các ảnh chụp tiếp theo (ảnh đã chụp không đổi). */
+    fun useComboForNext(combo: Recipe) = change { Combos.useForNext(it, combo.name, combo.layer) }
+
+    fun clearNextCombo() = change(Combos::clearNext)
 
     fun saveCurrentRecipe(name: String) {
         val s = session.value ?: return

@@ -33,13 +33,20 @@
     <string name="delete_session_confirm">Xóa buổi này? Ảnh đã Lưu trong thư viện ảnh vẫn còn.</string>
 
     <!-- Màn Buổi -->
-    <string name="recipe_button">Công thức: %1$s</string>
-    <string name="recipe_button_empty">Công thức</string>
-    <string name="recipe_none">Không dùng công thức</string>
-    <string name="recipe_save_current">Lưu công thức hiện tại…</string>
-    <string name="recipe_edit">Sửa công thức buổi</string>
-    <string name="recipe_name_title">Tên công thức</string>
-    <string name="recipe_saved">Đã lưu công thức \"%1$s\"</string>
+    <string name="recipe_button">Combo cả buổi: %1$s</string>
+    <string name="recipe_button_empty">Combo cả buổi</string>
+    <string name="recipe_none">Không dùng combo cho cả buổi</string>
+    <string name="recipe_save_current">Lưu combo cả buổi hiện tại…</string>
+    <string name="recipe_edit">Sửa combo cả buổi</string>
+    <string name="combo_label">Combo</string>
+    <string name="combo_save">Lưu combo</string>
+    <string name="combo_next_off">Ảnh chụp tiếp</string>
+    <string name="combo_next_on">Đang gắn ảnh chụp tiếp</string>
+    <string name="combo_next_set">Ảnh chụp tiếp theo sẽ tự có chỉnh như ảnh này</string>
+    <string name="combo_delete_title">Xóa combo \"%1$s\"?</string>
+    <string name="combo_delete_body">Ảnh đã áp combo này vẫn giữ nguyên chỉnh.</string>
+    <string name="recipe_name_title">Tên combo</string>
+    <string name="recipe_saved">Đã lưu combo \"%1$s\"</string>
     <string name="scene_title">%1$s (%2$d)</string>
     <string name="btn_edit_scene">Sửa cảnh</string>
     <string name="rename_scene_title">Đổi tên cảnh</string>
@@ -266,7 +273,7 @@
     <string name="menu_move_group">Chuyển nhóm</string>
     <string name="move_group_title">Chuyển \"%1$s\" sang nhóm</string>
     <string name="favorite">Yêu thích</string>
-    <string name="delete_lut_confirm">Xóa LUT này? Ảnh và cảnh đang dùng LUT này sẽ theo màu của bậc trên (cảnh hoặc công thức).</string>
+    <string name="delete_lut_confirm">Xóa LUT này? Ảnh và cảnh đang dùng LUT này sẽ theo màu của bậc trên (cảnh hoặc combo cả buổi).</string>
     <string name="lut_deleted_done">Đã xóa LUT \"%1$s\"</string>
 
     <!-- Ghép mẫu -->

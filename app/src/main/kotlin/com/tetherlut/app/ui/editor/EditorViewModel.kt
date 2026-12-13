@@ -56,6 +56,8 @@ import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutGroup
 import com.tetherlut.edit.resolve
+import com.tetherlut.edit.session.Combos
+import com.tetherlut.edit.store.Recipe
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.Session
@@ -169,7 +171,7 @@ object EditorLogic {
     }
 
     fun title(s: Session, target: EditTarget, photoId: String): String = when (target) {
-        EditTarget.SESSION -> "Sửa công thức buổi"
+        EditTarget.SESSION -> "Sửa combo cả buổi"
         EditTarget.SCENE -> "Sửa cảnh: ${SessionOps.sceneOf(s, photoId).name}"
         EditTarget.PHOTO -> {
             val ids = order(s, target, photoId)
@@ -890,6 +892,60 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             if (photo != null && !EditorLogic.hasSceneEdit(photo)) _messages.tryEmit(app.getString(R.string.applied_to_scene))
         }
     }
+
+    // --- Combo (bộ chỉnh lưu sẵn, cùng kho với combo cả buổi) ---
+
+    private val _combos = MutableStateFlow<List<Recipe>>(emptyList())
+    val combos: StateFlow<List<Recipe>> = _combos.asStateFlow()
+
+    fun refreshCombos() {
+        viewModelScope.launch(safe + Dispatchers.IO) { _combos.value = app.recipes.list() }
+    }
+
+    /** Áp combo cho ảnh đang sửa thành một mục lịch sử; sau đó vẫn kéo thanh chỉnh tay được. */
+    fun applyCombo(combo: Recipe) {
+        val pid = _photoId.value
+        change("dùng combo ${combo.name} cho ảnh $pid") { Combos.apply(it, pid, combo.layer) }
+    }
+
+    /** Lưu chỉnh đang thấy trên ảnh thành combo tên [name] (trùng tên thì ghi đè). */
+    fun saveCombo(name: String) {
+        val pid = _photoId.value
+        val flushed = persist(edits.flush())
+        app.scope.launch(safe + Dispatchers.IO) {
+            flushed?.join()
+            val s = repo.observe(sessionId).value ?: return@launch
+            try {
+                app.recipes.save(Recipe(name, Combos.capture(s, pid)))
+                _messages.tryEmit(app.getString(R.string.recipe_saved, name))
+            } catch (e: Exception) {
+                app.log("Lưu combo lỗi: ${e::class.java.simpleName}")
+                _messages.tryEmit(app.getString(R.string.action_failed))
+            }
+            refreshCombos()
+        }
+    }
+
+    fun deleteCombo(name: String) {
+        app.scope.launch(safe + Dispatchers.IO) {
+            runCatching { app.recipes.delete(name) }.onFailure { app.log("Xóa combo lỗi: ${it::class.java.simpleName}") }
+            refreshCombos()
+        }
+    }
+
+    /** Gắn chỉnh đang thấy trên ảnh này vào các ảnh chụp tiếp theo (ảnh đã chụp không đổi). */
+    fun useForNext() {
+        val pid = _photoId.value
+        val flushed = persist(edits.flush())
+        app.log("UI: dùng chỉnh của ảnh $pid cho ảnh chụp tiếp")
+        viewModelScope.launch(safe) {
+            flushed?.join()
+            repo.update(sessionId) { Combos.useForNext(it, null, Combos.capture(it, pid)) }
+            _messages.tryEmit(app.getString(R.string.combo_next_set))
+        }
+    }
+
+    fun clearNextCombo() = change("bỏ combo ảnh chụp tiếp", Combos::clearNext)
 
     // --- Dáng người, cọ và xóa vật thể (Task 8 dựng màn hình, gọi các hàm này); chỉ ở bậc Ảnh (spec 5.3) ---
 
