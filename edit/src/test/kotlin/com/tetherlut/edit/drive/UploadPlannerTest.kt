@@ -110,9 +110,49 @@ class UploadPlannerTest {
         assertEquals(listOf(DriveJob.CopyToShare("s1", "sh", "p:a", "da")), copies)
     }
 
+    private fun uploadKeys(jobs: List<DriveJob>) = jobs.filterIsInstance<DriveJob.Upload>().map { it.key }
+
     @Test
-    fun deletedSessionHasNoJobs() {
-        val state = st().copy(deleted = true)
+    fun deletedSessionWithoutNewWorkHasNoJobs() {
+        val items = listOf(DriveItem("p:a", driveId = null, uploadedSavedAtMs = 1))
+        val state = st(folder = null, items = items).copy(deleted = true)
         assertEquals(emptyList(), UploadPlanner.plan(session(listOf(photo("a", savedAt = 1))), state, 0))
+    }
+
+    @Test
+    fun deletedSessionRecreatesFolderForNewSave() {
+        val items = listOf(DriveItem("p:a", driveId = null, uploadedSavedAtMs = 1))
+        val state = st(folder = null, items = items).copy(deleted = true)
+        val jobs = UploadPlanner.plan(session(listOf(photo("a", savedAt = 1), photo("b", savedAt = 9))), state, 0)
+        assertEquals(listOf<DriveJob>(DriveJob.EnsureFolder("s1")), jobs.take(1))
+        assertEquals(listOf("p:b"), uploadKeys(jobs))
+    }
+
+    @Test
+    fun autoUploadOffUploadsOnlyShareKeys() {
+        val s = session(listOf(photo("a", savedAt = 10), photo("b", savedAt = 20)))
+        val share = DriveShare("sh", "fo", "l", 0, listOf("p:b"))
+        assertEquals(emptyList(), UploadPlanner.plan(s, st(), 0, autoUpload = false))
+        val jobs = UploadPlanner.plan(s, st(shares = listOf(share)), 0, autoUpload = false)
+        assertEquals(listOf("p:b"), uploadKeys(jobs))
+    }
+
+    @Test
+    fun forcedShareKeyUploadsAgainAfterExpiredFolderWasCleaned() {
+        val items = listOf(DriveItem("p:a", driveId = null, uploadedSavedAtMs = 10))
+        val share = DriveShare("sh", "fo", "l", 0, listOf("p:a"))
+        val state = st(folder = null, items = items, shares = listOf(share)).copy(deleted = true)
+        val jobs = UploadPlanner.plan(session(listOf(photo("a", savedAt = 10))), state, 0, autoUpload = false)
+        assertEquals(listOf<DriveJob>(DriveJob.EnsureFolder("s1")), jobs.take(1))
+        assertEquals(listOf("p:a"), uploadKeys(jobs))
+    }
+
+    @Test
+    fun windowSkipsOldSavesButKeepsShareKeys() {
+        val s = session(listOf(photo("old", savedAt = 100), photo("edge", savedAt = 500), photo("new", savedAt = 900)))
+        assertEquals(listOf("p:edge", "p:new"), uploadKeys(UploadPlanner.plan(s, st(), 0, windowStartMs = 500)))
+        val share = DriveShare("sh", "fo", "l", 0, listOf("p:old"))
+        val jobs = UploadPlanner.plan(s, st(shares = listOf(share)), 0, windowStartMs = 500)
+        assertEquals(listOf("p:old", "p:edge", "p:new"), uploadKeys(jobs))
     }
 }

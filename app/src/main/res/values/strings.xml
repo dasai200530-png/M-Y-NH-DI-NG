@@ -56,6 +56,10 @@
     <string name="drive_uploading">Đang tải lên Drive: %1$d ảnh</string>
     <string name="drive_failed_title">Không tải lên được</string>
     <string name="drive_retry">Thử lại</string>
+    <string name="drive_retry_failed">Không thử lại được, kiểm tra dung lượng bộ nhớ máy</string>
+    <string name="drive_line_reauth">Cần đăng nhập lại Google Drive</string>
+    <string name="drive_line_waiting_network">Chờ mạng để tải lên</string>
+    <string name="drive_line_auto_off">Tự tải lên đang tắt</string>
     <string name="quality_chip">Bị đánh dấu (%1$d)</string>
     <string name="quality_dismiss">Bỏ đánh dấu</string>
     <string name="quality_select">Chọn ảnh</string>
@@ -291,5 +295,6 @@
     <string name="share_copy_link">Sao chép link</string>
     <string name="share_link_copied">Đã sao chép link</string>
     <string name="share_done">Xong</string>
+    <string name="share_problem">Chưa đủ ảnh: %1$s</string>
     <string name="share_gone">Thư mục chia sẻ không còn (đã hết hạn).</string>
 </resources>

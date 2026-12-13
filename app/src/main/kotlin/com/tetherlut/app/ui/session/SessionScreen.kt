@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.drive.DriveLine
+import com.tetherlut.app.drive.DriveLineLogic
 import com.tetherlut.app.drive.ItemUpload
 import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.PhotoThumbnail
@@ -113,6 +115,9 @@ fun SessionScreen(
     var namingRecipe by remember { mutableStateOf(false) }
     val drive by app.driveSync.status.collectAsState()
     val driveSignedIn by app.driveAuth.signedIn.collectAsState()
+    val driveNeedsReauth by app.driveAuth.needsReauth.collectAsState()
+    val driveOnline by app.network.online.collectAsState()
+    val driveSettings by app.driveSettings.flow.collectAsState()
     var driveFailure by remember { mutableStateOf<Triple<String, String, String>?>(null) }
 
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
@@ -211,10 +216,22 @@ fun SessionScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 )
             }
-            val driveLine = when {
-                drive.pausedReason != null -> drive.pausedReason
-                driveSignedIn && drive.pending > 0 -> stringResource(R.string.drive_uploading, drive.pending)
-                else -> null
+            val driveLine = when (
+                val line = DriveLineLogic.of(
+                    signedIn = driveSignedIn,
+                    needsReauth = driveNeedsReauth,
+                    online = driveOnline,
+                    uploadOnSave = driveSettings.uploadOnSave,
+                    pending = drive.pending,
+                    pausedReason = drive.pausedReason,
+                )
+            ) {
+                DriveLine.None -> null
+                DriveLine.Reauth -> stringResource(R.string.drive_line_reauth)
+                is DriveLine.Paused -> line.reasonVi
+                DriveLine.WaitingNetwork -> stringResource(R.string.drive_line_waiting_network)
+                DriveLine.AutoOff -> stringResource(R.string.drive_line_auto_off)
+                is DriveLine.Uploading -> stringResource(R.string.drive_uploading, line.n)
             }
             driveLine?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
@@ -229,7 +246,7 @@ fun SessionScreen(
             }
             // Đọc revision để vẽ lại khi share đổi; share hết hạn không hiện.
             val activeShares = if (drive.revision >= 0) {
-                ClientPickLogic.activeShares(app.driveSync.shares(s.id), System.currentTimeMillis(), app.driveSettings.get().retentionDays)
+                ClientPickLogic.activeShares(app.driveSync.shares(s.id), System.currentTimeMillis(), driveSettings.retentionDays)
             } else {
                 emptyList()
             }
@@ -353,7 +370,11 @@ fun SessionScreen(
             confirmButton = {
                 TextButton(onClick = {
                     driveFailure = null
-                    app.driveSync.retry(sid, key)
+                    uiScope.launch {
+                        if (!app.driveSync.retry(sid, key)) {
+                            Toast.makeText(context, R.string.drive_retry_failed, Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }) { Text(stringResource(R.string.drive_retry)) }
             },
             dismissButton = { TextButton(onClick = { driveFailure = null }) { Text(stringResource(R.string.dialog_cancel)) } },

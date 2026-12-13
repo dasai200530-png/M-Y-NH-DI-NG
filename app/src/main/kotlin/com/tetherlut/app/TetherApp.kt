@@ -197,11 +197,19 @@ class TetherApp : Application() {
             bodyFor = { uri -> MediaStoreBody.of(contentResolver, uri) },
             online = network.online,
             signedIn = driveAuth.signedIn,
-            settings = { driveSettings.get() },
+            settings = { driveSettings.flow.value },
             now = System::currentTimeMillis,
             log = ::log,
             sessionsFlow = repository.sessions,
             scheduleBackground = { DriveSyncWorker.enqueueSync(this) },
+            needsReauth = driveAuth.needsReauth,
+            markNeedsReauth = { driveAuth.markNeedsReauth() },
+            awaitReady = {
+                // Khởi động nguội: auth.json và settings.json nạp trên IO; quyết định đăng nhập phải chờ chúng.
+                driveAuth.awaitLoaded()
+                withContext(Dispatchers.IO) { driveSettings.ensureLoaded() }
+            },
+            settingsFlow = driveSettings.flow,
         )
     }
 
@@ -285,6 +293,7 @@ class TetherApp : Application() {
         scope.launch(Dispatchers.IO) {
             try {
                 repository.load()
+                driveSettings.ensureLoaded()
                 driveSync.start()
                 DriveSyncWorker.schedulePeriodicCleanup(this@TetherApp)
                 val n = driveSync.cleanup()

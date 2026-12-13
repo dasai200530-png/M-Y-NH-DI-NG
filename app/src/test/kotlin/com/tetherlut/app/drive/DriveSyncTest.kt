@@ -3,6 +3,7 @@ package com.tetherlut.app.drive
 import com.tetherlut.edit.drive.DriveApi
 import com.tetherlut.edit.drive.DriveBody
 import com.tetherlut.edit.drive.DriveRequest
+import com.tetherlut.edit.drive.DriveItem
 import com.tetherlut.edit.drive.DriveResponse
 import com.tetherlut.edit.drive.DriveSessionState
 import com.tetherlut.edit.drive.DriveShare
@@ -16,9 +17,11 @@ import com.tetherlut.edit.session.Session
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -67,30 +70,47 @@ class DriveSyncTest {
     private val logs = CopyOnWriteArrayList<String>()
     private val online = MutableStateFlow(true)
     private val signedIn = MutableStateFlow(true)
-    private var clock = 10_000_000_000L
+    // Small enough that every test photo (savedAt in the thousands) is inside the 7-day auto-upload window.
+    private var clock = 100_000_000L
     private var sessions: List<Session> = emptyList()
     private var missing: Set<String> = emptySet()
+    private var currentSettings = DriveSettings()
+    private val needsReauth = MutableStateFlow(false)
+    private var reauthMarks = 0
+    private var readyHook: suspend () -> Unit = {}
     private lateinit var sync: DriveSync
+
+    /** Stands in for DriveAuth: a persisted "needs re-login" flips signedIn off and needsReauth on. */
+    private val markNeedsReauth: suspend () -> Unit = {
+        reauthMarks++
+        signedIn.value = false
+        needsReauth.value = true
+    }
+
+    private fun build(debounceMs: Long = 3_600_000L, settingsFlow: MutableStateFlow<DriveSettings>? = null) = DriveSync(
+        scope = scope,
+        api = DriveApi(drive, TokenSource { "tok-SECRET" }),
+        store = store,
+        sessions = { sessions },
+        bodyFor = { uri -> if (uri in missing) null else DriveBody("image/jpeg", 4) { ByteArrayInputStream(ByteArray(4)) } },
+        online = online,
+        signedIn = signedIn,
+        settings = { currentSettings },
+        now = { clock },
+        log = { logs += it },
+        debounceMs = debounceMs,
+        needsReauth = needsReauth,
+        markNeedsReauth = markNeedsReauth,
+        awaitReady = { readyHook() },
+        settingsFlow = settingsFlow,
+    )
 
     @Before
     fun setUp() {
         drive = FakeDrive()
         store = DriveStateStore(tmp.newFolder("state"))
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val api = DriveApi(drive, TokenSource { "tok-SECRET" })
-        sync = DriveSync(
-            scope = scope,
-            api = api,
-            store = store,
-            sessions = { sessions },
-            bodyFor = { uri -> if (uri in missing) null else DriveBody("image/jpeg", 4) { ByteArrayInputStream(ByteArray(4)) } },
-            online = online,
-            signedIn = signedIn,
-            settings = { DriveSettings() },
-            now = { clock },
-            log = { logs += it },
-            debounceMs = 3_600_000L,
-        )
+        sync = build()
     }
 
     @After
@@ -205,7 +225,7 @@ class DriveSyncTest {
         run()
         assertEquals(before, drive.requests.size)
         missing = emptySet()
-        sync.retry("s1", "p:1")
+        runBlocking { sync.retry("s1", "p:1") }
         run()
         assertEquals(ItemUpload.Done, sync.itemStatus("s1", "p:1"))
     }
@@ -264,13 +284,192 @@ class DriveSyncTest {
     @Test
     fun cleanupDeletesExpiredSessionFolderAndMarksDeleted() {
         val day = 86_400_000L
-        store.save(DriveSessionState("s1", folderId = "folder", createdAtMs = clock - 9 * day))
+        val uploaded = DriveItem("p:1", driveId = "d1", uploadedSavedAtMs = 1000)
+        store.save(DriveSessionState("s1", folderId = "folder", createdAtMs = clock - 9 * day, items = mapOf("p:1" to uploaded)))
         sessions = listOf(session(photo("1", 1000)))
         runBlocking { sync.cleanup() }
         assertEquals(1, drive.count("DELETE /files/folder"))
         assertTrue(store.load("s1")!!.deleted)
+        assertNull(item("p:1")!!.driveId)
+        assertEquals(ItemUpload.NotQueued, sync.itemStatus("s1", "p:1"))
         run()
+        // already-uploaded photos are not pushed again just because their folder expired
         assertEquals(0, drive.count("POST /files [resumable]"))
+    }
+
+    @Test
+    fun deletedSessionFolderIsRecreatedForNewSaveAndNotCleanedAgainAtOnce() {
+        val day = 86_400_000L
+        val uploaded = DriveItem("p:1", driveId = "d1", uploadedSavedAtMs = 1000)
+        store.save(DriveSessionState("s1", folderId = "folder", createdAtMs = clock - 9 * day, items = mapOf("p:1" to uploaded)))
+        sessions = listOf(session(photo("1", 1000)))
+        runBlocking { sync.cleanup() }
+        sessions = listOf(session(photo("1", 1000), photo("2", 5000)))
+        run()
+        val st = store.load("s1")!!
+        assertFalse(st.deleted)
+        assertNotNull(st.folderId)
+        assertEquals(clock, st.createdAtMs)
+        assertEquals(ItemUpload.Done, sync.itemStatus("s1", "p:2"))
+        assertEquals(1, drive.count("POST /files [resumable]"))
+        assertEquals(0, runBlocking { sync.cleanup() })
+    }
+
+    @Test
+    fun missingSessionFolderIsRecreatedOnUploadNotFound() {
+        sessions = listOf(session(photo("1", 1000)))
+        run()
+        val folder = store.load("s1")!!.folderId!!
+        sessions = listOf(session(photo("1", 1000), photo("2", 2000)))
+        var failOnce = true
+        drive.hook = { req ->
+            if (failOnce && req.method == "POST" && req.url.contains("uploadType=resumable")) {
+                failOnce = false
+                DriveResponse(404, emptyMap(), "{}")
+            } else {
+                null
+            }
+        }
+        run()
+        assertNotNull(store.load("s1")!!.folderId)
+        assertTrue(store.load("s1")!!.folderId != folder)
+        assertEquals(ItemUpload.Done, sync.itemStatus("s1", "p:2"))
+        assertEquals(ItemUpload.Done, sync.itemStatus("s1", "p:1"))
+    }
+
+    @Test
+    fun persistentUnauthorizedMarksNeedsReauthAndStaysUntilSignIn() {
+        sessions = listOf(session(photo("1", 1000)))
+        drive.hook = { DriveResponse(401, emptyMap(), "{}") }
+        val out = run()
+        assertEquals(SyncOutcome.Paused(DriveSync.SIGN_IN_REASON), out)
+        assertEquals(1, reauthMarks)
+        assertTrue(needsReauth.value)
+        assertFalse(signedIn.value)
+        assertEquals(ItemUpload.NotQueued, sync.itemStatus("s1", "p:1"))
+        // a later pass is a quiet no-op and must not clear the persisted flag
+        val before = drive.requests.size
+        assertEquals(SyncOutcome.Idle, run())
+        assertEquals(before, drive.requests.size)
+        assertTrue(needsReauth.value)
+        assertEquals(1, reauthMarks)
+        assertTrue(logs.none { "tok-SECRET" in it })
+    }
+
+    @Test
+    fun cleanupReportsNeedsSignInToo() {
+        store.save(DriveSessionState("s1", folderId = "f", createdAtMs = clock, shares = listOf(DriveShare("a", "af", "l", clock - 8 * 86_400_000L, listOf("p:1")))))
+        drive.hook = { DriveResponse(401, emptyMap(), "{}") }
+        runBlocking { sync.cleanup() }
+        assertEquals(1, reauthMarks)
+    }
+
+    @Test
+    fun shareItemsUploadAndCopyEvenWhenAutoUploadIsOff() {
+        currentSettings = DriveSettings(uploadOnSave = false)
+        sessions = listOf(session(photo("1", 1000), photo("2", 2000)))
+        assertEquals(SyncOutcome.Idle, run())
+        assertTrue(drive.requests.isEmpty())
+        assertEquals(ItemUpload.NotQueued, sync.itemStatus("s1", "p:1"))
+        val share = runBlocking { sync.createShare("s1", listOf("p:2")) }
+        assertEquals(ItemUpload.Pending, sync.itemStatus("s1", "p:2"))
+        run()
+        assertEquals(1, drive.count("POST /files [resumable]"))
+        assertEquals(setOf("p:2"), store.load("s1")!!.shares.single { it.id == share.id }.copied)
+        assertEquals(ItemUpload.NotQueued, sync.itemStatus("s1", "p:1"))
+    }
+
+    @Test
+    fun turningAutoUploadOnKicksTheSync() {
+        currentSettings = DriveSettings(uploadOnSave = false)
+        val flow = MutableStateFlow(currentSettings)
+        sync = build(debounceMs = 0L, settingsFlow = flow)
+        sessions = listOf(session(photo("1", 1000)))
+        sync.start()
+        waitFor { sync.status.value.loaded }
+        assertTrue(drive.requests.isEmpty())
+        currentSettings = DriveSettings(uploadOnSave = true)
+        flow.value = currentSettings
+        waitFor { store.load("s1")?.items?.get("p:1")?.driveId != null }
+    }
+
+    @Test
+    fun autoUploadSkipsSessionsOlderThanRetentionButNotShareKeys() {
+        clock = 1_000_000_000L
+        val day = 86_400_000L
+        sessions = listOf(session(photo("old", clock - 30 * day), photo("fresh", clock - 1000)))
+        run()
+        assertEquals(1, drive.count("POST /files [resumable]"))
+        assertEquals(ItemUpload.NotQueued, sync.itemStatus("s1", "p:old"))
+        assertEquals(ItemUpload.Done, sync.itemStatus("s1", "p:fresh"))
+        val share = runBlocking { sync.createShare("s1", listOf("p:old")) }
+        assertEquals(ItemUpload.Pending, sync.itemStatus("s1", "p:old"))
+        run()
+        assertEquals(2, drive.count("POST /files [resumable]"))
+        assertEquals(setOf("p:old"), store.load("s1")!!.shares.single { it.id == share.id }.copied)
+    }
+
+    @Test
+    fun cleanupWaitsForAuthStateToLoad() {
+        val day = 86_400_000L
+        store.save(
+            DriveSessionState("s1", folderId = "folder", createdAtMs = clock, shares = listOf(DriveShare("old", "oldFolder", "l", clock - 8 * day, listOf("p:1")))),
+        )
+        signedIn.value = false // the startup default before auth.json has loaded
+        val gate = CompletableDeferred<Unit>()
+        readyHook = {
+            gate.await()
+            signedIn.value = true
+        }
+        val job = scope.async { sync.cleanup() }
+        assertFalse(job.isCompleted)
+        assertTrue(drive.requests.isEmpty())
+        gate.complete(Unit)
+        assertEquals(1, runBlocking { job.await() })
+        assertEquals(1, drive.count("DELETE /files/oldFolder"))
+    }
+
+    @Test
+    fun cleanupStillSkipsWhenLoadedAndSignedOut() {
+        store.save(DriveSessionState("s1", folderId = "f", createdAtMs = clock - 99 * 86_400_000L))
+        signedIn.value = false
+        assertEquals(0, runBlocking { sync.cleanup() })
+        assertTrue(drive.requests.isEmpty())
+    }
+
+    @Test
+    fun shareProblemExplainsWhyAShareCannotFill() {
+        sessions = listOf(session(photo("1", 1000), photo("2", 2000)))
+        missing = setOf("content://media/2")
+        run()
+        val share = runBlocking { sync.createShare("s1", listOf("p:1", "p:2")) }
+        run()
+        assertEquals("Ảnh đã bị xóa khỏi thư viện", sync.shareProblem("s1", share.id))
+        sessions = listOf(session(photo("1", 1000)))
+        // p:2 gone from the session, p:1 copied
+        assertEquals(DriveSync.NOT_IN_SESSION_REASON, sync.shareProblem("s1", share.id))
+        needsReauth.value = true
+        assertEquals(DriveSync.SIGN_IN_REASON, sync.shareProblem("s1", share.id))
+        assertNull(sync.shareProblem("s1", "nope"))
+    }
+
+    @Test
+    fun retryReturnsTrueAndKicks() {
+        sessions = listOf(session(photo("1", 1000)))
+        missing = setOf("content://media/1")
+        run()
+        missing = emptySet()
+        assertTrue(runBlocking { sync.retry("s1", "p:1") })
+        run()
+        assertEquals(ItemUpload.Done, sync.itemStatus("s1", "p:1"))
+    }
+
+    private fun waitFor(timeoutMs: Long = 5_000, cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (!cond()) {
+            check(System.currentTimeMillis() < end) { "timed out" }
+            Thread.sleep(10)
+        }
     }
 
     @Test

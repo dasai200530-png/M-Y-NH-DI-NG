@@ -25,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -100,6 +101,19 @@ class DriveAuth(
     /** Xử lý kết quả của PendingIntent; ném [ApiException] khi lỗi (mã 10 = chưa đăng ký app). */
     suspend fun completeSignIn(data: Intent?) {
         accept(client.getAuthorizationResultFromIntent(data))
+    }
+
+    /** Chờ `auth.json` nạp xong (và [signedIn]/[needsReauth] đã phản ánh nó) trước khi quyết định theo trạng thái đăng nhập. */
+    suspend fun awaitLoaded() {
+        loaded.await()
+        val loadedState = state.value
+        signedIn.first { it == loadedState.signedIn }
+        needsReauth.first { it == loadedState.needsReauth }
+    }
+
+    /** Drive báo 401 vẫn còn sau khi làm mới token: ghi bền "cần đăng nhập lại" cho đến khi người dùng đăng nhập lại. */
+    suspend fun markNeedsReauth() {
+        update { it.afterNeedsSignIn() }
     }
 
     /** Quên đăng nhập cục bộ; xóa token đệm của Google Play services nếu có. */

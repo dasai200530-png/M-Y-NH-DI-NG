@@ -151,7 +151,7 @@ class DriveApi(
         return when (resp.code) {
             403 -> when {
                 "storageQuotaExceeded" in reasons -> DriveError.QuotaFull()
-                "rateLimitExceeded" in reasons || "userRateLimitExceeded" in reasons -> DriveError.RateLimited()
+                reasons.any { it in RATE_LIMIT_REASONS } -> DriveError.RateLimited()
                 else -> DriveError.Rejected(403)
             }
             404 -> DriveError.NotFound()
@@ -193,12 +193,22 @@ class DriveApi(
 
     private fun JsonElement?.asStringOrNull(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
-    private fun enc(id: String): String = URLEncoder.encode(id, Charsets.UTF_8).replace("+", "%20")
+    /**
+     * Only the `(String, String)` overload exists on API 28..32: `encode(String, Charset)` is API 33+ and D8 does not
+     * backport it (lint does not look into this pure-JVM module), so never pass a `Charset` here.
+     */
+    private fun enc(id: String): String = URLEncoder.encode(id, "UTF-8").replace("+", "%20")
 
     companion object {
         const val API = "https://www.googleapis.com/drive/v3"
         const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
+        private val RATE_LIMIT_REASONS = setOf(
+            "rateLimitExceeded",
+            "userRateLimitExceeded",
+            "dailyLimitExceeded",
+            "sharingRateLimitExceeded",
+        )
         const val META_TIMEOUT_MS = 30_000
         const val UPLOAD_TIMEOUT_MS = 120_000
     }

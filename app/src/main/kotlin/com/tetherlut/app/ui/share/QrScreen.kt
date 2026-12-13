@@ -51,7 +51,12 @@ fun QrScreen(app: TetherApp, sessionId: String, shareId: String, onDone: () -> U
     val share = remember(status.revision, sessionId, shareId) {
         app.driveSync.shares(sessionId).firstOrNull { it.id == shareId }
     }
-    val days = app.driveSettings.get().retentionDays
+    val needsReauth by app.driveAuth.needsReauth.collectAsState()
+    val days = app.driveSettings.flow.collectAsState().value.retentionDays
+    // Chỉ đọc bộ nhớ: nếu ảnh của share không thể sao chép thì nói lý do thay vì chờ mãi.
+    val problem = remember(status.revision, needsReauth, sessionId, shareId) {
+        app.driveSync.shareProblem(sessionId, shareId)
+    }
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp),
@@ -79,6 +84,13 @@ fun QrScreen(app: TetherApp, sessionId: String, shareId: String, onDone: () -> U
         }
         Text(stringResource(R.string.share_scan), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.share_progress, copied, total), style = MaterialTheme.typography.titleMedium)
+        problem?.let {
+            Text(
+                stringResource(R.string.share_problem, it),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Text(stringResource(R.string.share_expires, days), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {

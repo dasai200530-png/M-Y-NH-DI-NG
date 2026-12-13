@@ -2,6 +2,9 @@ package com.tetherlut.app.drive
 
 import com.tetherlut.edit.AtomicFiles
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -23,11 +26,30 @@ data class DriveSettings(val uploadOnSave: Boolean = true, val retentionDays: In
 /** `filesDir/drive/settings.json`, ghi nguyên tử; file thiếu/hỏng → mặc định. */
 class DriveSettingsStore(private val file: File, private val log: (String) -> Unit) {
     private val lock = Any()
+    private val _flow = MutableStateFlow(DriveSettings())
 
-    fun get(): DriveSettings = synchronized(lock) { read() }
+    @Volatile private var loaded = false
+
+    /**
+     * Bản trong bộ nhớ (mặc định cho đến khi [load] chạy trên IO); giao diện và bộ đồng bộ chỉ đọc cái này, không đọc đĩa.
+     */
+    val flow: StateFlow<DriveSettings> = _flow.asStateFlow()
+
+    /** Đọc đĩa (chặn: chỉ gọi trên IO) và cập nhật [flow]. */
+    fun load(): DriveSettings = synchronized(lock) { read().also { _flow.value = it; loaded = true } }
+
+    /** Nạp một lần nếu chưa nạp (gọi trên IO). */
+    fun ensureLoaded() {
+        if (!loaded) load()
+    }
+
+    /** Đọc đĩa (chặn: chỉ gọi trên IO). */
+    fun get(): DriveSettings = load()
 
     fun update(change: (DriveSettings) -> DriveSettings): DriveSettings = synchronized(lock) {
         val next = change(read()).sanitized()
+        _flow.value = next
+        loaded = true
         try {
             AtomicFiles.writeText(
                 file,

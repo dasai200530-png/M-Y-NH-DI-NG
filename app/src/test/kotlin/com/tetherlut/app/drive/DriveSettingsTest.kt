@@ -25,6 +25,18 @@ class DriveSettingsTest {
     }
 
     @Test
+    fun inMemoryFlowFollowsLoadAndUpdateWithoutReadingDiskAgain() {
+        val a = store()
+        assertEquals(DriveSettings(), a.flow.value)
+        a.update { it.copy(uploadOnSave = false, retentionDays = 3) }
+        assertEquals(DriveSettings(false, 3), a.flow.value)
+        val b = store()
+        assertEquals(DriveSettings(), b.flow.value) // not loaded yet: defaults, no disk read
+        b.ensureLoaded()
+        assertEquals(DriveSettings(false, 3), b.flow.value)
+    }
+
+    @Test
     fun missingOrCorruptFileGivesDefaults() {
         assertEquals(DriveSettings(), store().get())
         val f = File(tmp.root, "drive/settings.json")

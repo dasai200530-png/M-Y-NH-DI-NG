@@ -59,12 +59,17 @@ data class DriveStatus(
     val pausedReason: String? = null,
     val failedKeys: Map<String, String> = emptyMap(),
     val revision: Int = 0,
+    /** Đã nạp trạng thái Drive từ đĩa (trước đó bộ nhớ đệm còn trống). */
+    val loaded: Boolean = false,
 )
 
 /**
  * Đồng bộ ảnh đã Lưu lên Drive bằng cách đối chiếu [sessions] với trạng thái đã lưu ([UploadPlanner]).
  * Mỗi việc xong là lưu trạng thái ngay; sau mỗi việc lập kế hoạch lại. Lỗi nền không làm sập app và log không
  * bao giờ chứa token (chỉ tên lớp lỗi và mã HTTP).
+ *
+ * Các hàm giao diện gọi được từ luồng chính ([itemStatus], [shares], [shareProblem], [status]) chỉ đọc bộ nhớ đệm;
+ * mọi truy cập đĩa nằm trong [start], vòng đồng bộ, [createShare], [retry] và [cleanup] (đều chạy ngoài Main).
  */
 class DriveSync(
     private val scope: CoroutineScope,
@@ -74,12 +79,21 @@ class DriveSync(
     private val bodyFor: (uri: String) -> DriveBody?,
     private val online: StateFlow<Boolean>,
     private val signedIn: StateFlow<Boolean>,
+    /** Cài đặt trong bộ nhớ (không đọc đĩa). */
     private val settings: () -> DriveSettings,
     private val now: () -> Long,
     private val log: (String) -> Unit,
     private val sessionsFlow: StateFlow<List<Session>>? = null,
     private val scheduleBackground: () -> Unit = {},
     private val debounceMs: Long = 1_000L,
+    /** Cờ "cần đăng nhập lại" bền của DriveAuth: ở lại cho đến khi người dùng đăng nhập lại. */
+    private val needsReauth: StateFlow<Boolean> = MutableStateFlow(false),
+    /** Báo DriveAuth rằng 401 vẫn còn sau khi làm mới token (lưu bền). */
+    private val markNeedsReauth: suspend () -> Unit = {},
+    /** Chờ trạng thái đăng nhập và cài đặt nạp xong trước khi quyết định theo chúng (khởi động nguội). */
+    private val awaitReady: suspend () -> Unit = {},
+    /** Cài đặt trong bộ nhớ; bật "Tự tải lên khi Lưu" sẽ chạy đồng bộ. */
+    private val settingsFlow: StateFlow<DriveSettings>? = null,
 ) {
     private val runMutex = Mutex()
     private val lock = Any()
@@ -92,21 +106,31 @@ class DriveSync(
     val status: StateFlow<DriveStatus> = _status.asStateFlow()
 
     private var uploading: String? = null
-    private var pausedReason: String? = null
+
+    @Volatile private var pausedReason: String? = null
     private var revision = 0
+
+    @Volatile private var cacheLoaded = false
 
     /** Gọi một lần lúc khởi động app: nạp trạng thái và đăng ký các nguồn kích hoạt. */
     fun start() {
         scope.launch(Dispatchers.IO) {
             try {
                 store.all().forEach { cache[it.sessionId] = it }
-                publish()
+                cacheLoaded = true
+                synchronized(lock) { publish() }
             } catch (e: Exception) {
                 log("Drive: không nạp được trạng thái: ${e.javaClass.simpleName}")
             }
         }
         scope.launch { online.filter { it }.collect { kick() } }
         scope.launch { signedIn.filter { it }.collect { kick() } }
+        settingsFlow?.let { f ->
+            scope.launch { f.map { it.uploadOnSave }.distinctUntilChanged().filter { it }.collect { kick() } }
+            // Đổi cài đặt / cờ đăng nhập lại làm đổi nhãn ảnh và số chờ: phát lại trạng thái để giao diện vẽ lại.
+            scope.launch { f.collect { synchronized(lock) { publish() } } }
+        }
+        scope.launch { needsReauth.collect { synchronized(lock) { publish() } } }
         sessionsFlow?.let { flow ->
             scope.launch {
                 flow.map { list ->
@@ -132,27 +156,51 @@ class DriveSync(
         }
     }
 
+    /** Chỉ đọc bộ nhớ (gọi được từ Compose). */
     fun itemStatus(sessionId: String, key: String): ItemUpload {
         val savedAt = savedAtOf(sessionId, key) ?: return ItemUpload.NotQueued
-        val item = cache[sessionId]?.items?.get(key)
+        val state = cache[sessionId]
+        val item = state?.items?.get(key)
         if (item != null && item.driveId != null && item.uploadedSavedAtMs >= savedAt) return ItemUpload.Done
         if (item?.failure != null && item.failedSavedAtMs >= savedAt) return ItemUpload.Failed(item.failure!!)
-        if (!signedIn.value || !settings().uploadOnSave) return ItemUpload.NotQueued
+        if (!signedIn.value || needsReauth.value) return ItemUpload.NotQueued
+        if (key in UploadPlanner.forcedKeys(state)) return ItemUpload.Pending
+        if (!settings().uploadOnSave || savedAt < windowStart()) return ItemUpload.NotQueued
+        // Đã tải rồi nhưng bản trên Drive bị dọn khi hết hạn: không tự tải lại.
+        if (item != null && item.driveId == null && item.uploadedSavedAtMs >= savedAt) return ItemUpload.NotQueued
         return ItemUpload.Pending
     }
 
-    /** "Thử lại" của một mục lỗi: xóa lỗi và bộ đếm rồi chạy lại. */
-    fun retry(sessionId: String, key: String) {
-        synchronized(lock) {
-            val cur = cache[sessionId] ?: store.load(sessionId) ?: return
-            val item = cur.items[key] ?: return
-            saveLocked(
-                cur.copy(
-                    items = cur.items + (key to item.copy(failure = null, failedSavedAtMs = 0, attempts = 0, nextAttemptAtMs = 0)),
-                ),
-            )
+    /**
+     * "Thử lại" của một mục lỗi: xóa lỗi và bộ đếm rồi chạy lại. Chạy trên IO; false khi không ghi được đĩa
+     * (đã log tên lớp lỗi), để giao diện báo cho người dùng thay vì sập app.
+     */
+    suspend fun retry(sessionId: String, key: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            synchronized(lock) {
+                droppedCopies.keys.removeAll { it.startsWith("$sessionId|") && it.endsWith("|$key") }
+                val cur = cache[sessionId] ?: store.load(sessionId)
+                val item = cur?.items?.get(key)
+                if (cur != null && item != null) {
+                    saveLocked(
+                        cur.copy(
+                            items = cur.items + (
+                                key to item.copy(failure = null, failedSavedAtMs = 0, attempts = 0, nextAttemptAtMs = 0)
+                                ),
+                        ),
+                    )
+                } else {
+                    publish()
+                }
+            }
+            kick()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Drive: thử lại lỗi: ${describe(e)}")
+            false
         }
-        kick()
     }
 
     /** True khi còn việc chưa xong (kể cả đang chờ lùi thời gian), không tính lỗi vĩnh viễn. */
@@ -175,12 +223,14 @@ class DriveSync(
     }
 
     private suspend fun runLocked(): SyncOutcome {
+        awaitReady()
         synchronized(lock) {
             pausedReason = null
             uploading = null
         }
-        if (!online.value || !signedIn.value || !settings().uploadOnSave) {
-            publish()
+        // Không xét "Tự tải lên khi Lưu" ở đây: ảnh của share luôn được tải; công tắc chỉ quyết định ảnh còn lại.
+        if (!online.value || !signedIn.value) {
+            synchronized(lock) { publish() }
             return SyncOutcome.Idle
         }
         var done = 0
@@ -194,7 +244,7 @@ class DriveSync(
             }
             if (outcome != null) break
         }
-        publish()
+        synchronized(lock) { publish() }
         if (outcome == null && pendingCount() > 0) scheduleBackground()
         return outcome ?: if (done > 0) SyncOutcome.Done(done) else SyncOutcome.Idle
     }
@@ -207,7 +257,7 @@ class DriveSync(
         while (guard++ < MAX_JOBS_PER_SESSION) {
             if (!online.value || !signedIn.value) return done to null
             val session = sessions().firstOrNull { it.id == sessionId } ?: return done to null
-            val jobs = UploadPlanner.plan(session, stateOf(sessionId), now()).filterNot(::isDropped)
+            val jobs = planFor(session, stateOf(sessionId), now()).filterNot(::isDropped)
             if (jobs.none { it !is DriveJob.EnsureFolder }) return done to null
             val job = jobs.first()
             try {
@@ -229,6 +279,7 @@ class DriveSync(
                 return done to SyncOutcome.Paused(QUOTA_REASON)
             } catch (e: DriveError.NeedsSignIn) {
                 log("Drive: cần đăng nhập lại")
+                reportNeedsSignIn()
                 return done to SyncOutcome.Paused(SIGN_IN_REASON)
             } catch (e: StopSession) {
                 return done to null
@@ -241,13 +292,27 @@ class DriveSync(
         return done to null
     }
 
+    /** Ghi bền "cần đăng nhập lại" qua DriveAuth để Cài đặt và màn Buổi cùng thấy; không bao giờ ném lỗi. */
+    private suspend fun reportNeedsSignIn() {
+        try {
+            markNeedsReauth()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Drive: không ghi được trạng thái đăng nhập: ${describe(e)}")
+        }
+    }
+
     private suspend fun ensureFolder(session: Session) {
         var rootRetried = false
         while (true) {
             try {
                 val root = ensureRoot()
                 val folderId = api.createFolder(sessionFolderName(session), root)
-                update(session.id) { it.copy(folderId = folderId) }
+                // Thư mục buổi được tạo lại sau khi dọn: tính hạn từ lúc này, nếu không lần dọn kế sẽ xóa ngay.
+                update(session.id) {
+                    it.copy(folderId = folderId, deleted = false, createdAtMs = if (it.deleted) now() else it.createdAtMs)
+                }
                 return
             } catch (e: DriveError.NotFound) {
                 if (rootRetried) throw failedFolder(e)
@@ -375,32 +440,60 @@ class DriveSync(
         }
     }
 
-    suspend fun createShare(sessionId: String, keys: List<String>): DriveShare {
-        val root = ensureRoot()
-        val folderId = api.createFolder(shareFolderName(now()), root)
-        api.shareAnyoneReader(folderId)
-        val share = DriveShare(
-            id = folderId,
-            folderId = folderId,
-            link = api.folderLink(folderId),
-            createdAtMs = now(),
-            itemKeys = keys.distinct(),
-        )
-        update(sessionId) { it.copy(shares = it.shares + share) }
-        kick()
-        return share
+    /**
+     * Tạo thư mục chia sẻ cho [keys]. Chạy trên IO. Ảnh của share được tải lên dù "Tự tải lên khi Lưu" đang tắt
+     * (người dùng đã chủ động bấm). Khi 401 vẫn còn, ghi bền "cần đăng nhập lại".
+     */
+    suspend fun createShare(sessionId: String, keys: List<String>): DriveShare = withContext(Dispatchers.IO) {
+        try {
+            val root = ensureRoot()
+            val folderId = api.createFolder(shareFolderName(now()), root)
+            api.shareAnyoneReader(folderId)
+            val share = DriveShare(
+                id = folderId,
+                folderId = folderId,
+                link = api.folderLink(folderId),
+                createdAtMs = now(),
+                itemKeys = keys.distinct(),
+            )
+            update(sessionId) { it.copy(shares = it.shares + share) }
+            kick()
+            share
+        } catch (e: DriveError.NeedsSignIn) {
+            reportNeedsSignIn()
+            throw e
+        }
     }
 
-    /** Các share đã tạo của buổi (kể cả đã hết hạn chưa dọn); đọc từ bộ nhớ đệm, không gọi mạng. */
-    fun shares(sessionId: String): List<DriveShare> =
-        try {
-            stateOf(sessionId)?.shares.orEmpty()
-        } catch (e: Exception) {
-            emptyList()
-        }
+    /** Các share đã tạo của buổi (kể cả đã hết hạn chưa dọn); chỉ đọc bộ nhớ đệm, không đĩa, không mạng. */
+    fun shares(sessionId: String): List<DriveShare> = cache[sessionId]?.shares.orEmpty()
 
-    /** Xóa share và thư mục buổi quá hạn; trả số thư mục đã xóa. Không bao giờ xóa thư mục gốc. */
+    /**
+     * Lý do (tiếng Việt) một share chưa thể đầy đủ, hoặc null nếu còn đang chạy bình thường / đã đủ. Chỉ đọc bộ nhớ.
+     * Màn QR dùng để không chờ mãi một thư mục không bao giờ đầy.
+     */
+    fun shareProblem(sessionId: String, shareId: String): String? {
+        val state = cache[sessionId] ?: return null
+        val share = state.shares.firstOrNull { it.id == shareId } ?: return null
+        val remaining = share.itemKeys.filter { it !in share.copied }
+        if (remaining.isEmpty()) return null
+        if (needsReauth.value) return SIGN_IN_REASON
+        pausedReason?.let { return it }
+        for (key in remaining) {
+            droppedCopies["$sessionId|$shareId|$key"]?.let { return it }
+            val savedAt = savedAtOf(sessionId, key) ?: return NOT_IN_SESSION_REASON
+            val item = state.items[key]
+            if (item?.failure != null && item.failedSavedAtMs >= savedAt) return item.failure
+        }
+        return null
+    }
+
+    /**
+     * Xóa share và thư mục buổi quá hạn; trả số thư mục đã xóa. Không bao giờ xóa thư mục gốc. Chờ trạng thái đăng nhập
+     * nạp xong trước khi quyết định: mặc định lúc khởi động là "chưa đăng nhập" nên không được bỏ qua âm thầm.
+     */
     suspend fun cleanup(): Int = runMutex.withLock {
+        awaitReady()
         if (!signedIn.value) return@withLock 0
         val days = settings().retentionDays
         var deleted = 0
@@ -415,13 +508,21 @@ class DriveSync(
                 val folderId = cur.folderId
                 if (!cur.deleted && folderId != null && CleanupRules.sessionFolderExpired(cur, now(), days)) {
                     api.delete(folderId)
-                    update(state.sessionId) { it.copy(deleted = true, folderId = null) }
+                    // Bản trên Drive đã mất: bỏ driveId (giữ uploadedSavedAtMs để không tự tải lại ảnh cũ).
+                    update(state.sessionId) {
+                        it.copy(
+                            deleted = true,
+                            folderId = null,
+                            items = it.items.mapValues { (_, i) -> i.copy(driveId = null) },
+                        )
+                    }
                     deleted++
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: DriveError.NeedsSignIn) {
                 log("Drive: dọn dẹp dừng, cần đăng nhập lại")
+                reportNeedsSignIn()
                 break
             } catch (e: Exception) {
                 log("Drive: dọn dẹp lỗi: ${describe(e)}")
@@ -463,8 +564,15 @@ class DriveSync(
         return next
     }
 
+    /** Mốc `savedAtMs` cũ nhất được tự tải lên: ảnh Lưu trước `retentionDays` ngày không vào hàng đợi. */
+    private fun windowStart(): Long = now() - settings().retentionDays * DAY_MS
+
+    private fun planFor(session: Session, state: DriveSessionState?, backoffNowMs: Long): List<DriveJob> =
+        UploadPlanner.plan(session, state, backoffNowMs, settings().uploadOnSave, windowStart())
+
     private fun pendingCount(): Int = sessions().sumOf { s ->
-        UploadPlanner.plan(s, cache[s.id] ?: store.load(s.id), Long.MAX_VALUE)
+        val state = cache[s.id] ?: if (cacheLoaded) null else store.load(s.id)
+        planFor(s, state, Long.MAX_VALUE)
             .filterNot(::isDropped)
             .count { it !is DriveJob.EnsureFolder }
     }
@@ -489,6 +597,7 @@ class DriveSync(
             pausedReason = pausedReason,
             failedKeys = failed,
             revision = revision,
+            loaded = cacheLoaded,
         )
     }
 
@@ -529,6 +638,8 @@ class DriveSync(
         const val ROOT_NAME = "TetherLUT"
         const val QUOTA_REASON = "Drive đã đầy – giải phóng dung lượng rồi thử lại"
         const val SIGN_IN_REASON = "Cần đăng nhập lại Google Drive"
+        const val NOT_IN_SESSION_REASON = "Ảnh không còn trong buổi này"
+        private const val DAY_MS = 86_400_000L
         private const val MAX_JOBS_PER_SESSION = 10_000
         private const val MAX_FOLDER_RESETS = 2
     }

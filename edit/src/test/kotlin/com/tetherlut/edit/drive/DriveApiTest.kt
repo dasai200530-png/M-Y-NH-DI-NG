@@ -173,6 +173,9 @@ class DriveApiTest {
         assertTrue(failWith(403, reason("storageQuotaExceeded")) is DriveError.QuotaFull)
         assertTrue(failWith(403, reason("rateLimitExceeded")) is DriveError.RateLimited)
         assertTrue(failWith(403, reason("userRateLimitExceeded")) is DriveError.RateLimited)
+        assertTrue(failWith(403, reason("dailyLimitExceeded")) is DriveError.RateLimited)
+        assertTrue(failWith(403, reason("sharingRateLimitExceeded")) is DriveError.RateLimited)
+        assertTrue(failWith(403, reason("dailyLimitExceeded")).retryable)
         assertTrue(failWith(429, "").let { it is DriveError.RateLimited && it.retryable })
         assertTrue(failWith(500, "").let { it is DriveError.Server && it.retryable })
         assertTrue(failWith(503, "x").let { it is DriveError.Server })
@@ -182,6 +185,24 @@ class DriveApiTest {
         assertFalse(DriveError.QuotaFull().retryable)
         assertFalse(DriveError.NeedsSignIn().retryable)
         assertTrue(DriveError.Network().retryable)
+    }
+
+    @Test
+    fun fileIdsArePercentEncodedAsUtf8() = runBlocking {
+        val f = Fake { _, _ -> ok("""{"id":"x","trashed":false}""") }
+        api(f).exists("a b/é+")
+        assertEquals("https://www.googleapis.com/drive/v3/files/a%20b%2F%C3%A9%2B?fields=id,trashed", f.calls[0].req.url)
+    }
+
+    /** `URLEncoder.encode(String, Charset)` is API 33+; minSdk is 28 and lint does not cover this module. */
+    @Test
+    fun noApi33CharsetOverloadsOfUrlCodecsInMainSources() {
+        val root = java.io.File("src/main/kotlin")
+        assertTrue(root.isDirectory, "run from the :edit module directory")
+        val bad = Regex("""URL(Encoder|Decoder)\s*\.\s*(encode|decode)\s*\([^)]*Charset""")
+        val offenders = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .filter { bad.containsMatchIn(it.readText()) }.map { it.name }.toList()
+        assertEquals(emptyList(), offenders)
     }
 
     @Test

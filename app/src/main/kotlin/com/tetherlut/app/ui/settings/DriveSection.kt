@@ -136,7 +136,11 @@ internal fun DriveSection(app: TetherApp) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Switch(checked = settings.uploadOnSave, onCheckedChange = { v ->
             settings = settings.copy(uploadOnSave = v)
-            app.scope.launch(Dispatchers.IO) { app.driveSettings.update { it.copy(uploadOnSave = v) } }
+            app.scope.launch(Dispatchers.IO) {
+                app.driveSettings.update { it.copy(uploadOnSave = v) }
+                // Bật lại thì chạy đồng bộ ngay (settingsFlow cũng kích; gọi trực tiếp cho chắc, kick() dồn lại).
+                if (v) app.driveSync.kick()
+            }
         })
         Text(stringResource(R.string.drive_upload_on_save), Modifier.padding(start = 8.dp))
     }
