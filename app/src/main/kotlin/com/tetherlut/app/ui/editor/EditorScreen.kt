@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.Crop
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
@@ -99,6 +100,9 @@ import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.beauty.BeautyPlanner
+import com.tetherlut.edit.crop.CropAspect
+import com.tetherlut.edit.crop.CropMath
+import com.tetherlut.edit.crop.PhotoCrop
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
@@ -108,6 +112,9 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
 
 private const val HOLD_MS = 150L
+
+/** Tab Cắt (chỉ khi sửa một ảnh), sau năm tab Màu, Chỉnh, Làm đẹp, Hiệu ứng, AI. */
+private const val CROP_TAB = 5
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,6 +136,10 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     val detecting by vm.savingDetect.collectAsState()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val cropping = tab == CROP_TAB && vm.target == EditTarget.PHOTO
+    // Khung cắt đang kéo (chưa ghi): theo ảnh đang sửa, về đúng khung đã lưu khi đổi ảnh hoặc hoàn tác.
+    var cropDraft by remember(photoId, params?.crop) { mutableStateOf(params?.crop ?: PhotoCrop()) }
+    var cropAspect by remember(photoId) { mutableStateOf(CropAspect.FREE) }
 
     // Chạy lại mỗi lần quay về màn này (vd. từ Thư viện LUT).
     LaunchedEffect(Unit) { vm.refreshLuts() }
@@ -206,6 +217,26 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 } else {
                     CenterMessage(stringResource(R.string.preview_gles3_missing))
                 }
+                val cropImage = preview?.takeIf { it.photoId == photoId }?.full
+                if (cropping && cropImage != null) {
+                    CropOverlay(
+                        cropImage, cropDraft, cropAspect.ratioFor(cropImage.width, cropImage.height),
+                        onChange = { cropDraft = it },
+                        onDone = { vm.setCrop(cropDraft) },
+                    )
+                } else if (p?.activeCrop != null) {
+                    // Xem trước chỉnh màu luôn hiện cả ảnh; nhắc là ảnh lưu ra sẽ theo khung đã cắt.
+                    Text(
+                        stringResource(R.string.crop_badge),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
                 val message = previewError ?: if (s != null && p == null) stringResource(R.string.photo_missing) else null
                 message?.let { CenterMessage(it) }
             }
@@ -218,11 +249,14 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                     Icons.Filled.Face to R.string.tab_beauty,
                     Icons.Filled.AutoFixHigh to R.string.tab_effects,
                     Icons.Filled.AutoAwesome to R.string.tab_ai,
-                )
+                ) + if (vm.target == EditTarget.PHOTO) listOf(Icons.Filled.Crop to R.string.tab_crop) else emptyList()
                 tabs.forEachIndexed { i, (icon, label) ->
                     Tab(
                         selected = tab == i,
-                        onClick = { tab = i },
+                        onClick = {
+                            if (i == CROP_TAB) tools.exit()
+                            tab = i
+                        },
                         icon = { Icon(icon, contentDescription = null) },
                         text = { Text(stringResource(label), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
                     )
@@ -233,6 +267,24 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 0 -> ColorTab(vm, s, photoId, p, preview, onOpenLuts)
                 2 -> BeautyPanel(vm, s, photoId, p, faceScan, face, person, tools, preview?.takeIf { it.photoId == photoId })
                 3 -> EffectsPanel(vm, s, photoId, p)
+                CROP_TAB -> CropPanel(
+                    cropDraft, cropAspect,
+                    onAspect = { a ->
+                        cropAspect = a
+                        val img = preview?.takeIf { it.photoId == photoId }?.full
+                        if (img != null) {
+                            cropDraft = CropMath.withAspect(cropDraft, a.ratioFor(img.width, img.height), img.width, img.height)
+                            vm.setCrop(cropDraft)
+                        }
+                    },
+                    onAngle = { cropDraft = CropMath.withAngle(cropDraft, it) },
+                    onAngleDone = { vm.setCrop(cropDraft) },
+                    onReset = {
+                        cropAspect = CropAspect.FREE
+                        cropDraft = PhotoCrop()
+                        vm.setCrop(cropDraft)
+                    },
+                )
                 else -> Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
                     Adjust.color.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
                 }

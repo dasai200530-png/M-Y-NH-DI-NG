@@ -12,6 +12,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.beauty.PatchLayers
 import com.tetherlut.app.render.OffscreenRenderer
+import com.tetherlut.app.render.PhotoCrops
 import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.EditParams
@@ -166,6 +167,8 @@ class PhotoExporter(
             } finally {
                 src.recycle()
             }
+            // Cắt và xoay thẳng của riêng ảnh (màn sửa ảnh), trước khung cắt khi Lưu.
+            rendered = PhotoCrops.apply(rendered, params.activeCrop)
             val logoSettings = settings.get().logo
             // Khung cắt 4:5 / 9:16 (giữa ảnh), trước khi in logo để logo nằm đúng góc của ảnh đã cắt.
             val cropRect = ExportCropLayout.rect(rendered.width, rendered.height, logoSettings.crop)

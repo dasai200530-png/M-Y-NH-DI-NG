@@ -74,6 +74,7 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - "Ảnh chụp tiếp": các ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi. Ở khu Chụp có hàng "Chỉnh ảnh tiếp theo" để chọn combo đã lưu hoặc Bỏ.
   - "Công thức" cũ đổi tên thành "Combo cả buổi" (áp cho mọi ảnh của buổi), dùng chung kho combo.
 - **Chấm mụn**: Làm đẹp → Công cụ → Chấm mụn. Chạm lên nốt mụn hoặc vết thâm, nhấc tay là vá ngay bằng bộ vá của Xóa vật thể (vùng nhỏ nên nhanh và tự nhiên). Vào công cụ là cọ tự nhỏ lại, thoát ra thì trả cỡ cọ cũ.
+- **Cắt và xoay thẳng**: tab Cắt ở màn sửa ảnh (chỉ khi sửa một ảnh). Chọn tỉ lệ (Tự do, Gốc, 1:1, 4:5, 3:2, 2:3, 16:9, 9:16), kéo trong khung để dời, kéo góc để đổi cỡ, thanh Xoay thẳng ±15°. Ảnh lưu, ảnh thu nhỏ, ghép, video và gửi khách đều theo khung đã cắt; khung cắt 4:5/9:16 lúc Lưu (Cài đặt logo) cắt tiếp từ ảnh đã cắt. Xem trước ở các tab khác vẫn hiện cả ảnh, có nhãn "Đã cắt".
 
 ## Thanh dưới mở đâu
 
@@ -176,6 +177,11 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 ### Chấm mụn
 - [ ] Ảnh chân dung có mụn → Làm đẹp → Công cụ → Chấm mụn → phóng to, chạm từng nốt: nốt biến mất, da quanh đó vẫn có vân, không thành mảng phẳng.
 - [ ] Chạm liên tục nhiều nốt: nốt sau chỉ nhận chạm khi nốt trước vá xong (thanh tiến độ biến mất).
+
+### Cắt và xoay thẳng
+- [ ] Sửa ảnh → tab Cắt → chọn 4:5, kéo khung sang trái, kéo góc nhỏ lại: khung giữ đúng 4:5, không ra ngoài ảnh.
+- [ ] Kéo Xoay thẳng tới 3°: ảnh xoay, không lộ góc đen. Lưu ảnh: ảnh trong thư viện đúng khung và góc đó.
+- [ ] Hoàn tác: khung về lần trước. Đặt lại: về cả ảnh. Ảnh thu nhỏ ở khu Chụp theo khung đã cắt.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

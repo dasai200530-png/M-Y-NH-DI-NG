@@ -56,6 +56,7 @@ import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutGroup
 import com.tetherlut.edit.resolve
+import com.tetherlut.edit.crop.PhotoCrop
 import com.tetherlut.edit.session.Combos
 import com.tetherlut.edit.store.Recipe
 import com.tetherlut.edit.session.EditTarget
@@ -891,6 +892,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             val photo = repo.observe(sessionId).value?.photos?.get(pid)
             if (photo != null && !EditorLogic.hasSceneEdit(photo)) _messages.tryEmit(app.getString(R.string.applied_to_scene))
         }
+    }
+
+    /** Ghi khung cắt + góc xoay thẳng của ảnh thành một mục lịch sử (khung cả ảnh, góc 0 = bỏ cắt). */
+    fun setCrop(crop: PhotoCrop) {
+        if (target != EditTarget.PHOTO) return
+        edit("cắt ảnh ${crop.key}") { it.copy(crop = crop.takeUnless { c -> c.isIdentity }) }
     }
 
     // --- Combo (bộ chỉnh lưu sẵn, cùng kho với combo cả buổi) ---

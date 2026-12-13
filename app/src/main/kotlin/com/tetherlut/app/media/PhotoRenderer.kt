@@ -5,6 +5,7 @@ import com.tetherlut.app.TetherApp
 import com.tetherlut.app.beauty.BeautyNeeds
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.beauty.PatchLayers
+import com.tetherlut.app.render.PhotoCrops
 import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.Adjust
@@ -78,7 +79,7 @@ class PhotoRenderer(private val app: TetherApp) {
             src = fit(src, maxLongEdge)
             val input = renderInputFor(session, photo, params)
             val renderer = app.renderer()
-            return try {
+            val rendered = try {
                 renderer.render(src, input)
             } catch (e: CancellationException) {
                 throw e
@@ -87,6 +88,8 @@ class PhotoRenderer(private val app: TetherApp) {
                 app.log("Dựng ảnh ${photo.displayName}: lượt làm đẹp lỗi, dựng không làm đẹp: $t")
                 renderer.render(src, RenderInput(params, input.lut, null, input.person))
             }
+            // Cắt và xoay thẳng của ảnh (ghép, video, gửi khách dùng đúng khung đã cắt).
+            return PhotoCrops.apply(rendered, params.activeCrop)
         } finally {
             src.recycle()
         }
