@@ -37,7 +37,11 @@ class VideoController(
     }
 
     fun cancel() {
-        val j = synchronized(lock) { job }
+        val j = synchronized(lock) {
+            // Đang lưu vào thư viện/Buổi: không hủy nữa, kết quả sẽ là Done.
+            if ((_state.value as? VideoState.Running)?.progress == VideoProgress.Saving) return
+            job
+        }
         j?.cancel()
     }
 

@@ -51,8 +51,11 @@ class VideoService : Service() {
                 if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } catch (e: Exception) {
-            // Không được phép chạy foreground: việc dựng vẫn chạy khi app đang hiện.
+            // Không được phép chạy foreground: dừng dịch vụ (tránh ForegroundServiceDidNotStartInTime);
+            // việc dựng vẫn chạy trong controller khi app đang hiện. Chưa giữ wake lock ở nhánh này.
             app.log("Dựng video: không vào được foreground: ${e.javaClass.simpleName}")
+            stopSelf()
+            return START_NOT_STICKY
         }
         acquireWakeLock(app)
         if (job?.isActive != true) {

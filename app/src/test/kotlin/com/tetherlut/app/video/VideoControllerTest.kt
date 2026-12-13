@@ -75,6 +75,25 @@ class VideoControllerTest {
         assertEquals(listOf(true, false), runningSnapshot())
     }
 
+    @Test fun cancelDuringSavingIsIgnored() = runBlocking {
+        val c = VideoController(
+            scope,
+            { _, _, progress ->
+                progress(VideoProgress.Saving)
+                gate.await()
+                VideoState.Done("s", clip, 0)
+            },
+            VideoCache(File(tmp.root, "video")),
+            {},
+            {},
+        )
+        c.start(req)
+        c.await { it == VideoState.Running(VideoProgress.Saving) }
+        c.cancel()
+        gate.complete(Unit)
+        assertEquals(VideoState.Done("s", clip, 0), c.await { it is VideoState.Done || it is VideoState.Cancelled })
+    }
+
     @Test fun videoErrorMessage() = runBlocking {
         outcome = { throw VideoError("X") }
         val c = controller()
