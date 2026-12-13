@@ -68,6 +68,11 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Áo: là áo giữ sợi vải, lực 0,6 thay 0,7.
   - Cọ đẩy: hết lỗi đẩy đầu ra nền thì đầu bị nền đè mất; mỗi nét dời tối đa nửa vòng cọ (cũ 0,8), cọ to nhất 48 dp.
   - Xóa vật thể: vùng vá nở thêm vài điểm ảnh để không sót viền mờ quanh vật; gợi ý dùng AI cho vật lớn.
+- **Combo (bộ chỉnh lưu sẵn)**:
+  - Màn sửa ảnh có hàng Combo trên các tab: chạm một combo là áp cho ảnh (LUT + mọi thanh chung), vẫn kéo thanh chỉnh tay tiếp được; hoàn tác được.
+  - "Lưu combo" lưu đúng chỉnh đang thấy trên ảnh; giữ lâu một combo để xóa. Chỉnh riêng từng mặt, nét đẩy, vùng xóa không vào combo.
+  - "Ảnh chụp tiếp": các ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi. Ở khu Chụp có hàng "Chỉnh ảnh tiếp theo" để chọn combo đã lưu hoặc Bỏ.
+  - "Công thức" cũ đổi tên thành "Combo cả buổi" (áp cho mọi ảnh của buổi), dùng chung kho combo.
 
 ## Thanh dưới mở đâu
 
@@ -161,6 +166,11 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Mặt → Mắt to / Gọn mặt kéo hết 100: vẫn ra mặt người thật, khung cửa cạnh má không cong.
 - [ ] Công cụ → Cọ đẩy: kéo mép tóc ra ngoài vài nét ngắn: tóc đi theo ngón tay, không bị mất.
 - [ ] Công cụ → Xóa vật thể: tô một vật nhỏ trên tường: không còn quầng viền quanh chỗ xóa.
+
+### Combo
+- [ ] Chỉnh một ảnh (LUT + sáng + tương phản) → Lưu combo "Phố cổ" → mở ảnh khác, chạm "Phố cổ": ảnh giống hệt, kéo thanh tiếp vẫn được.
+- [ ] Chạm "Ảnh chụp tiếp" → chụp thêm từ máy ảnh: ảnh mới hiện ngay ở khu Chụp với đúng chỉnh đó; ảnh cũ không đổi.
+- [ ] Khu Chụp → "Chọn combo" → chọn combo khác → chụp: ảnh mới theo combo mới; bấm "Bỏ" thì ảnh sau chỉ còn màu.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

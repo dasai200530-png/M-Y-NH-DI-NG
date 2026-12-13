@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.tetherlut.app.R
+import com.tetherlut.R
 import com.tetherlut.app.ui.sessions.NameDialog
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.store.Recipe
