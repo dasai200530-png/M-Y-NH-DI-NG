@@ -30,6 +30,11 @@ fun interface ItemLoader {
     suspend fun load(index: Int): Bitmap
 }
 
+/** Lớp phủ của mục (null = không có); encoder recycle sau khi upload. */
+fun interface OverlayLoader {
+    suspend fun load(index: Int): Bitmap?
+}
+
 class VideoEncoder(private val log: (String) -> Unit) {
     private companion object {
         val FALLBACK = VideoSize(720, 1280)
@@ -42,12 +47,13 @@ class VideoEncoder(private val log: (String) -> Unit) {
         logoOverlay: Bitmap?,
         audio: EncodedAudio?,
         out: File,
+        overlays: OverlayLoader? = null,
         onProgress: (framesDone: Int, frameCount: Int) -> Unit,
     ): VideoSize { // kích thước thực dùng (có thể là 720×1280 nếu 1080×1920 bị từ chối)
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         try {
             return withContext(dispatcher) {
-                run(timeline, size, loader, logoOverlay, audio, out, onProgress)
+                run(timeline, size, loader, logoOverlay, audio, out, overlays, onProgress)
             }
         } catch (e: CancellationException) {
             throw e
@@ -68,6 +74,7 @@ class VideoEncoder(private val log: (String) -> Unit) {
         logoOverlay: Bitmap?,
         audio: EncodedAudio?,
         out: File,
+        overlays: OverlayLoader?,
         onProgress: (Int, Int) -> Unit,
     ) = coroutineScope {
         val s = Session(audio, out)
@@ -113,6 +120,13 @@ class VideoEncoder(private val log: (String) -> Unit) {
                         renderer.upload(i, bmp)
                     } finally {
                         bmp.recycle()
+                    }
+                    overlays?.load(i)?.let { ov ->
+                        try {
+                            renderer.uploadOverlay(i, ov)
+                        } finally {
+                            ov.recycle()
+                        }
                     }
                     resident.add(i)
                 }

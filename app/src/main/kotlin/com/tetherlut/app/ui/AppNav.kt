@@ -47,6 +47,8 @@ object Routes {
     const val TEMPLATE_LIBRARY = "template-library"
     const val PICK = "pick/{sessionId}"
     const val VIDEO = "video/{sessionId}"
+    const val VIDEO_TEMPLATES = "video-templates"
+    const val VIDEO_TEMPLATE = "video-template/{templateId}"
     const val QR = "qr/{sessionId}/{shareId}"
     const val TABLET = "tablet"
     const val PHOTOS = "photos/{sessionId}"
@@ -55,6 +57,7 @@ object Routes {
 
     fun pick(sessionId: String) = "pick/$sessionId"
     fun video(sessionId: String) = "video/$sessionId"
+    fun videoTemplate(templateId: String) = "video-template/$templateId"
     fun qr(sessionId: String, shareId: String) = "qr/$sessionId/$shareId"
 
     fun templates(sessionId: String) = "templates/$sessionId"
@@ -124,7 +127,18 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
                 app = app,
                 onBack = { nav.popBackStack() },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
+                onManageTemplates = { nav.navigate(Routes.VIDEO_TEMPLATES) },
             )
+        }
+        composable(Routes.VIDEO_TEMPLATES) {
+            com.tetherlut.app.ui.video.VideoTemplatesScreen(
+                app = app,
+                onBack = { nav.popBackStack() },
+                onEdit = { id -> nav.navigate(Routes.videoTemplate(id)) },
+            )
+        }
+        composable(Routes.VIDEO_TEMPLATE, arguments = listOf(navArgument("templateId") { type = NavType.StringType })) {
+            com.tetherlut.app.ui.video.TemplateEditorScreen(onBack = { nav.popBackStack() })
         }
         composable(
             Routes.QR,

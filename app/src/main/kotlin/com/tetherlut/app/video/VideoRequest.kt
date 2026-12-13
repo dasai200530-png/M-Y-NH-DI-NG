@@ -14,6 +14,8 @@ data class VideoRequest(
     val totalMs: Int,
     val music: MusicChoice?,
     val withLogo: Boolean,
+    /** Mẫu video đã chọn; null = kiểu tự động [style]/[totalMs]. Khi có mẫu, [totalMs] chỉ là ước lượng để kiểm tra chỗ trống. */
+    val templateId: String? = null,
 )
 
 sealed interface VideoProgress {

@@ -348,7 +348,7 @@ fun SessionScreen(
                                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                                     Text(clip.fileName, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        stringResource(R.string.video_row_info, clip.style.labelVi, clip.durationMs / 1000),
+                                        stringResource(R.string.video_row_info, clip.templateName ?: clip.style.labelVi, clip.durationMs / 1000),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                     qrReason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

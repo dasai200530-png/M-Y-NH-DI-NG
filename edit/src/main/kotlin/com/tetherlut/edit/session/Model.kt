@@ -73,6 +73,8 @@ data class VideoClip(
     val withMusic: Boolean,
     val withLogo: Boolean,
     val saved: SavedInfo,
+    /** Tên mẫu video đã dùng; null = kiểu tự động [style]. */
+    val templateName: String? = null,
 )
 
 /** Một ô của ảnh ghép: ảnh [photoId] với độ phóng [zoom] (1..5) và dịch [panX]/[panY] (−1..1). */

@@ -23,6 +23,8 @@ import com.tetherlut.edit.video.VideoPicks
 import com.tetherlut.edit.video.VideoSource
 import com.tetherlut.edit.video.VideoSpec
 import com.tetherlut.edit.video.VideoTimeline
+import com.tetherlut.edit.video.template.TemplateRules
+import com.tetherlut.edit.video.template.VideoTemplate
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -38,8 +40,14 @@ class VideoJob(private val app: TetherApp) {
     suspend fun run(req: VideoRequest, jobDir: File, progress: (VideoProgress) -> Unit): VideoState.Done {
         val log = app::log
         val session = app.repository.observe(req.sessionId).value ?: throw VideoError("Không tìm thấy buổi này")
-        val sources = VideoPicks.resolve(session, req.keys)
-        VideoDuration.countProblem(sources.size)?.let { throw VideoError(it) }
+        val template = req.templateId?.let { app.videoTemplates.get(it) ?: throw VideoError("Không tìm thấy mẫu video") }
+        val resolved = VideoPicks.resolve(session, req.keys)
+        val sources = if (template != null) resolved.take(template.slots.size) else resolved
+        if (template == null) {
+            VideoDuration.countProblem(sources.size)?.let { throw VideoError(it) }
+        } else {
+            TemplateRules.problem(TemplateRules.plan(template, sources.size))?.let { throw VideoError(it) }
+        }
         VideoJobLogic.spaceProblem(app.cacheDir.usableSpace, req.totalMs)?.let { throw VideoError(it) }
         // API 28: ghi vào Movies cần WRITE_EXTERNAL_STORAGE; báo sớm, đừng dựng xong mới lỗi.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
@@ -48,24 +56,24 @@ class VideoJob(private val app: TetherApp) {
             throw VideoError("Chưa được cấp quyền ghi vào bộ nhớ để lưu video")
         }
         val size = VideoCodecSupport.chooseSize() ?: throw VideoError("Máy không hỗ trợ dựng video H.264 dọc")
-        log("Dựng video: bắt đầu, ${sources.size} mục, ${req.totalMs} ms, kiểu ${req.style.name}, yêu cầu ${size.width}x${size.height}")
+        val kind = template?.let { "mẫu ${it.id}" } ?: "kiểu ${req.style.name}"
+        log("Dựng video: bắt đầu, ${sources.size} mục, $kind, yêu cầu ${size.width}x${size.height}")
 
-        // Nhạc trước: file hỏng thì dừng sớm, chưa tốn thời gian chuẩn bị ảnh.
-        val audio = req.music?.let { m ->
-            MusicPlan.problem(m.durationUs)?.let { throw VideoError(it) }
-            val plan = MusicPlan.of(m.durationUs, m.startUs, req.totalMs * 1000L)
-            AudioTranscoder.transcode(m.file, plan, log)
-        }
+        // Kiểu tự động: nhạc trước, file hỏng thì dừng sớm. Mẫu: chỉ biết độ dài sau khi chuẩn bị xong.
+        val earlyAudio = if (template == null) req.music?.let { encodeMusic(it, req.totalMs) } else null
 
         // Chuẩn bị từng ảnh.
         val modes = ArrayList<FitMode>()
+        val photoIndexOf = ArrayList<Int>() // ảnh đã chuẩn bị thứ k là mục thứ mấy khách chọn
         var failed = 0
-        progress(VideoProgress.Preparing(0, sources.size))
+        val steps = sources.size + if (template != null) 2 else 0
+        progress(VideoProgress.Preparing(0, steps))
         for ((i, src) in sources.withIndex()) {
             currentCoroutineContext().ensureActive()
             try {
-                val mode = prepareItem(session, src, File(jobDir, "item_${modes.size}.jpg"))
+                val mode = prepareItem(session, src, File(jobDir, "photo_${modes.size}.jpg"))
                 modes.add(mode)
+                photoIndexOf.add(i)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -75,23 +83,84 @@ class VideoJob(private val app: TetherApp) {
                 failed++
                 log("Dựng video: bỏ qua mục ${i + 1}: hết bộ nhớ")
             }
-            progress(VideoProgress.Preparing(i + 1, sources.size))
+            progress(VideoProgress.Preparing(i + 1, steps))
         }
-        VideoJobLogic.afterPrepare(sources.size, failed)?.let { throw VideoError(it) }
+        if (template == null) {
+            VideoJobLogic.afterPrepare(sources.size, failed)?.let { throw VideoError(it) }
+        } else if (modes.isEmpty()) {
+            throw VideoError("Không chuẩn bị được ảnh nào")
+        }
         log("Dựng video: đã chuẩn bị ${modes.size} mục, lỗi $failed")
 
-        val timeline = VideoTimeline(req.totalMs, req.style, modes)
-        val overlay = if (req.withLogo) buildLogoOverlay() else null
+        var introFrames = 0
+        var outroFrames = 0
+        val timeline: VideoTimeline
+        if (template != null) {
+            app.videoTemplates.asset(template, template.intro)?.let { introFrames = ClipFrames.extract(it, jobDir, "intro", log) }
+            progress(VideoProgress.Preparing(sources.size + 1, steps))
+            app.videoTemplates.asset(template, template.outro)?.let { outroFrames = ClipFrames.extract(it, jobDir, "outro", log) }
+            progress(VideoProgress.Preparing(steps, steps))
+            val plan = TemplateRules.plan(template, modes.size)
+            timeline = TemplateRules.timeline(template, plan, modes, introFrames, outroFrames)
+            // Lớp phủ từng ô (PNG + chữ), lưu PNG để encoder đọc lần lượt, không giữ cả loạt trong RAM.
+            for ((k, slot) in plan.slots.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val png = app.videoTemplates.asset(template, slot.overlay)
+                val ov = withContext(Dispatchers.IO) { TemplateOverlays.forSlot(slot, png) } ?: continue
+                try {
+                    withContext(Dispatchers.IO) {
+                        File(jobDir, "overlay_$k.png").outputStream().use { check(ov.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    }
+                } finally {
+                    ov.recycle()
+                }
+            }
+            log("Dựng video: mẫu ${plan.slots.size} ô, intro $introFrames khung, outro $outroFrames khung, ${timeline.totalMs} ms")
+        } else {
+            timeline = VideoTimeline(req.totalMs, req.style, modes)
+        }
+        val totalMs = timeline.totalMs
+        val audio = if (template == null) {
+            earlyAudio
+        } else {
+            val music = req.music ?: templateMusic(template)
+            music?.let { encodeMusic(it, totalMs) }
+        }
+
+        val logo = if (req.withLogo) buildLogoOverlay() else null
+        val overlay = if (template != null) {
+            try {
+                val framePng = app.videoTemplates.asset(template, template.frame)
+                withContext(Dispatchers.IO) { TemplateOverlays.frame(framePng, logo) }
+            } finally {
+                logo?.recycle()
+            }
+        } else {
+            logo
+        }
         val out = File(jobDir, "out.mp4")
         try {
             progress(VideoProgress.Encoding(0f))
+            val photoCount = modes.size
+            fun fileOf(index: Int): File = when {
+                index < introFrames -> File(jobDir, "intro_$index.jpg")
+                index < introFrames + photoCount -> File(jobDir, "photo_${index - introFrames}.jpg")
+                else -> File(jobDir, "outro_${index - introFrames - photoCount}.jpg")
+            }
             val loader = ItemLoader { index ->
                 withContext(Dispatchers.IO) {
-                    BitmapFactory.decodeFile(File(jobDir, "item_$index.jpg").path, argbOptions())
+                    BitmapFactory.decodeFile(fileOf(index).path, argbOptions())
                         ?: throw VideoError("Không đọc được ảnh đã chuẩn bị")
                 }
             }
-            val used = VideoEncoder(log).encode(timeline, size, loader, overlay, audio, out) { done, total ->
+            val overlays = if (template == null) null else OverlayLoader { index ->
+                val k = index - introFrames
+                if (k < 0 || k >= photoCount) return@OverlayLoader null
+                withContext(Dispatchers.IO) {
+                    File(jobDir, "overlay_$k.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path, argbOptions()) }
+                }
+            }
+            val used = VideoEncoder(log).encode(timeline, size, loader, overlay, audio, out, overlays) { done, total ->
                 progress(VideoProgress.Encoding(if (total <= 0) 0f else done.toFloat() / total))
             }
             log("Dựng video: đã mã hóa ${used.width}x${used.height}")
@@ -107,24 +176,39 @@ class VideoJob(private val app: TetherApp) {
             val uri = withContext(Dispatchers.IO) {
                 MediaStoreWriter.write(
                     app.contentResolver, out, name, ExportNaming.videoRelativePath(session.name), now, null, log,
-                    "video/mp4", req.totalMs.toLong(),
+                    "video/mp4", totalMs.toLong(),
                 )
             }
+            val usedKeys = photoIndexOf.map { sources[it].key }
             val clip = VideoClip(
                 id = UUID.randomUUID().toString(),
                 createdAtMs = now,
                 fileName = name,
-                durationMs = req.totalMs,
+                durationMs = totalMs,
                 style = req.style,
-                itemKeys = req.keys.filter { k -> sources.any { it.key == k } },
-                withMusic = req.music != null,
-                withLogo = overlay != null,
+                itemKeys = req.keys.filter { k -> k in usedKeys },
+                withMusic = audio != null,
+                withLogo = req.withLogo && (template == null || overlay != null),
                 saved = SavedInfo(uri.toString(), "", now),
+                templateName = template?.name,
             )
             app.repository.update(req.sessionId) { SessionOps.addVideo(it, clip) }
             log("Dựng video: đã lưu")
-            VideoState.Done(req.sessionId, clip, req.keys.size - modes.size)
+            VideoState.Done(req.sessionId, clip, (if (template != null) sources.size else req.keys.size) - modes.size)
         }
+    }
+
+    private suspend fun encodeMusic(m: MusicChoice, totalMs: Int): EncodedAudio {
+        MusicPlan.problem(m.durationUs)?.let { throw VideoError(it) }
+        val plan = MusicPlan.of(m.durationUs, m.startUs, totalMs * 1000L)
+        return AudioTranscoder.transcode(m.file, plan, app::log)
+    }
+
+    /** Nhạc đi kèm mẫu, nếu có và đọc được. */
+    private suspend fun templateMusic(t: VideoTemplate): MusicChoice? {
+        val f = app.videoTemplates.asset(t, t.music) ?: return null
+        val us = MusicProbe.durationUs(f) ?: return null
+        return MusicChoice(f, t.musicName ?: f.name, us, 0)
     }
 
     private fun argbOptions() = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }

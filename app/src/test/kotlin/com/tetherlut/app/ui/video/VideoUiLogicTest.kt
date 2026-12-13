@@ -38,4 +38,16 @@ class VideoUiLogicTest {
         assertEquals(true to false, VideoUiLogic.logoSwitch(true, false))
         assertEquals(true to true, VideoUiLogic.logoSwitch(true, true))
     }
+
+    @Test fun templateHelpers() {
+        val t = com.tetherlut.edit.video.template.BuiltInTemplates.all.first()
+        assertNull(VideoUiLogic.createDisabledReason(1, false, false, false, t))
+        assertEquals("Chọn ít nhất 1 ảnh", VideoUiLogic.createDisabledReason(0, false, false, false, t))
+        assertEquals(6000, VideoUiLogic.templateEstimateMs(t, 2))
+        assertEquals(11000, VideoUiLogic.templateEstimateMs(t.copy(intro = "a.mp4"), 2))
+        assertEquals("2,5", VideoUiLogic.seconds(2500))
+        assertEquals("3", VideoUiLogic.seconds(3000))
+        assertEquals("mau-video-cuoi-nhe-nhang.zip", VideoUiLogic.zipName("Cưới nhẹ nhàng"))
+        assertEquals("mau-video-tetherlut.zip", VideoUiLogic.zipName("!!!"))
+    }
 }
