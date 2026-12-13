@@ -16,7 +16,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TabletAndroid
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.outlined.WbSunny
+import com.tetherlut.app.ui.theme.UiPrefs
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -77,7 +82,18 @@ fun SessionsScreen(app: TetherApp, onOpen: (String) -> Unit, onSettings: () -> U
             TopAppBar(
                 title = { Text(stringResource(R.string.sessions_title)) },
                 actions = {
-                    TextButton(onClick = onTablet) { Text(stringResource(R.string.tablet_title)) }
+                    val sunlight by UiPrefs.sunlight.collectAsState()
+                    // Chế độ ngoài nắng: bật/tắt nhanh ngay ở màn đầu.
+                    IconButton(onClick = { UiPrefs.toggleSunlight(context) }) {
+                        Icon(
+                            if (sunlight) Icons.Filled.WbSunny else Icons.Outlined.WbSunny,
+                            contentDescription = "Chế độ ngoài nắng",
+                            tint = if (sunlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    IconButton(onClick = onTablet) {
+                        Icon(Icons.Filled.TabletAndroid, contentDescription = stringResource(R.string.tablet_title))
+                    }
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
                     }
@@ -85,16 +101,22 @@ fun SessionsScreen(app: TetherApp, onOpen: (String) -> Unit, onSettings: () -> U
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = {
-                uiScope.launch {
-                    try {
-                        onOpen(app.repository.create(null).id)
-                    } catch (e: Exception) {
-                        app.log("Tạo buổi lỗi: $e")
-                        Toast.makeText(context, R.string.action_failed, Toast.LENGTH_LONG).show()
+            ExtendedFloatingActionButton(
+                onClick = {
+                    uiScope.launch {
+                        try {
+                            onOpen(app.repository.create(null).id)
+                        } catch (e: Exception) {
+                            app.log("Tạo buổi lỗi: $e")
+                            Toast.makeText(context, R.string.action_failed, Toast.LENGTH_LONG).show()
+                        }
                     }
-                }
-            }) { Text(stringResource(R.string.btn_new_session)) }
+                },
+                icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
+                text = { Text(stringResource(R.string.btn_new_session)) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {

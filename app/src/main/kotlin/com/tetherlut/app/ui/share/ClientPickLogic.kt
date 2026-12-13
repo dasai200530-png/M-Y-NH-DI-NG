@@ -22,6 +22,10 @@ object ClientPickLogic {
         return (photoKeys + collageKeys).distinct()
     }
 
+    /** "video" khi mọi khóa là video (`v:`), ngược lại "ảnh". */
+    fun itemNoun(keys: List<String>): String =
+        if (keys.isNotEmpty() && keys.all { it.startsWith("v:") }) "video" else "ảnh"
+
     fun createDisabledReason(online: Boolean, signedIn: Boolean, selected: Int): String? = when {
         !signedIn -> "Chưa đăng nhập Google Drive"
         !online -> "Không có mạng"

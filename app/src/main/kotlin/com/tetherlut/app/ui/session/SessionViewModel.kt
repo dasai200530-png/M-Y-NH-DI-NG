@@ -99,6 +99,8 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
 
     fun dismissFlag(photoId: String) = app.quality.dismiss(sessionId, photoId)
 
+    fun removeVideo(clipId: String) = change { SessionOps.removeVideo(it, clipId) }
+
     fun deleteCollage(collageId: String) = change { SessionOps.removeCollage(it, collageId) }
 
     private val _recipes = MutableStateFlow<List<Recipe>>(emptyList())

@@ -28,7 +28,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -68,11 +73,14 @@ import com.tetherlut.app.drive.DriveLine
 import com.tetherlut.app.drive.DriveLineLogic
 import com.tetherlut.app.drive.ItemUpload
 import com.tetherlut.app.ui.common.CameraStatusBar
+import com.tetherlut.app.ui.common.IconLabelButton
 import com.tetherlut.app.ui.tablet.TabletStatusLine
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.sessions.NameDialog
 import com.tetherlut.app.ui.settings.shareFiles
 import com.tetherlut.app.ui.share.ClientPickLogic
+import com.tetherlut.app.ui.video.openVideo
+import com.tetherlut.edit.session.VideoClip
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,6 +104,7 @@ fun SessionScreen(
     onPickTemplate: (sessionId: String) -> Unit,
     onOpenCollage: (sessionId: String, collageId: String) -> Unit,
     onPickClient: (sessionId: String) -> Unit,
+    onVideo: (sessionId: String) -> Unit,
     onOpenQr: (sessionId: String, shareId: String) -> Unit,
     onTablet: () -> Unit,
     vm: SessionViewModel = viewModel(),
@@ -104,6 +113,8 @@ fun SessionScreen(
     val unsaved by vm.unsaved.collectAsState()
     val collageKeys by vm.collageKeys.collectAsState()
     var deletingCollage by remember { mutableStateOf<Collage?>(null) }
+    var removingVideo by remember { mutableStateOf<VideoClip?>(null) }
+    var creatingVideoShare by remember { mutableStateOf(false) }
     val selected by vm.selectedPhotoId.collectAsState()
     val importing by vm.importing.collectAsState()
     val context = LocalContext.current
@@ -181,36 +192,61 @@ fun SessionScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = {
-                if (!importing) {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
-            }) {
-                Text(stringResource(if (importing) R.string.importing else R.string.btn_import))
-            }
+            ExtendedFloatingActionButton(
+                onClick = {
+                    if (!importing) {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                },
+                icon = { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null) },
+                text = { Text(stringResource(if (importing) R.string.importing else R.string.btn_import)) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             CameraStatusBar(app.camera)
             val s = session ?: return@Column
             TabletStatusLine(app, s.id)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RecipeRow(
-                    vm = vm,
-                    session = s,
-                    onSaveCurrent = { namingRecipe = true },
-                    onEditRecipe = { firstPhotoId(s)?.let { onEdit(s.id, it, EditTarget.SESSION) } },
-                    // Tên công thức dài bị cắt bớt, nút "Ghép mẫu" luôn hiện.
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }) {
-                    Text(stringResource(R.string.btn_collage))
-                }
-                TextButton(
-                    enabled = ClientPickLogic.pickable(s).isNotEmpty(),
+            RecipeRow(
+                vm = vm,
+                session = s,
+                onSaveCurrent = { namingRecipe = true },
+                onEditRecipe = { firstPhotoId(s)?.let { onEdit(s.id, it, EditTarget.SESSION) } },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // Thao tác chính của Buổi: icon + nhãn ngắn, bấm được bằng một tay.
+            val hasPickable = ClientPickLogic.pickable(s).isNotEmpty()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconLabelButton(
+                    icon = Icons.AutoMirrored.Filled.Send,
+                    label = "Gửi khách",
+                    enabled = hasPickable,
+                    accent = true,
                     onClick = { onPickClient(s.id) },
-                    modifier = Modifier.padding(end = 8.dp),
-                ) { Text(stringResource(R.string.share_button)) }
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.Dashboard,
+                    label = "Ghép",
+                    enabled = s.photos.isNotEmpty(),
+                    onClick = { onPickTemplate(s.id) },
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.Movie,
+                    label = "Video",
+                    enabled = hasPickable,
+                    onClick = { onVideo(s.id) },
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.TabletAndroid,
+                    label = "Màn khách",
+                    onClick = onTablet,
+                )
             }
             qualityProgress?.let { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -288,6 +324,56 @@ fun SessionScreen(
                                 stringResource(R.string.share_qr_row, time, share.itemKeys.distinct().size),
                                 modifier = Modifier.fillMaxWidth().clickable { onOpenQr(s.id, share.id) }.padding(vertical = 10.dp, horizontal = 4.dp),
                             )
+                        }
+                    }
+                    if (s.videos.isNotEmpty()) {
+                        item(key = "videos-h") {
+                            Text(
+                                stringResource(R.string.video_section_title, s.videos.size),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                            )
+                        }
+                        items(s.videos.sortedByDescending { it.createdAtMs }, key = { "video-${it.id}" }) { clip ->
+                            val qrReason = ClientPickLogic.createDisabledReason(driveOnline, driveSignedIn, 1)
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(24.dp)) {
+                                    DriveBadge(
+                                        upload = if (drive.revision >= 0) app.driveSync.itemStatus(s.id, "v:${clip.id}") else ItemUpload.NotQueued,
+                                        onFailedClick = { r -> driveFailure = Triple(s.id, "v:${clip.id}", r) },
+                                    )
+                                }
+                                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                                    Text(clip.fileName, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        stringResource(R.string.video_row_info, clip.style.labelVi, clip.durationMs / 1000),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    qrReason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                }
+                                TextButton(onClick = { openVideo(context, clip) }) { Text(stringResource(R.string.video_row_view)) }
+                                TextButton(
+                                    enabled = qrReason == null && !creatingVideoShare,
+                                    onClick = {
+                                        creatingVideoShare = true
+                                        uiScope.launch {
+                                            try {
+                                                val share = app.driveSync.createShare(s.id, listOf("v:${clip.id}"))
+                                                onOpenQr(s.id, share.id)
+                                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                app.log("Màn buổi: tạo QR video lỗi ${e.javaClass.simpleName}")
+                                                val res = if (e is com.tetherlut.edit.drive.DriveError.NeedsSignIn) R.string.share_need_sign_in else R.string.share_create_failed
+                                                Toast.makeText(context, res, Toast.LENGTH_LONG).show()
+                                            } finally {
+                                                creatingVideoShare = false
+                                            }
+                                        }
+                                    },
+                                ) { Text(stringResource(R.string.video_row_qr)) }
+                                TextButton(onClick = { removingVideo = clip }) { Text(stringResource(R.string.video_row_remove)) }
+                            }
                         }
                     }
                     if (s.collages.isNotEmpty()) {
@@ -370,6 +456,20 @@ fun SessionScreen(
                 }) { Text(stringResource(R.string.menu_delete)) }
             },
             dismissButton = { TextButton(onClick = { deletingCollage = null }) { Text(stringResource(R.string.dialog_cancel)) } },
+        )
+    }
+    removingVideo?.let { clip ->
+        AlertDialog(
+            onDismissRequest = { removingVideo = null },
+            text = { Text(stringResource(R.string.video_remove_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    removingVideo = null
+                    app.log("UI: xóa video ${clip.id} khỏi buổi")
+                    vm.removeVideo(clip.id)
+                }) { Text(stringResource(R.string.video_row_remove)) }
+            },
+            dismissButton = { TextButton(onClick = { removingVideo = null }) { Text(stringResource(R.string.dialog_cancel)) } },
         )
     }
     driveFailure?.let { (sid, key, reason) ->

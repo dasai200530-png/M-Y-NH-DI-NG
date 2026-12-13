@@ -13,6 +13,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.WbSunny
+import com.tetherlut.app.ui.common.IconLabelButton
+import com.tetherlut.app.ui.theme.UiPrefs
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +48,8 @@ import com.tetherlut.BuildConfig
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.logo.LogoPainter
+import com.tetherlut.app.video.VideoSelfCheck
+import com.tetherlut.app.video.VideoState
 import com.tetherlut.edit.ai.AiConfig
 import com.tetherlut.edit.ai.UsageCounter
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,6 +87,8 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
     var gap by remember { mutableIntStateOf(0) }
     var freeBytes by remember { mutableLongStateOf(-1L) }
     var cleaning by remember { mutableStateOf(false) }
+    var videoChecking by remember { mutableStateOf(false) }
+    var videoCheckResult by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -108,8 +117,25 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(onClick = onLuts) { Text(stringResource(R.string.btn_lut_library)) }
-            Button(onClick = onTemplates) { Text(stringResource(R.string.btn_template_library)) }
+            // Giao diện: chế độ ngoài nắng (tương phản cao, chữ và icon to hơn).
+            val sunlight by UiPrefs.sunlight.collectAsState()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.WbSunny, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("Chế độ ngoài nắng", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Tương phản cao, chữ và icon to hơn để nhìn rõ khi trời nắng gắt",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = sunlight, onCheckedChange = { UiPrefs.setSunlight(context, it) })
+            }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                IconLabelButton(icon = Icons.Filled.Palette, label = "Màu (LUT)", onClick = onLuts)
+                IconLabelButton(icon = Icons.Filled.Dashboard, label = "Mẫu ghép", onClick = onTemplates)
+            }
             HorizontalDivider()
 
             if (gap > 0) {
@@ -160,6 +186,30 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
             HorizontalDivider()
 
             Text(gpu ?: stringResource(R.string.gpu_checking))
+            val videoJobRunning = app.video.state.collectAsState().value is VideoState.Running
+            Button(enabled = !videoChecking && !videoJobRunning, onClick = {
+                videoChecking = true
+                VideoSelfCheck.active.value = true
+                videoCheckResult = context.getString(R.string.video_check_running)
+                app.log("UI: kiểm tra dựng video")
+                uiScope.launch {
+                    val result = try {
+                        withContext(Dispatchers.IO) { VideoSelfCheck.run(app.cacheDir, app::log) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        app.log("Kiểm tra dựng video lỗi: ${e.javaClass.simpleName}")
+                        "Dựng video lỗi: ${e.javaClass.simpleName}"
+                    } finally {
+                        VideoSelfCheck.active.value = false
+                    }
+                    app.log(result)
+                    videoCheckResult = result
+                    videoChecking = false
+                }
+            }) { Text(stringResource(R.string.btn_video_check)) }
+            if (videoJobRunning) Text(stringResource(R.string.video_check_busy))
+            videoCheckResult?.let { Text(it) }
             Button(onClick = {
                 app.log("UI: chia sẻ log")
                 val files = listOf(app.logFile, File(app.logFile.parentFile, "log.1")).filter { it.exists() }

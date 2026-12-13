@@ -1,5 +1,6 @@
 package com.tetherlut.edit.drive
 
+import com.tetherlut.edit.session.SavedItems
 import com.tetherlut.edit.session.Session
 
 /** Đối chiếu [Session] với trạng thái Drive đã lưu để sinh việc cần làm. */
@@ -20,15 +21,9 @@ object UploadPlanner {
     ): List<DriveJob> {
         val forced = forcedKeys(state)
 
-        val candidates = ArrayList<Candidate>()
-        for (photo in session.photos.values) {
-            val saved = photo.saved ?: continue
-            candidates += Candidate("p:${photo.id}", saved.uri, photoFileName(photo.displayName), saved.savedAtMs)
-        }
-        for (collage in session.collages) {
-            val saved = collage.saved ?: continue
-            candidates += Candidate("c:${collage.id}", saved.uri, "TetherLUT_${collage.id}.jpg", saved.savedAtMs)
-        }
+        val candidates = SavedItems.all(session)
+            .map { Candidate(it.key, it.saved.uri, it.driveFileName, it.saved.savedAtMs) }
+            .toMutableList()
         candidates.sortWith(compareBy<Candidate> { it.savedAtMs }.thenBy { it.key })
         val savedAtByKey = candidates.associate { it.key to it.savedAtMs }
 
@@ -73,12 +68,5 @@ object UploadPlanner {
         val out = HashSet<String>()
         for (share in state.shares) for (key in share.itemKeys) if (key !in share.copied) out += key
         return out
-    }
-
-    /** Tên ảnh trên Drive: tên hiển thị bỏ đuôi + `_TL.jpg` (khớp tên xuất ra thư viện). */
-    internal fun photoFileName(displayName: String): String {
-        val dot = displayName.lastIndexOf('.')
-        val base = if (dot > 0) displayName.substring(0, dot) else displayName
-        return base + "_TL.jpg"
     }
 }

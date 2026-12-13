@@ -83,7 +83,7 @@ fun QrScreen(app: TetherApp, sessionId: String, shareId: String, onDone: () -> U
             }
         }
         Text(stringResource(R.string.share_scan), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.share_progress, copied, total), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.share_progress, copied, total, ClientPickLogic.itemNoun(share.itemKeys)), style = MaterialTheme.typography.titleMedium)
         problem?.let {
             Text(
                 stringResource(R.string.share_problem, it),
