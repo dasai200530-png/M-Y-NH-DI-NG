@@ -108,7 +108,6 @@ internal fun DriveSection(app: TetherApp) {
         }
     }
 
-    Text(stringResource(R.string.drive_title), style = MaterialTheme.typography.titleMedium)
     Text(
         stringResource(
             when {

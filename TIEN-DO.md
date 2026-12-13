@@ -54,6 +54,10 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Nút "Lấy n ảnh" to (cao 88px), nút "Chọn hết / Bỏ hết", dòng "Đã chọn 3/12 ảnh".
   - Không ai chạm 45 giây thì tự chiếu ảnh lớn (5 giây một ảnh, chuyển mờ dần); chạm bất kỳ đâu là về lưới.
   - Điện thoại: thẻ "Bước 4: Ghim màn hình trên tablet" có cách làm cho Android và iPad; trang PIN trên tablet cũng nhắc.
+- **Mục 14 – Cài đặt chia nhóm có icon**:
+  - Mỗi nhóm là một thẻ có icon, tên và dòng mô tả; chạm để mở hoặc gập: Giao diện, Máy ảnh, Màu (LUT), Gửi ảnh, Logo, AI, Bộ nhớ máy, Nhật ký lỗi.
+  - Máy ảnh gồm tách cảnh và cách nối Sony / Canon / Nikon; Gửi ảnh là Drive và số ngày tự xóa; Logo thêm chọn khung cắt.
+  - Nhật ký lỗi: nút gửi log đặt đầu, kiểm tra video, số phiên bản ở cuối trang.
 
 ## Thanh dưới mở đâu
 
@@ -69,7 +73,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 14. Cài đặt chia nhóm có icon: Máy ảnh, Màu, Gửi ảnh, Logo, AI, Nhật ký lỗi.
 - [ ] Đổi icon + chữ ngắn cho các màn còn lại (chỉnh ảnh, ghép, video, tablet).
 
 Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất không hiện nếu video thứ hai bắt đầu ngay sau đó.
@@ -137,6 +140,11 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Bấm "Chọn hết": mọi ảnh có dấu ✓, nút thành "Lấy 12 ảnh"; bấm "Bỏ hết" thì bỏ.
 - [ ] Để yên 45 giây: tablet chiếu ảnh lớn lần lượt; chạm một cái về lưới, không chọn nhầm ảnh.
 - [ ] Trên điện thoại, màn Tablet có thẻ Bước 4 ghim màn hình.
+
+### Cài đặt chia nhóm (mục 14)
+- [ ] Mở Cài đặt: thấy các thẻ có icon, chỉ Giao diện mở sẵn.
+- [ ] Chạm từng thẻ: mở ra đúng phần (Drive ở Gửi ảnh, khóa Gemini ở AI, gửi log ở Nhật ký lỗi); chạm lại thì gập.
+- [ ] Xoay màn hình: thẻ đang mở vẫn mở.
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.
