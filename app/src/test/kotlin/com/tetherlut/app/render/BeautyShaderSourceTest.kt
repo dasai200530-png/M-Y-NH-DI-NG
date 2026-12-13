@@ -116,9 +116,22 @@ class BeautyShaderSourceTest {
                 "uWarp", "uWarpOrigin", "uImageSize", "uSkin", "uFaceId", "uSmoothAll", "uWhitenAll",
                 "uSmoothFace", "uWhitenFace", "uRadius", "uOpsTex", "uOpCount", "uPerson", "uFaceWeight",
                 "uRestoreTex", "uRestoreCount", "uLeg", "uHasLeg", "uHasPerson", "uClothesMask", "uClothes",
-                "uClothesRadius",
+                "uClothesRadius", "uTeeth", "uEyes", "uHasFeatures", "uTeethAll", "uEyesAll", "uTeethFace",
+                "uEyesFace",
             ),
         )
+    }
+
+    @Test
+    fun `rang mat co uniform va ham rieng`() {
+        for (d in listOf(
+            "uniform sampler2D uTeeth;", "uniform sampler2D uEyes;", "uniform int uHasFeatures;",
+            "uniform float uTeethFace[6];", "uniform float uEyesFace[6];",
+        )) {
+            assertTrue("Thiếu khai báo: $d", skin.contains(d))
+        }
+        assertTrue(skin.indexOf("float luma3(") < skin.indexOf("vec3 teethFix("))
+        assertTrue(skin.contains("TEETH_YELLOW").not())
     }
 
     @Test

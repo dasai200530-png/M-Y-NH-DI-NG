@@ -93,6 +93,8 @@ object BeautyMath {
         val doSkin = masks != null &&
             (plan.smoothAll != 0f || plan.whitenAll != 0f || plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f })
         val doClothes = plan.hasClothes
+        val doFeatures = plan.hasFeatures
+        val fc = FloatArray(3)
         val out = IntArray(n)
         val rho = plan.radiusPx(w, h)
         val rhoC = plan.clothesRadiusPx(w, h)
@@ -142,6 +144,24 @@ object BeautyMath {
                             b += (1f - b) * WHITEN_GAIN * t
                             b += WHITEN_BLUE * t * (1f - b)
                         }
+                    }
+                }
+                if (doFeatures && masks != null) {
+                    val tm = samplePlane(masks, masks.teeth, u, v)
+                    val em = samplePlane(masks, masks.eyes, u, v)
+                    if (tm > 0f || em > 0f) {
+                        val id = sampleFaceId(masks, u, v)
+                        var teeth = plan.teethAll
+                        var eyes = plan.eyesAll
+                        if (id >= 1) {
+                            val fw = samplePlane(masks, masks.faceWeight, u, v)
+                            if (id - 1 < plan.teethFace.size) teeth = plan.teethAll + (plan.teethFace[id - 1] - plan.teethAll) * fw
+                            if (id - 1 < plan.eyesFace.size) eyes = plan.eyesAll + (plan.eyesFace[id - 1] - plan.eyesAll) * fw
+                        }
+                        fc[0] = r; fc[1] = g; fc[2] = b
+                        if (tm > 0f && teeth != 0f) FeatureMath.teeth(fc, teeth, tm)
+                        if (em > 0f && eyes != 0f) FeatureMath.eyes(fc, eyes, em)
+                        r = fc[0]; g = fc[1]; b = fc[2]
                     }
                 }
                 if (doClothes && masks != null) {

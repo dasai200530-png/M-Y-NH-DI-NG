@@ -37,6 +37,8 @@ enum class Adjust(
     ARM_SLIM(0f, 100f, 0f, "Thon tay", AdjustGroup.BEAUTY, BeautyScope.PERSON),
     LEG_LENGTHEN(0f, 100f, 0f, "Kéo chân", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
     CLOTHES_SMOOTH(0f, 100f, 0f, "Là phẳng áo", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
+    TEETH_WHITEN(0f, 100f, 0f, "Trắng răng", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    EYE_BRIGHTEN(0f, 100f, 0f, "Sáng mắt", AdjustGroup.BEAUTY, BeautyScope.FACE),
     GRAIN(0f, 100f, 0f, "Hạt film", AdjustGroup.EFFECT),
     VIGNETTE(-100f, 100f, 0f, "Tối góc", AdjustGroup.EFFECT),
     LIGHT_LEAK(0f, 100f, 0f, "Lóa sáng", AdjustGroup.EFFECT),

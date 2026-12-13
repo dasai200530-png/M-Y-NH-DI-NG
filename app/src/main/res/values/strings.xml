@@ -228,7 +228,7 @@
     <string name="face_turned">Mặt nghiêng – không bóp mặt</string>
     <string name="section_face">Mặt</string>
     <string name="section_body">Dáng</string>
-    <string name="section_skin">Da &amp; áo</string>
+    <string name="section_skin">Da, răng, mắt</string>
     <string name="section_tools">Công cụ</string>
     <string name="person_n">Người %1$d</string>
     <string name="body_detecting">Đang nhận diện dáng người…</string>

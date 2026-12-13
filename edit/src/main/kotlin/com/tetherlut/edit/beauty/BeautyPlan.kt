@@ -39,10 +39,19 @@ class BeautyPlan(
     val clothes: Float = 0f,
     val clothesRadiusNorm: Float = 0f,
     val legBlocked: Boolean = false,
+    /** Trắng răng / sáng mắt (0..100), như [whitenAll] / [whitenFace]. */
+    val teethAll: Float = 0f,
+    val eyesAll: Float = 0f,
+    val teethFace: FloatArray = FloatArray(0),
+    val eyesFace: FloatArray = FloatArray(0),
 ) {
+    /** Bước răng / mắt có việc làm. */
+    val hasFeatures: Boolean
+        get() = masks != null && (teethAll != 0f || eyesAll != 0f || teethFace.any { it != 0f } || eyesFace.any { it != 0f })
+
     private val hasSkin: Boolean
         get() = masks != null &&
-            (smoothAll != 0f || whitenAll != 0f || smoothFace.any { it != 0f } || whitenFace.any { it != 0f })
+            (smoothAll != 0f || whitenAll != 0f || smoothFace.any { it != 0f } || whitenFace.any { it != 0f }) || hasFeatures
 
     /** Clothes smoothing is active: s > 0 and a clothes mask exists. */
     val hasClothes: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -182,6 +191,10 @@ object BeautyPlanner {
             clothes = clothes,
             clothesRadiusNorm = RHO_CLOTHES,
             legBlocked = blocked,
+            teethAll = p[Adjust.TEETH_WHITEN],
+            eyesAll = p[Adjust.EYE_BRIGHTEN],
+            teethFace = FloatArray(n) { p.forFace(it, Adjust.TEETH_WHITEN) },
+            eyesFace = FloatArray(n) { p.forFace(it, Adjust.EYE_BRIGHTEN) },
         )
     }
 
