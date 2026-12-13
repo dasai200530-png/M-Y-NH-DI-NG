@@ -2,6 +2,7 @@ package com.tetherlut.edit.store
 
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditJson
+import com.tetherlut.edit.logo.ExportCrop
 import com.tetherlut.edit.logo.LogoPosition
 import java.io.File
 import kotlinx.serialization.Serializable
@@ -16,6 +17,8 @@ data class LogoSettings(
     val opacityPct: Int = 85,
     val marginPct: Int = 3,
     val fileHash: String? = null,
+    /** Khung cắt khi Lưu ảnh (không áp cho ảnh ghép). */
+    val crop: ExportCrop = ExportCrop.ORIGINAL,
 )
 
 @Serializable

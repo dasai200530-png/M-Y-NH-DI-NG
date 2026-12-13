@@ -57,7 +57,7 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
         .mapLatest { s ->
             if (s == null) return@mapLatest emptySet()
             val entries = app.withLuts { it.entries }
-            val logoKey = LogoLayout.key(app.settings.get().logo)
+            val logoKey = LogoLayout.photoKey(app.settings.get().logo)
             s.photos.values.filter { p ->
                 val saved = p.saved ?: return@filter false
                 runCatching {

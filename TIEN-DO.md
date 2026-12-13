@@ -45,6 +45,10 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Tab Gửi có dòng "SĐT/Zalo khách": Thêm / Sửa số, nút "Chat Zalo" mở khung chat với khách để gửi lại sau. Số chỉ lưu trong máy.
   - Màn QR: có số khách thì thêm nút "Nhắn link cho 0912 345 678" (mở tin nhắn SMS có sẵn link).
   - Hàng đợi tải Drive vẫn nằm trong máy khi mất mạng; có mạng lại thì tự tải tiếp, kể cả khi app đã tắt.
+- **Mục 12 – Logo và khung cắt ở tab Gửi**:
+  - Đã chọn tệp logo thì có nút "Logo: bật/tắt" và 4 góc (trên trái, trên phải, dưới trái, dưới phải). Đủ 9 vị trí vẫn ở Cài đặt → Logo.
+  - Khung cắt Gốc / 4:5 / 9:16, cắt giữa ảnh. Ảnh ngang thì cắt 5:4 / 16:9 để không mất quá nửa ảnh. Logo in vào góc của ảnh đã cắt.
+  - Đổi lựa chọn thì ảnh đã lưu hiện "Chưa lưu" để lưu lại theo kiểu mới. Ảnh ghép không bị cắt.
 
 ## Thanh dưới mở đâu
 
@@ -60,7 +64,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-- [ ] 12. Logo bật/tắt + góc ở màn Gửi; cắt 4:5 / 9:16 khi xuất.
 - [ ] 13. Màn khách trên tablet: trình chiếu khi rảnh, nút "Lấy ảnh" to, nhắc ghim màn hình.
 - [ ] 14. Cài đặt chia nhóm có icon: Máy ảnh, Màu, Gửi ảnh, Logo, AI, Nhật ký lỗi.
 - [ ] Đổi icon + chữ ngắn cho các màn còn lại (chỉnh ảnh, ghép, video, tablet).
@@ -118,6 +121,12 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Bấm Chat Zalo: Zalo mở khung chat với số đó.
 - [ ] Tạo QR khi đã có số: có nút "Nhắn link cho …", bấm mở tin nhắn có sẵn link.
 - [ ] Tắt mạng, Lưu vài ảnh, đóng app, bật mạng lại: thanh trạng thái báo "Chờ tải" rồi tải hết mà không cần mở app.
+
+### Logo và khung cắt (mục 12)
+- [ ] Cài đặt → Logo chọn tệp logo, rồi vào tab Gửi: thấy nút Logo và 4 góc.
+- [ ] Chọn góc Trên trái, Lưu lại một ảnh: logo nằm góc trên trái.
+- [ ] Chọn 4:5, Lưu một ảnh dọc: ảnh ra tỉ lệ 4:5 (ví dụ 4000×5000). Chọn 9:16 với ảnh ngang: ra 16:9.
+- [ ] Đổi khung xong, ảnh đã lưu trước đó hiện trong lọc "Chưa lưu".
 
 ### Video ngắn (bản 9)
 - [ ] Cài đặt → "Kiểm tra dựng video" báo OK.

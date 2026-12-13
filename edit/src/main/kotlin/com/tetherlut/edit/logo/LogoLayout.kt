@@ -30,6 +30,13 @@ object LogoLayout {
         return LogoRect(x.coerceIn(0, imageW - lw), y.coerceIn(0, imageH - lh), lw, lh)
     }
 
+    /**
+     * Khóa phần "đầu ra" của một ảnh (khung cắt rồi logo) để so với `saved.renderKey`;
+     * [logoKey] = khóa logo thật sự đã in (mặc định theo cài đặt).
+     */
+    fun photoKey(s: LogoSettings, logoKey: String? = key(s)): String? =
+        listOfNotNull(ExportCropLayout.key(s.crop), logoKey).joinToString(";").ifEmpty { null }
+
     /** Khóa đưa vào khóa render; null khi không in logo (tắt hoặc chưa chọn tệp). */
     fun key(s: LogoSettings): String? =
         if (!s.onSave || s.fileHash == null) null

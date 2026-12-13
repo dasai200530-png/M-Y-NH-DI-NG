@@ -153,6 +153,7 @@ fun ClientPickScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
         if (s != null) ClientContactRow(app, s.id, s.clientPhone)
+        ExportOptionsRow(app)
         if (s == null || keys.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.share_pick_empty))
