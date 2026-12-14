@@ -115,6 +115,7 @@ private const val HOLD_MS = 150L
 
 /** Tab Cắt (chỉ khi sửa một ảnh), sau năm tab Màu, Chỉnh, Làm đẹp, Hiệu ứng, AI. */
 private const val CROP_TAB = 5
+private const val ADJUST_TAB = 1
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,6 +138,10 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val cropping = tab == CROP_TAB && vm.target == EditTarget.PHOTO
+    // Tab Chỉnh, chế độ "Theo vùng": vùng đang chọn là của từng ảnh.
+    var localMode by rememberSaveable { mutableStateOf(false) }
+    var localSelected by rememberSaveable(photoId) { mutableStateOf<Int?>(null) }
+    val localEditing = tab == ADJUST_TAB && localMode && vm.target == EditTarget.PHOTO
     // Khung cắt đang kéo (chưa ghi): theo ảnh đang sửa, về đúng khung đã lưu khi đổi ảnh hoặc hoàn tác.
     var cropDraft by remember(photoId, params?.crop) { mutableStateOf(params?.crop ?: PhotoCrop()) }
     var cropAspect by remember(photoId) { mutableStateOf(CropAspect.FREE) }
@@ -217,6 +222,16 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 } else {
                     CenterMessage(stringResource(R.string.preview_gles3_missing))
                 }
+                val localImage = preview?.takeIf { it.photoId == photoId }?.full
+                if (localEditing && localImage != null && p != null && tools.tool == null) {
+                    LocalOverlay(
+                        localImage.width, localImage.height, tools.zoom, tools.panX, tools.panY,
+                        p.locals, localSelected,
+                        onSelect = { localSelected = it },
+                        onDrag = vm::dragLocal,
+                        onCommit = vm::commitLocal,
+                    )
+                }
                 val cropImage = preview?.takeIf { it.photoId == photoId }?.full
                 if (cropping && cropImage != null) {
                     CropOverlay(
@@ -285,7 +300,16 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                         vm.setCrop(cropDraft)
                     },
                 )
-                else -> AdjustTab(vm, s, photoId, p)
+                else -> Column {
+                    if (vm.target == EditTarget.PHOTO) LocalModeRow(localMode) { localMode = it }
+                    if (localEditing) {
+                        val img = preview?.takeIf { it.photoId == photoId }?.full
+                        val aspect = if (img != null && img.height > 0) img.width.toFloat() / img.height else 1.5f
+                        LocalPanel(vm, p.locals, localSelected, aspect, onSelect = { localSelected = it })
+                    } else {
+                        AdjustTab(vm, s, photoId, p)
+                    }
+                }
             }
             if (vm.target == EditTarget.PHOTO) {
                 val photo = s.photos[photoId]

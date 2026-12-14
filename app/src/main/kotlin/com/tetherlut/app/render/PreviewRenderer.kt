@@ -267,7 +267,7 @@ class PreviewRenderer(
         try {
             val shader = effectShader ?: EffectShader().also { effectShader = it } // compiled on first use
             drainGlErrors() // drop stale errors so the check below is ours
-            val colorOnly = p.copy(values = p.values.filterKeys { it.group != AdjustGroup.EFFECT })
+            val colorOnly = p.copy(values = p.values.filterKeys { it.group != AdjustGroup.EFFECT }, locals = emptyList())
             if (!colorValid || colorW != imageW || colorH != imageH || colorImageGen != imageGen ||
                 colorParams != colorOnly || colorLut !== lut || colorPlan !== plan || colorOffset != offset
             ) {

@@ -1,6 +1,7 @@
 package com.tetherlut.edit
 
 import com.tetherlut.edit.crop.PhotoCrop
+import com.tetherlut.edit.effects.LocalMask
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -128,6 +129,8 @@ data class EditLayer(
     val patches: List<PatchRef> = emptyList(),
     /** Cắt và xoay thẳng; chỉ có nghĩa ở bậc ảnh (như nét đẩy). */
     val crop: PhotoCrop? = null,
+    /** Vùng chỉnh cục bộ (tối đa 4); chỉ có nghĩa ở bậc ảnh. */
+    val locals: List<LocalMask> = emptyList(),
 ) {
     fun with(adjust: Adjust, value: Float): EditLayer =
         if (value.isNaN()) this else copy(values = values + (adjust to value.coerceIn(adjust.min, adjust.max)))
@@ -168,7 +171,7 @@ data class EditLayer(
 
     val isEmpty: Boolean
         get() = lutId == null && values.isEmpty() && faces.isEmpty() && people.isEmpty() && legStart == null &&
-            pushes.isEmpty() && restores.isEmpty() && patches.isEmpty() && crop == null
+            pushes.isEmpty() && restores.isEmpty() && patches.isEmpty() && crop == null && locals.isEmpty()
 }
 
 data class EditParams(
@@ -181,6 +184,7 @@ data class EditParams(
     val restores: List<RestoreDot> = emptyList(),
     val patches: List<PatchRef> = emptyList(),
     val crop: PhotoCrop? = null,
+    val locals: List<LocalMask> = emptyList(),
 ) {
     /** Có cắt hoặc xoay thật (khung khác cả ảnh hoặc góc khác 0). */
     val activeCrop: PhotoCrop? get() = crop?.takeUnless { it.isIdentity }
@@ -221,7 +225,7 @@ fun resolve(vararg layers: EditLayer): EditParams {
     return EditParams(
         lutId, values, faces, people, legStart,
         photo?.pushes ?: emptyList(), photo?.restores ?: emptyList(), photo?.patches ?: emptyList(),
-        photo?.crop,
+        photo?.crop, photo?.locals ?: emptyList(),
     )
 }
 

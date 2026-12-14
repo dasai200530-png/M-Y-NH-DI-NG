@@ -57,6 +57,8 @@ import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutGroup
 import com.tetherlut.edit.resolve
 import com.tetherlut.edit.crop.PhotoCrop
+import com.tetherlut.edit.effects.LocalMask
+import com.tetherlut.edit.effects.LocalMath
 import com.tetherlut.edit.session.Combos
 import com.tetherlut.edit.store.Recipe
 import com.tetherlut.edit.session.EditTarget
@@ -901,6 +903,45 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun setCrop(crop: PhotoCrop) {
         if (target != EditTarget.PHOTO) return
         edit("cắt ảnh ${crop.key}") { it.copy(crop = crop.takeUnless { c -> c.isIdentity }) }
+    }
+
+    // --- Chỉnh cục bộ (vùng tròn, vùng dải; chỉ ở bậc ảnh) ---
+
+    /** Kéo tay cầm hoặc thanh của vùng [index]: chỉ xem trước (lớp tạm), chưa ghi lịch sử. */
+    fun dragLocal(index: Int, mask: LocalMask) {
+        if (target != EditTarget.PHOTO) return
+        val s = session.value ?: return
+        val pid = _photoId.value
+        val base = transient.value ?: runCatching { EditorLogic.layerOf(s, target, pid) }.getOrNull() ?: return
+        if (index !in base.locals.indices) return
+        transient.value = base.copy(locals = base.locals.toMutableList().also { it[index] = mask.clamped() })
+    }
+
+    /** Thả tay: ghi vùng [index] một lần vào lịch sử. */
+    fun commitLocal(index: Int, mask: LocalMask) = commitLocals("sửa vùng ${index + 1}") { ls ->
+        if (index in ls.indices) ls.toMutableList().also { it[index] = mask.clamped() } else ls
+    }
+
+    /** Thêm một vùng (bỏ qua khi đã đủ [LocalMath.MAX_LOCALS]). */
+    fun addLocal(mask: LocalMask) = commitLocals("thêm vùng ${mask.kind}") { ls ->
+        if (ls.size >= LocalMath.MAX_LOCALS) ls else ls + mask.clamped()
+    }
+
+    fun removeLocal(index: Int) = commitLocals("bỏ vùng ${index + 1}") { ls -> ls.filterIndexed { i, _ -> i != index } }
+
+    private fun commitLocals(what: String, f: (List<LocalMask>) -> List<LocalMask>) {
+        if (target != EditTarget.PHOTO) return
+        persist(edits.flush()) // lần chạm thanh đang chờ ghi trước, giữ đúng thứ tự lịch sử
+        val pid = _photoId.value
+        val layer = transient.value
+        app.log("UI: sửa PHOTO $what ảnh $pid")
+        viewModelScope.launch(safe) {
+            try {
+                repo.update(sessionId) { SessionOps.edit(it, EditTarget.PHOTO, pid) { l -> l.copy(locals = f(l.locals)) } }
+            } finally {
+                transient.compareAndSet(layer, null)
+            }
+        }
     }
 
     // --- Combo (bộ chỉnh lưu sẵn, cùng kho với combo cả buổi) ---

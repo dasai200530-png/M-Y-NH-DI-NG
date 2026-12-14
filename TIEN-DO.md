@@ -79,6 +79,7 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
 - **HSL chỉnh từng màu**: tab Chỉnh, dưới các thanh cơ bản có mục "HSL – chỉnh từng màu" với 8 chấm màu (Đỏ, Cam, Vàng, Xanh lá, Xanh ngọc, Xanh dương, Tím, Hồng). Mỗi màu có Sắc độ (xoay màu tối đa 30°), Bão hòa và Độ sáng. Các dải màu chuyển mềm sang nhau, màu xám và trắng không bị ảnh hưởng. Chấm có dấu trắng là màu đã chỉnh; "Đặt lại HSL" bỏ hết trong một bước hoàn tác. Lưu vào combo và áp cho cả cảnh như các thanh khác.
 - **Trắng răng, sáng mắt**: tab Làm đẹp → mục "Da, răng, mắt", chỉnh chung hoặc riêng từng mặt. Trắng răng chỉ tác động trong viền môi trong và chỉ lên điểm sáng không đỏ (răng), nên môi, lợi và khoảng tối trong miệng giữ nguyên: bớt vàng, bớt bão hòa, sáng nhẹ. Sáng mắt: lòng trắng sáng hơn, bớt tia đỏ; mống mắt đậm màu và trong hơn. Mặt nạ vẽ từ điểm mốc khuôn mặt, đi theo các phép bóp mặt.
 - **Rõ nét, Khử mờ**: tab Hiệu ứng → nhóm "Chi tiết". Rõ nét (−100..100) tăng hoặc giảm tương phản vùng so với độ sáng trung bình xung quanh, mạnh ở vùng trung tính, nhẹ ở vùng rất sáng và rất tối để không cháy. Khử mờ dương lấy đi lớp sương theo kênh tối (dark channel), nền trắng giữ trắng; âm phủ một lớp sương xám nhẹ. Hai thanh này không bị nhóm hiệu ứng sẵn xóa đi.
+- **Chỉnh theo vùng**: tab Chỉnh → "Theo vùng". Thêm tối đa 4 vùng, mỗi vùng là vùng tròn (elip, có viền mềm) hoặc vùng dải (chuyển dần từ chấm A tới chấm B). Mỗi vùng có Phơi sáng, Tương phản, Bão hòa, Nhiệt độ và công tắc "Chỉnh phía ngoài". Kéo chấm giữa để dời, chấm viền hoặc hai chấm đầu dải để đổi cỡ; ảnh xem trước đổi ngay khi kéo, thả tay mới ghi lịch sử (hoàn tác được). Vùng là của riêng tấm ảnh, không bị "Áp cho cả cảnh" hay combo xóa; khung cắt cũng được giữ khi áp cho cả cảnh.
 
 ## Thanh dưới mở đâu
 
@@ -199,6 +200,14 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Chấm Cam, kéo Sắc độ +40 và Bão hòa -20: da ngả vàng nhẹ, bớt đỏ. Chấm Cam có dấu trắng.
 - [ ] Ảnh thử màu xám/trắng (giấy, tường trắng): kéo mọi thanh HSL, vùng trắng xám không đổi màu.
 - [ ] Đặt lại HSL: ảnh về như trước, bấm Hoàn tác một lần thì HSL quay lại.
+
+### Chỉnh theo vùng
+- [ ] Tab Chỉnh → Theo vùng → Vùng tròn: hiện elip giữa ảnh; kéo Phơi sáng 50: chỉ trong elip sáng lên, viền chuyển mềm.
+- [ ] Kéo chấm giữa sang chỗ mặt người, kéo chấm viền cho vừa mặt: ảnh đổi ngay khi kéo.
+- [ ] Bật "Chỉnh phía ngoài", Phơi sáng −40: nền tối đi, mặt giữ nguyên.
+- [ ] Vùng dải: trời phía trên, Nhiệt độ −40, Bão hòa 30: trời xanh hơn, phía dưới không đổi.
+- [ ] Hoàn tác: vùng về như trước lần kéo.
+- [ ] Lưu ảnh: ảnh lưu ra giống ảnh xem trước. Cắt ảnh rồi "Áp cho cả cảnh": khung cắt và vùng vẫn còn trên ảnh đó.
 
 ### Rõ nét, Khử mờ
 - [ ] Ảnh phong cảnh có mây: Rõ nét 60: chi tiết mây và đá nổi hơn, không có viền sáng dày quanh mép trời.

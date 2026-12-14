@@ -29,11 +29,13 @@ data class EffectSettings(
     val splitHighlightHue: Float,
     val clarity: Float = 0f,
     val dehaze: Float = 0f,
+    /** Vùng chỉnh cục bộ có chỉnh thật, tối đa [LocalMath.MAX_LOCALS]. */
+    val locals: List<LocalMask> = emptyList(),
 ) {
     /** Mọi thanh cường độ bằng 0 (tông đen trắng và hai màu tách tông chỉ là tham số phụ, không tính). */
     val isIdentity: Boolean
         get() = grain == 0f && vignette == 0f && lightLeak == 0f && bgBlur == 0f && bloom == 0f &&
-            halation == 0f && bw == 0f && splitAmount == 0f && clarity == 0f && dehaze == 0f
+            halation == 0f && bw == 0f && splitAmount == 0f && clarity == 0f && dehaze == 0f && locals.isEmpty()
 
     /** Có hiệu ứng cần bản nhỏ làm mờ (xóa phông, phát sáng, viền sáng, rõ nét, khử mờ dương). */
     val needsLow: Boolean get() = bgBlur > 0f || bloom > 0f || halation > 0f || clarity != 0f || dehaze > 0f
@@ -53,6 +55,7 @@ data class EffectSettings(
             splitHighlightHue = p[Adjust.SPLIT_HIGHLIGHT_HUE],
             clarity = p[Adjust.CLARITY],
             dehaze = p[Adjust.DEHAZE],
+            locals = p.locals.map { it.clamped() }.filter { it.active }.take(LocalMath.MAX_LOCALS),
         )
     }
 }
@@ -251,6 +254,9 @@ object EffectMath {
         val hazePlane = low?.haze
         val doClarity = low != null && localPlane != null && sClar != 0f
         val doDehaze = low != null && hazePlane != null && sHaze > 0f
+        val locals = s.locals
+        val aspect = fullW.toFloat() / fullH
+        val lc = FloatArray(3)
         val bg1 = low?.bg1
         val bgW = low?.bgWeight
         val bg2 = low?.bg2 ?: bg1
@@ -300,6 +306,16 @@ object EffectMath {
                     r += (HAZE_GREY - r) * m
                     g += (HAZE_GREY - g) * m
                     b += (HAZE_GREY - b) * m
+                }
+                if (locals.isNotEmpty()) {
+                    // 0c. Local adjustments: each mask in order, weighted by its shape at (u, v).
+                    lc[0] = r
+                    lc[1] = g
+                    lc[2] = b
+                    for (m in locals) LocalMath.apply(lc, m, LocalMath.weight(m, u, v, aspect))
+                    r = lc[0]
+                    g = lc[1]
+                    b = lc[2]
                 }
                 if (doBg) {
                     // 1. Background blur: B = s <= 0.5 ? B1 : mix(B1, B2, 2s - 1); c = mix(c, B, b min(1, 2s)).
