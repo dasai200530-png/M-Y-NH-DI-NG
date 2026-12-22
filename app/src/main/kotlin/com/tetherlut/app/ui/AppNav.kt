@@ -18,6 +18,7 @@ import com.tetherlut.app.ui.settings.SettingsScreen
 import com.tetherlut.app.ui.share.ClientPickScreen
 import com.tetherlut.app.ui.share.QrScreen
 import com.tetherlut.app.ui.tablet.TabletScreen
+import com.tetherlut.app.ui.video.VideoScreen
 import com.tetherlut.edit.session.EditTarget
 
 object Routes {
@@ -30,10 +31,12 @@ object Routes {
     const val COLLAGE = "collage/{sessionId}/{collageId}"
     const val TEMPLATE_LIBRARY = "template-library"
     const val PICK = "pick/{sessionId}"
+    const val VIDEO = "video/{sessionId}"
     const val QR = "qr/{sessionId}/{shareId}"
     const val TABLET = "tablet"
 
     fun pick(sessionId: String) = "pick/$sessionId"
+    fun video(sessionId: String) = "video/$sessionId"
     fun qr(sessionId: String, shareId: String) = "qr/$sessionId/$shareId"
 
     fun templates(sessionId: String) = "templates/$sessionId"
@@ -63,6 +66,7 @@ fun AppNav(app: TetherApp) {
                 onPickTemplate = { nav.navigate(Routes.templates(it)) },
                 onOpenCollage = { sessionId, collageId -> nav.navigate(Routes.collage(sessionId, collageId)) },
                 onPickClient = { nav.navigate(Routes.pick(it)) },
+                onVideo = { nav.navigate(Routes.video(it)) },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
                 onTablet = { nav.navigate(Routes.TABLET) },
             )
@@ -75,6 +79,13 @@ fun AppNav(app: TetherApp) {
                 onCreated = { sessionId, shareId ->
                     nav.navigate(Routes.qr(sessionId, shareId)) { popUpTo(Routes.PICK) { inclusive = true } }
                 },
+            )
+        }
+        composable(Routes.VIDEO, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
+            VideoScreen(
+                app = app,
+                onBack = { nav.popBackStack() },
+                onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
             )
         }
         composable(
