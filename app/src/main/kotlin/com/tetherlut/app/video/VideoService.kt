@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -29,7 +30,10 @@ class VideoService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastPostAt = 0L
     private var lastPct = -1
-    private var latestStartId = 0
+
+    // Đọc/ghi trên Main: onStartCommand chạy trên Main, bộ theo dõi trạng thái cũng chạy trên Main (xem onStartCommand).
+    // @Volatile phòng khi sau này có chỗ đọc từ luồng khác: luôn thấy startId mới nhất.
+    @Volatile private var latestStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -65,7 +69,9 @@ class VideoService : Service() {
         }
         acquireWakeLock(app)
         if (job?.isActive != true) {
-            job = app.scope.launch {
+            // Dispatchers.Main: onState (kiểm tra "lại Running?" + job = null + stopSelfResult) chạy liền một mạch trên
+            // cùng luồng với onStartCommand, nên một lần start mới không thể chen vào giữa lúc kiểm tra và lúc dừng.
+            job = app.scope.launch(Dispatchers.Main) {
                 try {
                     app.video.state.collect { st -> if (!onState(app, st)) throw CancellationException("done") }
                 } catch (e: CancellationException) {
@@ -126,6 +132,9 @@ class VideoService : Service() {
                 .build()
             notifySafe(app, DONE_NOTIFICATION_ID, n)
         }
+        // Bỏ tham chiếu trước khi dừng: coroutine còn đang kết thúc thì job vẫn isActive, một onStartCommand tới sau
+        // sẽ tưởng đã có bộ theo dõi và không chạy lại (việc mới mất thông báo tiến độ, dịch vụ không tự dừng).
+        job = null
         stopSelfResult(latestStartId)
         return false
     }

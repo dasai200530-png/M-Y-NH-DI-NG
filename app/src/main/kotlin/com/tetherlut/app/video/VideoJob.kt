@@ -45,7 +45,10 @@ class VideoJob(private val app: TetherApp) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(app, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
-            throw VideoError("Chưa được cấp quyền ghi vào bộ nhớ để lưu video")
+            throw VideoError(
+                "Chưa được cấp quyền ghi vào bộ nhớ để lưu video. Vào Cài đặt của điện thoại > Ứng dụng > TetherLUT > " +
+                    "Quyền > Bộ nhớ, chọn Cho phép, rồi tạo video lại.",
+            )
         }
         val size = VideoCodecSupport.chooseSize() ?: throw VideoError("Máy không hỗ trợ dựng video H.264 dọc")
         log("Dựng video: bắt đầu, ${sources.size} mục, ${req.totalMs} ms, kiểu ${req.style.name}, yêu cầu ${size.width}x${size.height}")

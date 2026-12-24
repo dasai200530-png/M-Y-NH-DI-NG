@@ -178,12 +178,14 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
                     } catch (e: Exception) {
                         app.log("Kiểm tra dựng video lỗi: ${e.javaClass.simpleName}")
                         "Dựng video lỗi: ${e.javaClass.simpleName}"
-                    } finally {
-                        VideoSelfCheck.active.value = false
                     }
                     app.log(result)
                     videoCheckResult = result
                     videoChecking = false
+                }.invokeOnCompletion {
+                    // Chạy cả khi scope bị hủy trước lúc thân coroutine kịp bắt đầu (khi đó finally không chạy),
+                    // để cờ không kẹt và "Tạo video" không bị khóa tới khi khởi động lại app.
+                    VideoSelfCheck.active.value = false
                 }
             }) { Text(stringResource(R.string.btn_video_check)) }
             if (videoJobRunning) Text(stringResource(R.string.video_check_busy))
