@@ -55,6 +55,7 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
     private var uTex = 0
     private var uAlpha = 0
     private val textures = HashMap<Int, Int>()
+    private val overlays = HashMap<Int, Int>()
     private var logoTexture = 0
     private val quad: FloatBuffer =
         ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -114,6 +115,13 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
 
     fun drop(item: Int) {
         textures.remove(item)?.let { deleteTexture(it) }
+        overlays.remove(item)?.let { deleteTexture(it) }
+    }
+
+    /** Lớp phủ (chữ/PNG của ô mẫu) đi cùng mục [item]: trượt và mờ theo ảnh. */
+    fun uploadOverlay(item: Int, bitmap: Bitmap) {
+        overlays.remove(item)?.let { deleteTexture(it) }
+        overlays[item] = newTexture(bitmap)
     }
 
     fun setLogo(overlay: Bitmap?) {
@@ -150,6 +158,7 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
         for (layer in frame.layers) {
             val tex = textures[layer.item] ?: continue
             drawQuad(tex, layer.dest, layer.crop, layer.alpha)
+            overlays[layer.item]?.let { drawQuad(it, layer.dest, full, layer.alpha) }
         }
         if (logoTexture != 0 && frame.logoAlpha > 0f) {
             drawQuad(logoTexture, full, full, frame.logoAlpha)
@@ -160,6 +169,8 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
     fun release() {
         for (id in textures.values) deleteTexture(id)
         textures.clear()
+        for (id in overlays.values) deleteTexture(id)
+        overlays.clear()
         deleteTexture(logoTexture)
         logoTexture = 0
         if (program != 0) GLES20.glDeleteProgram(program)

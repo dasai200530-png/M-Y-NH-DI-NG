@@ -125,7 +125,7 @@ class BodyWarpTest {
         for (op in ops) {
             op as WarpOp.Move
             assertTrue(op.r <= 0.6f * 0.4f * len * 1.001f, "R ${op.r}")
-            assertTrue(op.v.length() <= 0.06f * 0.4f * len * 1.001f, "|V| ${op.v.length()}")
+            assertTrue(op.v.length() <= BodyWarpPlanner.ARM_LEN * 0.4f * len * 1.001f, "|V| ${op.v.length()}")
         }
     }
 
@@ -163,8 +163,8 @@ class BodyWarpTest {
         val ops = BodyWarpPlanner.plan(listOf(p.body(w, h)), mask(p), params(Adjust.BODY_SLIM to 100f, Adjust.WAIST_SLIM to 100f), w, h)
         assertEquals(8, ops.size)
         val wLoc = 2f * p.halfTorso
-        assertTrue(peak(ops) <= 0.05f * wLoc * 1.05f, "peak ${peak(ops)}")
-        assertTrue(peak(ops) > 0.04f * wLoc)
+        assertTrue(peak(ops) <= BodyWarpPlanner.WAIST_LEN * wLoc * 1.05f, "peak ${peak(ops)}")
+        assertTrue(peak(ops) > BodyWarpPlanner.SLIM_LEN * wLoc)
     }
 
     @Test
@@ -191,8 +191,8 @@ class BodyWarpTest {
         assertEquals(p.sy + 0.35f * p.t, ys[0], 3f)
         assertEquals(p.sy + 0.62f * p.t, ys[1], 3f)
         assertEquals(p.sy + 0.9f * p.t, ys[2], 3f)
-        assertTrue(peak(ops) <= 0.04f * wLoc * 1.05f, "peak ${peak(ops)}")
-        assertTrue(peak(ops) > 0.02f * wLoc)
+        assertTrue(peak(ops) <= BodyWarpPlanner.SLIM_LEN * wLoc * 1.05f, "peak ${peak(ops)}")
+        assertTrue(peak(ops) > 0.5f * BodyWarpPlanner.SLIM_LEN * wLoc)
     }
 
     @Test
@@ -204,7 +204,7 @@ class BodyWarpTest {
         ops.forEach {
             assertEquals(p.sy + 0.62f * p.t, it.c.y, 3f)
             assertEquals(0.35f * wLoc, it.r, 0.02f * wLoc)
-            assertEquals(0.05f * wLoc, (it as WarpOp.Move).v.length(), 0.02f * wLoc)
+            assertEquals(BodyWarpPlanner.WAIST_LEN * wLoc, (it as WarpOp.Move).v.length(), 0.02f * wLoc)
         }
     }
 
@@ -221,7 +221,7 @@ class BodyWarpTest {
             assertTrue(op.v.x * (line - op.c.x) > 0f, "op at ${op.c} v ${op.v}")
             assertEquals(0.6f * wArm, op.r, 0.05f * wArm)
         }
-        assertTrue(peak(ops) <= 0.06f * wArm * 1.1f, "peak ${peak(ops)}")
+        assertTrue(peak(ops) <= BodyWarpPlanner.ARM_LEN * wArm * 1.1f, "peak ${peak(ops)}")
     }
 
     @Test

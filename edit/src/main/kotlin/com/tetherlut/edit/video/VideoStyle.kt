@@ -2,7 +2,15 @@ package com.tetherlut.edit.video
 
 import kotlinx.serialization.Serializable
 
-enum class Transition { CROSSFADE, DIP_BLACK, SLIDE_UP }
+@Serializable
+enum class Transition(val labelVi: String) {
+    CROSSFADE("Mờ chồng"),
+    DIP_BLACK("Qua đen"),
+    SLIDE_UP("Trượt lên"),
+    SLIDE_LEFT("Trượt ngang"),
+    ZOOM("Phóng vào"),
+    CUT("Cắt nhanh"),
+}
 
 /** Tâm cửa sổ mong muốn (chuẩn hoá 0..1) và độ phóng đầu/cuối. */
 data class Motion(

@@ -74,18 +74,19 @@ class BrushLogicTest {
     fun eraseModeShowsThePreviewWithoutTheBeautyPlan() {
         val plan = BeautyPlan(emptyList(), null, 0f, 0f, FloatArray(0), FloatArray(0), 0.1f, legs = legs)
         assertEquals(null, BrushLogic.previewBeauty(plan, BrushTool.ERASE))
+        assertEquals(null, BrushLogic.previewBeauty(plan, BrushTool.HEAL))
         assertEquals(plan, BrushLogic.previewBeauty(plan, BrushTool.PUSH))
         assertEquals(plan, BrushLogic.previewBeauty(plan, BrushTool.RESTORE))
         assertEquals(plan, BrushLogic.previewBeauty(plan, null))
     }
 
     @Test
-    fun pushStrokeClampsDisplacementTo08R() {
+    fun pushStrokeClampsDisplacementToHalfR() {
         val s = BrushLogic.pushStroke(Vec2(100f, 100f), Vec2(100f + 300f, 100f + 400f), 100f, 1000, 500)!!
-        assertEquals(0.08f, hypot(s.vx, s.vy), eps)
+        assertEquals(0.05f, hypot(s.vx, s.vy), eps)
         // Hướng giữ nguyên (3:4).
-        assertEquals(0.048f, s.vx, eps)
-        assertEquals(0.064f, s.vy, eps)
+        assertEquals(0.03f, s.vx, eps)
+        assertEquals(0.04f, s.vy, eps)
     }
 
     @Test

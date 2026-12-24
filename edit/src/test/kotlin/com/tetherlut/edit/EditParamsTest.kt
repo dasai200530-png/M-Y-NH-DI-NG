@@ -51,10 +51,10 @@ class EditParamsTest {
 
     @Test
     fun adjustGroups() {
-        assertEquals(33, Adjust.entries.size)
-        assertEquals(11, Adjust.effects.size)
-        assertEquals(11, Adjust.color.size)
-        assertEquals(11, Adjust.beauty.size)
+        assertEquals(61, Adjust.entries.size)
+        assertEquals(13, Adjust.effects.size)
+        assertEquals(35, Adjust.color.size)
+        assertEquals(13, Adjust.beauty.size)
         assertTrue(Adjust.beauty.all { it.group == AdjustGroup.BEAUTY && it.min == 0f && it.max == 100f && it.default == 0f })
     }
 
@@ -124,10 +124,10 @@ class EditParamsTest {
 
     @Test
     fun adjustCountsAndScopes() {
-        assertEquals(33, Adjust.entries.size)
-        assertEquals(11, Adjust.effects.size)
-        assertEquals(11, Adjust.color.size)
-        assertEquals(11, Adjust.beauty.size)
+        assertEquals(61, Adjust.entries.size)
+        assertEquals(13, Adjust.effects.size)
+        assertEquals(35, Adjust.color.size)
+        assertEquals(13, Adjust.beauty.size)
         assertNull(Adjust.EXPOSURE.scope)
         listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE, Adjust.NOSE_SLIM)
             .forEach { assertEquals(BeautyScope.FACE, it.scope) }
@@ -229,6 +229,8 @@ class EditParamsTest {
                 listOf("SPLIT_AMOUNT", 0f, 100f, 0f, "Tách tông"),
                 listOf("SPLIT_SHADOW_HUE", 0f, 360f, 210f, "Màu vùng tối"),
                 listOf("SPLIT_HIGHLIGHT_HUE", 0f, 360f, 40f, "Màu vùng sáng"),
+                listOf("CLARITY", -100f, 100f, 0f, "Rõ nét"),
+                listOf("DEHAZE", -100f, 100f, 0f, "Khử mờ"),
             ),
             got,
         )

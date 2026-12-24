@@ -1,12 +1,27 @@
 package com.tetherlut.app.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.ui.photos.PhotosScreen
+import com.tetherlut.app.ui.status.TopStatusStrip
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.tetherlut.app.ui.collage.CollageEditorScreen
 import com.tetherlut.app.ui.collage.TemplatePickerScreen
 import com.tetherlut.app.ui.editor.EditorScreen
@@ -32,11 +47,17 @@ object Routes {
     const val TEMPLATE_LIBRARY = "template-library"
     const val PICK = "pick/{sessionId}"
     const val VIDEO = "video/{sessionId}"
+    const val VIDEO_TEMPLATES = "video-templates"
+    const val VIDEO_TEMPLATE = "video-template/{templateId}"
     const val QR = "qr/{sessionId}/{shareId}"
     const val TABLET = "tablet"
+    const val PHOTOS = "photos/{sessionId}"
+
+    fun photos(sessionId: String) = "photos/$sessionId"
 
     fun pick(sessionId: String) = "pick/$sessionId"
     fun video(sessionId: String) = "video/$sessionId"
+    fun videoTemplate(templateId: String) = "video-template/$templateId"
     fun qr(sessionId: String, shareId: String) = "qr/$sessionId/$shareId"
 
     fun templates(sessionId: String) = "templates/$sessionId"
@@ -46,10 +67,30 @@ object Routes {
     fun editor(sessionId: String, photoId: String, target: EditTarget) = "editor/$sessionId/$photoId?target=${target.name}"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppNav(app: TetherApp) {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = Routes.SESSIONS) {
+    val current by nav.currentBackStackEntryAsState()
+    val tab = MainTab.forRoute(current?.destination?.route)
+    val scope = rememberCoroutineScope()
+    Scaffold(
+        topBar = { if (tab != null) TopStatusStrip(app) },
+        bottomBar = {
+            if (tab != null) {
+                MainBottomBar(selected = tab, onSelect = { t -> scope.launch { openTab(app, nav, t) } })
+            }
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ) { outer ->
+        // Thanh dưới đã chừa chỗ cho thanh điều hướng của hệ thống: các màn bên trong không chừa thêm lần nữa.
+        AppNavHost(app, nav, Modifier.padding(outer).consumeWindowInsets(outer))
+    }
+}
+
+@Composable
+private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifier) {
+    NavHost(navController = nav, startDestination = Routes.SESSIONS, modifier = modifier) {
         composable(Routes.SESSIONS) {
             SessionsScreen(
                 app = app,
@@ -86,7 +127,18 @@ fun AppNav(app: TetherApp) {
                 app = app,
                 onBack = { nav.popBackStack() },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
+                onManageTemplates = { nav.navigate(Routes.VIDEO_TEMPLATES) },
             )
+        }
+        composable(Routes.VIDEO_TEMPLATES) {
+            com.tetherlut.app.ui.video.VideoTemplatesScreen(
+                app = app,
+                onBack = { nav.popBackStack() },
+                onEdit = { id -> nav.navigate(Routes.videoTemplate(id)) },
+            )
+        }
+        composable(Routes.VIDEO_TEMPLATE, arguments = listOf(navArgument("templateId") { type = NavType.StringType })) {
+            com.tetherlut.app.ui.video.TemplateEditorScreen(onBack = { nav.popBackStack() })
         }
         composable(
             Routes.QR,
@@ -148,5 +200,35 @@ fun AppNav(app: TetherApp) {
                 onTemplates = { nav.navigate(Routes.TEMPLATE_LIBRARY) },
             )
         }
+        composable(Routes.PHOTOS, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) { entry ->
+            PhotosScreen(
+                app = app,
+                sessionId = checkNotNull(entry.arguments?.getString("sessionId")),
+                onEdit = { sessionId, photoId, target -> nav.navigate(Routes.editor(sessionId, photoId, target)) },
+            )
+        }
     }
 }
+
+/** Mở một tab của thanh dưới; các tab gắn với Buổi dùng Buổi đang mở (tự tạo nếu chưa có). */
+private suspend fun openTab(app: TetherApp, nav: NavHostController, tab: MainTab) {
+    val route = when (tab) {
+        MainTab.KHACH -> Routes.SESSIONS
+        MainTab.CAI_DAT -> Routes.SETTINGS
+        MainTab.CHUP -> Routes.session(activeSession(app))
+        MainTab.ANH -> Routes.photos(activeSession(app))
+        MainTab.GUI -> Routes.pick(activeSession(app))
+    }
+    if (route == Routes.SESSIONS) {
+        // Màn Khách là gốc: quay về đó thay vì mở chồng thêm.
+        nav.popBackStack(Routes.SESSIONS, inclusive = false)
+        return
+    }
+    nav.navigate(route) {
+        // Giữ màn Khách làm gốc: Back từ một tab luôn về danh sách khách, không chồng nhiều màn.
+        popUpTo(Routes.SESSIONS) { inclusive = false }
+    }
+}
+
+private suspend fun activeSession(app: TetherApp): String =
+    withContext(Dispatchers.IO) { app.repository.activeSessionId() }

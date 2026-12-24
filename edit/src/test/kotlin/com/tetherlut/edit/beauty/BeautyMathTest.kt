@@ -1,5 +1,8 @@
 package com.tetherlut.edit.beauty
 
+import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.sin
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.PushStroke
@@ -111,6 +114,25 @@ class BeautyMathTest {
         val out = BeautyMath.render(src, n, n, plan(m = masks(255), sAll = 100f))
         assertTrue(std(out) <= 0.5 * std(src), "${std(out)} vs ${std(src)}")
         assertContentEquals(src, BeautyMath.render(src, n, n, plan(m = masks(0), sAll = 100f, wAll = 100f)))
+    }
+
+    @Test
+    fun smoothEvensBlotchesButKeepsFineSkinTexture() {
+        val n = 128
+        // Một lỗ chân lông (1 px, +20) trên nền da phẳng: phần lớn phải còn (bản cũ chỉ còn khoảng 20 %).
+        val flat = IntArray(n * n) { rgb(128, 128, 128) }
+        flat[64 * n + 64] = rgb(148, 148, 148)
+        val p = plan(m = masks(255), sAll = 100f, rho = 0.25f)
+        val pore = ch(BeautyMath.render(flat, n, n, p)[64 * n + 64], 8) - 128
+        assertTrue(pore in 9..18, "lỗ chân lông còn $pore / 20")
+        // Vết loang lớn (chu kỳ 64 px, biên độ 12): phải được làm đều đi.
+        val blotchy = IntArray(n * n) { val v = (128 + 12.0 * sin(2 * PI * (it % n) / 64.0)).roundToInt(); rgb(v, v, v) }
+        val out = BeautyMath.render(blotchy, n, n, p)
+        fun amp(a: IntArray): Int {
+            val row = (0 until n).map { ch(a[64 * n + it], 8) }
+            return row.max() - row.min()
+        }
+        assertTrue(amp(out) <= 0.8 * amp(blotchy), "vết loang ${amp(out)} vs ${amp(blotchy)}")
     }
 
     @Test
@@ -245,6 +267,23 @@ class BeautyMathTest {
     }
 
     @Test
+    fun pushStrokeCarriesThePersonIntoTheBackground() {
+        // Người tối ở nửa trái (mặt nạ người = 255), nền sáng ở nửa phải (0). Đẩy mép người sang phải 10 px.
+        val n = 64
+        val src = IntArray(n * n) { if (it % n < n / 2) rgb(40, 40, 40) else rgb(200, 200, 200) }
+        val person = ByteArray(n * n) { if (it % n < n / 2) 255.toByte() else 0 }
+        val m = SkinMasks(n, n, ByteArray(n * n), ByteArray(n * n), ByteArray(n * n), person)
+        val push = WarpOp.Move(Vec2(34f / n, 0.5f), 20f / n, Vec2(10f / n, 0f))
+        val out = BeautyMath.render(src, n, n, plan(ops = listOf(push), m = m))
+        // Cọ đẩy không bị chặn theo mặt nạ: phần người đi theo ngón tay ra phía nền, không bị nền đè mất.
+        assertTrue(ch(out[(n / 2) * n + 38], 8) < 120, "mép người không theo nét đẩy: ${ch(out[(n / 2) * n + 38], 8)}")
+        assertTrue(ch(out[(n / 2) * n + 20], 8) < 60, "phần trong người bị nền đè: ${ch(out[(n / 2) * n + 20], 8)}")
+        // Cùng op nhưng chặn theo người (mặt, thân): nền không đổi.
+        val gated = BeautyMath.render(src, n, n, plan(ops = listOf(push.gate()), m = m))
+        assertEquals(200, ch(gated[(n / 2) * n + 38], 8))
+    }
+
+    @Test
     fun backgroundBesideTheJawIsNotBent() {
         val n = 500
         val face = SyntheticFace.frontal()
@@ -348,7 +387,8 @@ class BeautyMathTest {
             ),
         )
         val out = BeautyMath.render(src, n, n, BeautyPlanner.plan(a, cat, p))
-        // Captured on the plan-3 code (commit 730fc59) before the plan-4 edits.
+        // Captured on the plan-3 code (commit 730fc59) before the plan-4 edits; re-captured when skin smoothing
+        // started keeping fine skin texture (TEXTURE_KEEP) and the face warps got lighter (WarpPlanner.EYE_A ...).
         assertEquals(PLAN3_CHECKSUM, out.contentHashCode())
     }
 
@@ -535,7 +575,7 @@ class BeautyMathTest {
     }
 
     @Test
-    fun pushStrokeMovesContentAlongTheStrokeAndClampsTo08R() {
+    fun pushStrokeMovesContentAlongTheStrokeAndClampsToHalfR() {
         val n = 100
         val src = IntArray(n * n) { rgb(2 * (it % n), 0, 0) } // red = 2 * column
         val a = analysis(n)
@@ -548,10 +588,10 @@ class BeautyMathTest {
         // Content is dragged toward +x: at the centre the output shows what was V to its left.
         assertEquals(80f, red(out[50 * n + 50]).toFloat(), 2f)
         assertTrue(red(out[50 * n + 50]) < red(src[50 * n + 50]))
-        // Clamp: |V| = 0.5 -> 0.8 * R = 0.16; direction kept, no normalization below the cap.
+        // Clamp: |V| = 0.5 -> 0.5 * R = 0.1; direction kept, no normalization below the cap.
         val big = BeautyPlanner.plan(a, null, EditParams(null, emptyMap(), pushes = listOf(PushStroke(0.5f, 0.5f, 0.2f, 0.3f, 0.4f))))
         val v = (big.ops.single() as WarpOp.Move).v
-        assertEquals(0.16f, v.length(), 1e-6f)
+        assertEquals(0.1f, v.length(), 1e-6f)
         assertEquals(0.4f / 0.3f, v.y / v.x, 1e-5f)
         // At most 64 strokes.
         val many = List(80) { PushStroke(0.5f, 0.5f, 0.1f, 0.01f, 0f) }
@@ -625,6 +665,6 @@ class BeautyMathTest {
     }
 
     private companion object {
-        const val PLAN3_CHECKSUM = 1933732770
+        const val PLAN3_CHECKSUM = 819476942
     }
 }

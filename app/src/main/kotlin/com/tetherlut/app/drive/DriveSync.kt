@@ -231,6 +231,8 @@ class DriveSync(
         // Không xét "Tự tải lên khi Lưu" ở đây: ảnh của share luôn được tải; công tắc chỉ quyết định ảnh còn lại.
         if (!online.value || !signedIn.value) {
             synchronized(lock) { publish() }
+            // Mất mạng: hàng đợi vẫn nằm trong máy; hẹn chạy nền khi có mạng lại (kể cả khi app đã tắt).
+            if (signedIn.value && pendingCount() > 0) scheduleBackground()
             return SyncOutcome.Idle
         }
         var done = 0

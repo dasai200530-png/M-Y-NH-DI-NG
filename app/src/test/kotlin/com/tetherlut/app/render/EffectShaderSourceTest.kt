@@ -17,12 +17,12 @@ class EffectShaderSourceTest {
     fun `khai bao uniform cho moi truong cua EffectSettings`() {
         val fields = listOf(
             "uGrain", "uVignette", "uLightLeak", "uBgBlur", "uBloom", "uHalation", "uBw", "uBwTone",
-            "uSplitAmount", "uSplitShadowHue", "uSplitHighlightHue",
+            "uSplitAmount", "uSplitShadowHue", "uSplitHighlightHue", "uClarity", "uDehaze",
         )
         val missing = fields.filterNot { frag.contains("uniform float $it;") }
         assertTrue("Thiếu uniform: $missing", missing.isEmpty())
-        // EffectSettings has exactly these 11 fields.
-        assertEquals(11, com.tetherlut.edit.effects.EffectSettings::class.java.declaredFields.count { it.name != "Companion" })
+        // EffectSettings has these 13 slider fields plus the list of local masks.
+        assertEquals(14, com.tetherlut.edit.effects.EffectSettings::class.java.declaredFields.count { it.name != "Companion" })
     }
 
     @Test
@@ -31,7 +31,8 @@ class EffectShaderSourceTest {
         assertTrue("Không tìm thấy void main()", body.isNotEmpty())
         val names = listOf(
             "uGrain", "uVignette", "uLightLeak", "uBgBlur", "uBloom", "uHalation", "uBw", "uBwTone",
-            "uSplitAmount", "uSplitShadowHue", "uSplitHighlightHue", "uOrigin", "uFull", "uSrc",
+            "uSplitAmount", "uSplitShadowHue", "uSplitHighlightHue", "uOrigin", "uFull", "uSrc", "uClarity", "uDehaze",
+            "uLowD", "uHasLocal", "uHasHaze",
         )
         val unused = names.filterNot { Regex("\\b$it\\b").containsMatchIn(body) }
         assertTrue("Uniform không dùng trong main(): $unused", unused.isEmpty())
@@ -41,8 +42,8 @@ class EffectShaderSourceTest {
     fun `co uOrigin uFull va cac mat phang ban nho`() {
         assertTrue(frag.contains("uniform ivec2 uOrigin;"))
         assertTrue(frag.contains("uniform ivec2 uFull;"))
-        for (n in listOf("uLowA", "uLowB", "uLowC")) assertTrue(frag.contains("uniform sampler2D $n;"))
-        for (n in listOf("uHasBg", "uHasBg2", "uHasBloom", "uHasHalo")) assertTrue(frag.contains("uniform int $n;"))
+        for (n in listOf("uLowA", "uLowB", "uLowC", "uLowD")) assertTrue(frag.contains("uniform sampler2D $n;"))
+        for (n in listOf("uHasBg", "uHasBg2", "uHasBloom", "uHasHalo", "uHasLocal", "uHasHaze")) assertTrue(frag.contains("uniform int $n;"))
     }
 
     @Test
@@ -71,5 +72,30 @@ class EffectShaderSourceTest {
         assertTrue(frag.contains("texelFetch(t, ivec2(x0, y0), 0)"))
         assertTrue(!Regex("\\btexture\\(").containsMatchIn(frag))
         assertTrue(frag.contains("- 0.5, 0.0, float(sz.x - 1)"))
+    }
+
+    @Test
+    fun `buoc 0 ro net va khu mo dung truoc buoc 1 va khong con bien kotlin`() {
+        val a = frag.indexOf("// Step 0a:")
+        val b = frag.indexOf("// Step 0b:")
+        val one = frag.indexOf("// Step 1:")
+        assertTrue(a in 0 until b && b < one)
+        assertTrue(!frag.contains("\${"))
+        assertTrue(frag.contains("${com.tetherlut.edit.effects.EffectMath.DEHAZE_GAIN} * sHaze"))
+    }
+
+    @Test
+    fun `buoc 0c chinh cuc bo nam giua khu mo va xoa phong`() {
+        val b = frag.indexOf("// Step 0b:")
+        val c = frag.indexOf("// Step 0c:")
+        val one = frag.indexOf("// Step 1:")
+        assertTrue(b in 0 until c && c < one)
+        for (u in listOf(
+            "uniform int uLocalCount;", "uniform int uLocalKind[4];", "uniform vec4 uLocalGeom[4];",
+            "uniform float uLocalFeather[4];", "uniform int uLocalInvert[4];", "uniform vec4 uLocalAdj[4];",
+        )) assertTrue(u, frag.contains(u))
+        assertEquals(4, com.tetherlut.edit.effects.LocalMath.MAX_LOCALS)
+        assertTrue(frag.indexOf("float localWeight(") < frag.indexOf("void main()"))
+        assertTrue(frag.indexOf("vec3 localApply(") < frag.indexOf("void main()"))
     }
 }

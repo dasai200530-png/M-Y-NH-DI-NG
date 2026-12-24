@@ -313,6 +313,11 @@ class TetherApp : Application() {
         CollageExporter(this, templates, photoRenderer, logos, settings, store, { luts.entries }, { sid, pid -> analysis.cachedKey(sid, pid) }, ::log)
     }
 
+    /** Kho mẫu video (dựng sẵn + mẫu người dùng tự tạo/nhập). */
+    val videoTemplates: com.tetherlut.app.video.VideoTemplateStore by lazy {
+        com.tetherlut.app.video.VideoTemplateStore(filesDir, ::log)
+    }
+
     /** Thư mục tạm của video (`cache/video/`): job đang dựng và nhạc đã chọn. */
     val videoCache: VideoCache by lazy { VideoCache(File(cacheDir, "video")) }
 

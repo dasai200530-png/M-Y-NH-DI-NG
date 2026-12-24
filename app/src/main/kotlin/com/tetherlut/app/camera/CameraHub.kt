@@ -76,6 +76,15 @@ class CameraHub(
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
+    // Đã từng kết nối được từ lần cắm gần nhất: để báo "vừa rút cáp" khác với "chưa cắm".
+    private val _wasConnected = MutableStateFlow(false)
+    val wasConnected: StateFlow<Boolean> = _wasConnected.asStateFlow()
+
+    /** Ẩn cảnh báo "mất kết nối" (người dùng rút cáp có chủ ý). */
+    fun dismissUnplugged() {
+        _wasConnected.value = false
+    }
+
     private val connector = UsbCameraConnector(
         context = context,
         onReady = { transport, vendorId ->
@@ -109,6 +118,7 @@ class CameraHub(
                 }
                 previous = s
                 _lastError.value = sticky.onState(s)
+                if (s is CameraState.Connected || s is CameraState.Receiving) _wasConnected.value = true
                 // UsbCameraConnector bị giới hạn ở main thread.
                 if (s is CameraState.Error) withContext(Dispatchers.Main) { connector.release() }
             }

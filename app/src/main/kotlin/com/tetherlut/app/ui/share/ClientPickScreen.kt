@@ -20,6 +20,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,9 +75,11 @@ fun ClientPickScreen(
 
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     LaunchedEffect(Unit) { vm.created.collect { onCreated(vm.sessionId, it) } }
+    val pickableKeys = session?.let { ClientPickLogic.pickable(it) }.orEmpty()
+    LaunchedEffect(pickableKeys) { vm.selectAllIfUntouched(pickableKeys) }
 
     val s = session
-    val keys = s?.let { ClientPickLogic.pickable(it) }.orEmpty()
+    val keys = pickableKeys
     val chosen = keys.count { it in selected }
     val reason = ClientPickLogic.createDisabledReason(online, signedIn, chosen)
 
@@ -96,33 +103,65 @@ fun ClientPickScreen(
             )
         },
         bottomBar = {
-            Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val files = s?.let { ClientPickLogic.savedUris(it, keys.filter { k -> k in selected }) }.orEmpty()
+            Column(
+                Modifier.fillMaxWidth().padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 reason?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
+                    Text("QR: $it", style = MaterialTheme.typography.bodySmall)
                 }
                 Button(
                     onClick = { vm.create(keys) },
                     enabled = reason == null && !creating,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
                 ) {
                     if (creating) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text(stringResource(R.string.share_creating), modifier = Modifier.padding(start = 8.dp))
                     } else {
-                        Text(stringResource(R.string.share_create, chosen))
+                        Icon(Icons.Filled.QrCode2, contentDescription = null)
+                        Text(" " + stringResource(R.string.share_create, chosen), fontSize = 17.sp)
                     }
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { SendIntents.sendFiles(context, app, files, ClientPickLogic.ZALO_PACKAGE) },
+                        enabled = files.isNotEmpty() && !creating,
+                        modifier = Modifier.weight(1f).height(52.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                        Text(" Zalo", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = { SendIntents.sendFiles(context, app, files, null) },
+                        enabled = files.isNotEmpty() && !creating,
+                        modifier = Modifier.weight(1f).height(52.dp),
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null)
+                        Text(" Gửi gần", maxLines = 1)
+                    }
+                }
+                Text(
+                    "Zalo và Gửi gần gửi thẳng file gốc, không cần mạng cho Drive. Trong Zalo chọn gửi dạng File để giữ ảnh HD.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
     ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+        if (s != null) ClientContactRow(app, s.id, s.clientPhone)
+        ExportOptionsRow(app)
         if (s == null || keys.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.share_pick_empty))
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(104.dp),
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -139,6 +178,7 @@ fun ClientPickScreen(
                     )
                 }
             }
+        }
         }
     }
 }

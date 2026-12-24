@@ -15,6 +15,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -84,6 +93,12 @@ fun QrScreen(app: TetherApp, sessionId: String, shareId: String, onDone: () -> U
         }
         Text(stringResource(R.string.share_scan), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.share_progress, copied, total, ClientPickLogic.itemNoun(share.itemKeys)), style = MaterialTheme.typography.titleMedium)
+        if (total > 0 && copied < total) {
+            LinearProgressIndicator(
+                progress = { copied.toFloat() / total },
+                modifier = Modifier.fillMaxWidth(0.7f).padding(vertical = 6.dp),
+            )
+        }
         problem?.let {
             Text(
                 stringResource(R.string.share_problem, it),
@@ -91,15 +106,49 @@ fun QrScreen(app: TetherApp, sessionId: String, shareId: String, onDone: () -> U
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        Text(stringResource(R.string.share_expires, days), style = MaterialTheme.typography.bodyMedium)
+        val left = ClientPickLogic.daysLeft(share, System.currentTimeMillis(), days)
+        Text(stringResource(R.string.share_expires, left), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("link", link))
-                Toast.makeText(context, R.string.share_link_copied, Toast.LENGTH_SHORT).show()
-            }) { Text(stringResource(R.string.share_copy_link)) }
-            Button(onClick = onDone) { Text(stringResource(R.string.share_done)) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { SendIntents.sendText(context, app, link, ClientPickLogic.ZALO_PACKAGE) },
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                Text(" Zalo", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("link", link))
+                    Toast.makeText(context, R.string.share_link_copied, Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                Text(" Copy link", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { SendIntents.sendText(context, app, link, null) },
+                modifier = Modifier.weight(1f).height(52.dp),
+            ) {
+                Icon(Icons.Filled.Share, contentDescription = null)
+                Text(" Khác", maxLines = 1)
+            }
         }
+        val sessions by app.repository.sessions.collectAsState()
+        val phone = sessions.firstOrNull { it.id == sessionId }?.clientPhone
+        if (phone != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { openSms(context, app, phone, link) },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Icon(Icons.Filled.Sms, contentDescription = null)
+                Text(" Nhắn link cho ${ClientContact.pretty(phone)}", maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.share_done)) }
     }
 }

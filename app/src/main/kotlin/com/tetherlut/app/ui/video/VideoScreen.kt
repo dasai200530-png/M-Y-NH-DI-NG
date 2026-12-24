@@ -1,5 +1,20 @@
 package com.tetherlut.app.ui.video
 
+import com.tetherlut.app.ui.common.ButtonIcon
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.tetherlut.edit.video.template.TemplateRules
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -75,6 +90,31 @@ import com.tetherlut.edit.video.VideoDuration
 import com.tetherlut.edit.video.VideoSpec
 import com.tetherlut.edit.video.VideoStyle
 
+/** Gửi video sang CapCut để làm tiếp (bản quốc tế, rồi bản Trung Quốc); không có thì cho chọn app. */
+internal fun openInCapCut(context: Context, clip: VideoClip) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "video/mp4"
+        putExtra(Intent.EXTRA_STREAM, Uri.parse(clip.saved.uri))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    for (pkg in listOf("com.lemon.lvoverseas", "com.lemon.lv")) {
+        try {
+            context.startActivity(Intent(send).setPackage(pkg))
+            return
+        } catch (e: ActivityNotFoundException) {
+            // thử gói tiếp theo
+        } catch (e: SecurityException) {
+            // thử gói tiếp theo
+        }
+    }
+    Toast.makeText(context, R.string.video_capcut_missing, Toast.LENGTH_LONG).show()
+    try {
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.video_capcut)))
+    } catch (e: Exception) {
+        Toast.makeText(context, R.string.video_no_viewer, Toast.LENGTH_LONG).show()
+    }
+}
+
 /** Mở video đã lưu trong thư viện bằng ứng dụng xem video của máy. */
 internal fun openVideo(context: Context, clip: VideoClip) {
     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -97,8 +137,12 @@ fun VideoScreen(
     app: TetherApp,
     onBack: () -> Unit,
     onOpenQr: (sessionId: String, shareId: String) -> Unit,
+    onManageTemplates: () -> Unit = {},
     vm: VideoViewModel = viewModel(),
 ) {
+    val templates by vm.templates.collectAsState()
+    val templateId by vm.templateId.collectAsState()
+    var showPreview by remember { mutableStateOf(false) }
     val session by vm.session.collectAsState()
     val collageKeys by vm.collageKeys.collectAsState()
     val state by vm.state.collectAsState()
@@ -127,19 +171,38 @@ fun VideoScreen(
     val keys = s?.let { ClientPickLogic.pickable(it) }.orEmpty()
     val running = state is VideoState.Running
     val count = selection.count { it in keys }
-    val totalMs = userLength ?: VideoDuration.defaultMs(count, style)
+    val template = templates.firstOrNull { it.id == templateId }
+    val totalMs = if (template != null) {
+        VideoUiLogic.templateEstimateMs(template, count)
+    } else {
+        userLength ?: VideoDuration.defaultMs(count, style)
+    }
     val selfChecking = com.tetherlut.app.video.VideoSelfCheck.active.collectAsState().value
-    val reason = VideoUiLogic.createDisabledReason(count, running, musicLoading, selfChecking)
+    val reason = VideoUiLogic.createDisabledReason(count, running, musicLoading, selfChecking, template)
 
     // Android 13+: xin quyền thông báo trước khi dựng; bị từ chối vẫn dựng (dịch vụ nền vẫn chạy).
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (!vm.create(keys)) Toast.makeText(context, "Đang dựng một video khác", Toast.LENGTH_SHORT).show()
     }
+    // Android 9 (API 28): lưu vào Movies cần quyền ghi bộ nhớ; xin ngay khi bấm Tạo, giống nút Lưu ảnh.
+    val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            app.log("UI: không được cấp quyền ghi bộ nhớ để lưu video")
+            Toast.makeText(context, R.string.video_save_permission_denied, Toast.LENGTH_LONG).show()
+        } else if (!vm.create(keys)) {
+            Toast.makeText(context, "Đang dựng một video khác", Toast.LENGTH_SHORT).show()
+        }
+    }
     val startCreate = {
         val needAsk = Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
-        if (needAsk) {
+        val needStorage = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needStorage) {
+            storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else if (needAsk) {
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else if (!vm.create(keys)) {
             Toast.makeText(context, "Đang dựng một video khác", Toast.LENGTH_SHORT).show()
@@ -196,19 +259,67 @@ fun VideoScreen(
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.video_style_title), style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VideoStyle.entries.forEach { st ->
-                            FilterChip(selected = st == style, onClick = { vm.setStyle(st) }, label = { Text(st.labelVi) })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.vt_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onManageTemplates, enabled = !running) {
+                            ButtonIcon(Icons.Filled.Dashboard)
+                            Text(stringResource(R.string.vt_manage))
                         }
                     }
-                    Text(stringResource(R.string.video_length, totalMs / 1000), style = MaterialTheme.typography.titleSmall)
-                    Slider(
-                        value = totalMs / 1000f,
-                        onValueChange = { vm.setLengthSeconds(it) },
-                        valueRange = (VideoSpec.MIN_MS / 1000f)..(VideoSpec.MAX_MS / 1000f),
-                        steps = (VideoSpec.MAX_MS - VideoSpec.MIN_MS) / 1000 - 1,
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = template == null,
+                            onClick = { vm.setTemplate(null) },
+                            label = { Text(stringResource(R.string.vt_auto)) },
+                        )
+                        templates.forEach { t ->
+                            FilterChip(selected = t.id == templateId, onClick = { vm.setTemplate(t.id) }, label = { Text(t.name) })
+                        }
+                    }
+                    if (template == null) {
+                        Text(stringResource(R.string.video_style_title), style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            VideoStyle.entries.forEach { st ->
+                                FilterChip(selected = st == style, onClick = { vm.setStyle(st) }, label = { Text(st.labelVi) })
+                            }
+                        }
+                        Text(stringResource(R.string.video_length, totalMs / 1000), style = MaterialTheme.typography.titleSmall)
+                        Slider(
+                            value = totalMs / 1000f,
+                            onValueChange = { vm.setLengthSeconds(it) },
+                            valueRange = (VideoSpec.MIN_MS / 1000f)..(VideoSpec.MAX_MS / 1000f),
+                            steps = (VideoSpec.MAX_MS - VideoSpec.MIN_MS) / 1000 - 1,
+                        )
+                    } else {
+                        val plan = TemplateRules.plan(template, count)
+                        Text(
+                            stringResource(
+                                R.string.vt_info, template.slots.size, plan.photoMs / 1000, template.transition.labelVi,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (template.intro != null || template.outro != null) {
+                            Text(stringResource(R.string.vt_has_clips), style = MaterialTheme.typography.bodySmall)
+                        }
+                        plan.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        OutlinedButton(onClick = { showPreview = true }, enabled = plan.slots.isNotEmpty()) {
+                            ButtonIcon(Icons.Filled.Visibility)
+                            Text(stringResource(R.string.vt_preview))
+                        }
+                        if (template.music != null && music == null) {
+                            Text(
+                                stringResource(R.string.vt_template_music, template.musicName ?: template.music.orEmpty()),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                     MusicSection(
                         music = music,
                         musicStartMs = musicStart,
@@ -242,14 +353,27 @@ fun VideoScreen(
                         onView = { clip -> openVideo(context, clip) },
                         onQr = { clip -> vm.createShare(clip.id) },
                         onAck = vm::acknowledge,
+                        onCapCut = { clip -> openInCapCut(context, clip) },
                     )
                     reason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     Button(onClick = startCreate, enabled = reason == null, modifier = Modifier.fillMaxWidth()) {
+                        ButtonIcon(Icons.Filled.Movie)
                         Text(stringResource(R.string.video_create, count))
                     }
                 }
             }
         }
+    }
+    val pt = template
+    if (showPreview && pt != null && s != null) {
+        TemplatePreviewDialog(
+            app = app,
+            session = s,
+            keys = selection.filter { it in keys },
+            collageKeys = collageKeys,
+            template = pt,
+            onDismiss = { showPreview = false },
+        )
     }
 }
 
@@ -268,8 +392,14 @@ private fun MusicSection(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.video_music_title), style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onPick, enabled = !loading && !locked) { Text(stringResource(R.string.video_music_pick)) }
-            TextButton(onClick = onNone, enabled = music != null && !loading && !locked) { Text(stringResource(R.string.video_music_none)) }
+            OutlinedButton(onClick = onPick, enabled = !loading && !locked) {
+                ButtonIcon(Icons.Filled.MusicNote)
+                Text(stringResource(R.string.video_music_pick))
+            }
+            TextButton(onClick = onNone, enabled = music != null && !loading && !locked) {
+                ButtonIcon(Icons.Filled.MusicOff)
+                Text(stringResource(R.string.video_music_none))
+            }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -309,6 +439,7 @@ private fun StatusSection(
     onView: (VideoClip) -> Unit,
     onQr: (VideoClip) -> Unit,
     onAck: () -> Unit,
+    onCapCut: (VideoClip) -> Unit,
 ) {
     when (state) {
         is VideoState.Running -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -327,11 +458,19 @@ private fun StatusSection(
                 if (state.skipped > 0) Text(stringResource(R.string.video_skipped, state.skipped))
                 qrReason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onView(state.clip) }) { Text(stringResource(R.string.video_view)) }
+                    OutlinedButton(onClick = { onView(state.clip) }) {
+                        ButtonIcon(Icons.Filled.PlayArrow)
+                        Text(stringResource(R.string.video_view))
+                    }
                     OutlinedButton(onClick = { onQr(state.clip) }, enabled = qrReason == null && !creatingShare) {
+                        ButtonIcon(Icons.Filled.QrCode2)
                         Text(stringResource(R.string.video_qr))
                     }
                     TextButton(onClick = onAck) { Text(stringResource(R.string.video_finish)) }
+                }
+                OutlinedButton(onClick = { onCapCut(state.clip) }) {
+                    ButtonIcon(Icons.Filled.Share)
+                    Text(stringResource(R.string.video_capcut))
                 }
             }
         }

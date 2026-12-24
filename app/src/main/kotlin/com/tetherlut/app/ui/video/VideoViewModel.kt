@@ -21,6 +21,8 @@ import com.tetherlut.edit.video.VideoDuration
 import com.tetherlut.edit.video.VideoPicks
 import com.tetherlut.edit.video.VideoSpec
 import com.tetherlut.edit.video.VideoStyle
+import com.tetherlut.edit.video.template.BuiltInTemplates
+import com.tetherlut.edit.video.template.VideoTemplate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +76,22 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
 
     private val _preselectTrimmed = MutableStateFlow(false)
     val preselectTrimmed: StateFlow<Boolean> = _preselectTrimmed.asStateFlow()
+
+    /** Danh sách mẫu video (dựng sẵn + của người dùng), cập nhật khi kho mẫu đổi. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val templates: StateFlow<List<VideoTemplate>> = app.videoTemplates.revision
+        .mapLatest { runCatching { app.videoTemplates.list() }.getOrDefault(BuiltInTemplates.all) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BuiltInTemplates.all)
+
+    /** Mẫu đang chọn; null = kiểu tự động. */
+    private val _templateId = MutableStateFlow<String?>(null)
+    val templateId: StateFlow<String?> = _templateId.asStateFlow()
+
+    fun setTemplate(id: String?) {
+        _templateId.value = id
+    }
+
+    fun selectedTemplate(): VideoTemplate? = _templateId.value?.let { id -> templates.value.firstOrNull { it.id == id } }
 
     private val _style = MutableStateFlow(VideoStyle.NHE_NHANG)
     val style: StateFlow<VideoStyle> = _style.asStateFlow()
@@ -230,17 +248,26 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
 
     /** Bắt đầu dựng; false khi đang có video khác. */
     fun create(pickable: List<String>): Boolean {
-        val keys = _selection.value.filter { it in pickable }
-        if (VideoDuration.countProblem(keys.size) != null) return false
+        val template = selectedTemplate()
+        val picked = _selection.value.filter { it in pickable }
+        val keys = if (template != null) picked.take(template.slots.size) else picked
+        if (VideoUiLogic.createDisabledReason(keys.size, false, false, false, template) != null) return false
         val style = _style.value
-        val totalMs = _userLengthMs.value ?: VideoDuration.defaultMs(keys.size, style)
+        val totalMs = if (template != null) {
+            VideoUiLogic.templateEstimateMs(template, keys.size)
+        } else {
+            _userLengthMs.value ?: VideoDuration.defaultMs(keys.size, style)
+        }
         val m = _music.value
         val choice = m?.let {
             val plan = MusicPlan.of(it.durationMs * 1000, _musicStartMs.value * 1000, totalMs * 1000L)
             MusicChoice(it.file, it.displayName, it.durationMs * 1000, plan.startUs)
         }
-        val ok = app.video.start(VideoRequest(sessionId, keys, style, totalMs, choice, _withLogo.value && currentLogoSwitch().first))
-        if (ok) app.log("UI: dựng video ${keys.size} ảnh, ${totalMs / 1000}s, ${style.name}, nhạc=${choice != null}")
+        val ok = app.video.start(
+            VideoRequest(sessionId, keys, style, totalMs, choice, _withLogo.value && currentLogoSwitch().first, template?.id),
+        )
+        val kind = template?.let { "mẫu ${it.id}" } ?: style.name
+        if (ok) app.log("UI: dựng video ${keys.size} ảnh, ${totalMs / 1000}s, $kind, nhạc=${choice != null}")
         return ok
     }
 
