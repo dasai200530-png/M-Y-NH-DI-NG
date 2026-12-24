@@ -25,6 +25,18 @@ class GeminiClient(
     private val apiKey: () -> String?,
     private val onRequestSent: () -> Unit,
 ) {
+    /** Thử khóa và model bằng một câu chữ ngắn (không gửi ảnh). Ném [GeminiError] nếu không dùng được. */
+    suspend fun ping(model: String) {
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                add(buildJsonObject {
+                    putJsonArray("parts") { add(textPart("Reply with OK.")) }
+                })
+            }
+        }
+        call(model, body, SUGGEST_TIMEOUT_MS)
+    }
+
     suspend fun generateJson(model: String, prompt: String, jpeg: ByteArray): String {
         val body = buildJsonObject {
             putJsonArray("contents") {
@@ -97,7 +109,8 @@ class GeminiClient(
             in 200..299 -> Unit
             401, 403 -> throw GeminiError.InvalidKey()
             400 -> throw if (resp.body.contains("API_KEY_INVALID")) GeminiError.InvalidKey() else GeminiError.BadResponse("HTTP 400")
-            429 -> throw GeminiError.Quota()
+            404 -> throw GeminiError.ModelUnavailable(model)
+            429 -> throw GeminiError.Quota(needsBilling = ZERO_LIMIT.containsMatchIn(resp.body))
             in 500..599 -> throw GeminiError.Server(resp.code)
             else -> throw GeminiError.BadResponse("HTTP ${resp.code}")
         }
@@ -146,6 +159,9 @@ class GeminiClient(
 
     companion object {
         const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+
+        /** Thông báo 429 của Google khi model không có hạn mức miễn phí ("limit: 0"). */
+        private val ZERO_LIMIT = Regex("""limit:\s*0\b""")
         const val SUGGEST_TIMEOUT_MS = 60_000
         const val IMAGE_TIMEOUT_MS = 120_000
         private val BLOCKING_FINISH = setOf("SAFETY", "PROHIBITED_CONTENT", "IMAGE_SAFETY", "BLOCKLIST", "RECITATION")

@@ -155,4 +155,32 @@ class UploadPlannerTest {
         val jobs = UploadPlanner.plan(s, st(shares = listOf(share)), 0, windowStartMs = 500)
         assertEquals(listOf("p:old", "p:edge", "p:new"), uploadKeys(jobs))
     }
+
+    private fun withVideo(s: Session, savedAt: Long) = s.copy(
+        videos = listOf(
+            com.tetherlut.edit.session.VideoClip(
+                "v1", 0, "Lan_video_20261213_101500.mp4", 15_000, com.tetherlut.edit.video.VideoStyle.NHE_NHANG,
+                listOf("p:a"), withMusic = false, withLogo = false, saved = SavedInfo("content://v/v1", "rk", savedAt),
+            ),
+        ),
+    )
+
+    @Test
+    fun savedVideoUploadsWithItsFileName() {
+        val s = withVideo(session(emptyList()), 10)
+        val jobs = UploadPlanner.plan(s, null, 1000)
+        assertEquals(
+            DriveJob.Upload("s1", "v:v1", "content://v/v1", "Lan_video_20261213_101500.mp4", 10, null),
+            jobs.filterIsInstance<DriveJob.Upload>().single(),
+        )
+    }
+
+    @Test
+    fun videoWithAutoUploadOffUploadsOnlyInUnfinishedShare() {
+        val s = withVideo(session(emptyList()), 10)
+        assertEquals(emptyList(), UploadPlanner.plan(s, st(), 0, autoUpload = false))
+        val share = DriveShare("sh", "fo", "l", 0, listOf("v:v1"))
+        val jobs = UploadPlanner.plan(s, st(shares = listOf(share)), 0, autoUpload = false)
+        assertEquals(listOf("v:v1"), uploadKeys(jobs))
+    }
 }

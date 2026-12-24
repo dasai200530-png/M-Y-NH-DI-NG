@@ -93,7 +93,7 @@ class EditorLogicTest {
     fun `tieu de theo bac`() {
         assertEquals("Ảnh 3/3 · Cảnh 2", EditorLogic.title(session, EditTarget.PHOTO, "p3"))
         assertEquals("Sửa cảnh: Hồ Tây", EditorLogic.title(session, EditTarget.SCENE, "p2"))
-        assertEquals("Sửa công thức buổi", EditorLogic.title(session, EditTarget.SESSION, "p2"))
+        assertEquals("Sửa combo cả buổi", EditorLogic.title(session, EditTarget.SESSION, "p2"))
     }
 
     @Test

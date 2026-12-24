@@ -6,6 +6,7 @@ import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.beauty.BeautyMath
 import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.beauty.BeautyPlanner
 import com.tetherlut.edit.beauty.LegRemap
 import com.tetherlut.edit.beauty.Vec2
 import com.tetherlut.edit.session.SessionOps
@@ -88,13 +89,13 @@ data class ViewTransform(
 object BrushLogic {
     /** Cỡ cọ trên màn hình (dp) ở hai đầu thanh "Cỡ cọ". */
     const val MIN_RADIUS_DP = 8f
-    const val MAX_RADIUS_DP = 64f
+    const val MAX_RADIUS_DP = 48f
 
     /** Chấm khôi phục cách nhau `r / 2` dọc nét kéo. */
     private const val RESTORE_SPACING = 0.5f
 
-    /** Kẹp độ dời nét đẩy: |V| <= 0.8 R (công thức 6). */
-    const val PUSH_CLAMP = 0.8f
+    /** Kẹp độ dời nét đẩy: |V| <= 0.5 R (công thức 6), như BeautyPlanner. */
+    const val PUSH_CLAMP = BeautyPlanner.PUSH_CLAMP
 
     const val PUSH_FULL_MESSAGE = "Đã dùng hết 64 nét cọ đẩy – hãy hoàn tác bớt"
     const val RESTORES_FULL_MESSAGE = "Đã đủ 256 chấm khôi phục – hãy hoàn tác bớt"
@@ -127,11 +128,11 @@ object BrushLogic {
         if (legs == null || imageH <= 0) p else Vec2(p.x, BeautyMath.legInverse(p.y, legs, imageH))
 
     /** Khi tô vùng xóa, ảnh xem trước bỏ kế hoạch làm đẹp (nét đỏ nằm trên toạ độ gốc mà InpaintRunner dùng). */
-    fun previewBeauty(plan: BeautyPlan?, tool: BrushTool?): BeautyPlan? = if (tool == BrushTool.ERASE) null else plan
+    fun previewBeauty(plan: BeautyPlan?, tool: BrushTool?): BeautyPlan? = if (tool?.masks == true) null else plan
 
     /**
      * Một nét đẩy từ [startScreen] tới [endScreen] (px của ảnh [imageW]x[imageH]) với bán kính [rPx] (px ảnh): tâm chuẩn hóa theo
-     * (W,H), r và V theo cạnh dài, |V| kẹp ở 0.8 R. Không dời (hoặc đầu vào lỗi) → null.
+     * (W,H), r và V theo cạnh dài, |V| kẹp ở PUSH_CLAMP R. Không dời (hoặc đầu vào lỗi) → null.
      */
     fun pushStroke(startScreen: Vec2, endScreen: Vec2, rPx: Float, imageW: Int, imageH: Int, legs: LegRemap? = null): PushStroke? {
         if (imageW <= 0 || imageH <= 0 || !(rPx > 0f) || !rPx.isFinite()) return null

@@ -1,5 +1,7 @@
 package com.tetherlut.edit
 
+import com.tetherlut.edit.crop.PhotoCrop
+import com.tetherlut.edit.effects.LocalMask
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -36,6 +38,8 @@ enum class Adjust(
     ARM_SLIM(0f, 100f, 0f, "Thon tay", AdjustGroup.BEAUTY, BeautyScope.PERSON),
     LEG_LENGTHEN(0f, 100f, 0f, "Kéo chân", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
     CLOTHES_SMOOTH(0f, 100f, 0f, "Là phẳng áo", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
+    TEETH_WHITEN(0f, 100f, 0f, "Trắng răng", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    EYE_BRIGHTEN(0f, 100f, 0f, "Sáng mắt", AdjustGroup.BEAUTY, BeautyScope.FACE),
     GRAIN(0f, 100f, 0f, "Hạt film", AdjustGroup.EFFECT),
     VIGNETTE(-100f, 100f, 0f, "Tối góc", AdjustGroup.EFFECT),
     LIGHT_LEAK(0f, 100f, 0f, "Lóa sáng", AdjustGroup.EFFECT),
@@ -47,10 +51,40 @@ enum class Adjust(
     SPLIT_AMOUNT(0f, 100f, 0f, "Tách tông", AdjustGroup.EFFECT),
     SPLIT_SHADOW_HUE(0f, 360f, 210f, "Màu vùng tối", AdjustGroup.EFFECT),
     SPLIT_HIGHLIGHT_HUE(0f, 360f, 40f, "Màu vùng sáng", AdjustGroup.EFFECT),
+    CLARITY(-100f, 100f, 0f, "Rõ nét", AdjustGroup.EFFECT),
+    DEHAZE(-100f, 100f, 0f, "Khử mờ", AdjustGroup.EFFECT),
+    // HSL theo 8 dải màu (nhóm COLOR, cùng pipeline màu; giao diện hiện riêng ở mục HSL).
+    HSL_RED_HUE(-100f, 100f, 0f, "Đỏ · Sắc độ"),
+    HSL_RED_SAT(-100f, 100f, 0f, "Đỏ · Bão hòa"),
+    HSL_RED_LUM(-100f, 100f, 0f, "Đỏ · Độ sáng"),
+    HSL_ORANGE_HUE(-100f, 100f, 0f, "Cam · Sắc độ"),
+    HSL_ORANGE_SAT(-100f, 100f, 0f, "Cam · Bão hòa"),
+    HSL_ORANGE_LUM(-100f, 100f, 0f, "Cam · Độ sáng"),
+    HSL_YELLOW_HUE(-100f, 100f, 0f, "Vàng · Sắc độ"),
+    HSL_YELLOW_SAT(-100f, 100f, 0f, "Vàng · Bão hòa"),
+    HSL_YELLOW_LUM(-100f, 100f, 0f, "Vàng · Độ sáng"),
+    HSL_GREEN_HUE(-100f, 100f, 0f, "Xanh lá · Sắc độ"),
+    HSL_GREEN_SAT(-100f, 100f, 0f, "Xanh lá · Bão hòa"),
+    HSL_GREEN_LUM(-100f, 100f, 0f, "Xanh lá · Độ sáng"),
+    HSL_AQUA_HUE(-100f, 100f, 0f, "Xanh ngọc · Sắc độ"),
+    HSL_AQUA_SAT(-100f, 100f, 0f, "Xanh ngọc · Bão hòa"),
+    HSL_AQUA_LUM(-100f, 100f, 0f, "Xanh ngọc · Độ sáng"),
+    HSL_BLUE_HUE(-100f, 100f, 0f, "Xanh dương · Sắc độ"),
+    HSL_BLUE_SAT(-100f, 100f, 0f, "Xanh dương · Bão hòa"),
+    HSL_BLUE_LUM(-100f, 100f, 0f, "Xanh dương · Độ sáng"),
+    HSL_PURPLE_HUE(-100f, 100f, 0f, "Tím · Sắc độ"),
+    HSL_PURPLE_SAT(-100f, 100f, 0f, "Tím · Bão hòa"),
+    HSL_PURPLE_LUM(-100f, 100f, 0f, "Tím · Độ sáng"),
+    HSL_MAGENTA_HUE(-100f, 100f, 0f, "Hồng · Sắc độ"),
+    HSL_MAGENTA_SAT(-100f, 100f, 0f, "Hồng · Bão hòa"),
+    HSL_MAGENTA_LUM(-100f, 100f, 0f, "Hồng · Độ sáng"),
     ;
 
     companion object {
         val color: List<Adjust> = entries.filter { it.group == AdjustGroup.COLOR }
+        val hsl: List<Adjust> = entries.filter { it.name.startsWith("HSL_") }
+        /** Thanh chỉnh màu cơ bản (không gồm HSL). */
+        val basicColor: List<Adjust> = color.filter { !it.name.startsWith("HSL_") }
         val beauty: List<Adjust> = entries.filter { it.group == AdjustGroup.BEAUTY }
         val effects: List<Adjust> = entries.filter { it.group == AdjustGroup.EFFECT }
     }
@@ -93,6 +127,10 @@ data class EditLayer(
     val pushes: List<PushStroke> = emptyList(),
     val restores: List<RestoreDot> = emptyList(),
     val patches: List<PatchRef> = emptyList(),
+    /** Cắt và xoay thẳng; chỉ có nghĩa ở bậc ảnh (như nét đẩy). */
+    val crop: PhotoCrop? = null,
+    /** Vùng chỉnh cục bộ (tối đa 4); chỉ có nghĩa ở bậc ảnh. */
+    val locals: List<LocalMask> = emptyList(),
 ) {
     fun with(adjust: Adjust, value: Float): EditLayer =
         if (value.isNaN()) this else copy(values = values + (adjust to value.coerceIn(adjust.min, adjust.max)))
@@ -133,7 +171,7 @@ data class EditLayer(
 
     val isEmpty: Boolean
         get() = lutId == null && values.isEmpty() && faces.isEmpty() && people.isEmpty() && legStart == null &&
-            pushes.isEmpty() && restores.isEmpty() && patches.isEmpty()
+            pushes.isEmpty() && restores.isEmpty() && patches.isEmpty() && crop == null && locals.isEmpty()
 }
 
 data class EditParams(
@@ -145,7 +183,12 @@ data class EditParams(
     val pushes: List<PushStroke> = emptyList(),
     val restores: List<RestoreDot> = emptyList(),
     val patches: List<PatchRef> = emptyList(),
+    val crop: PhotoCrop? = null,
+    val locals: List<LocalMask> = emptyList(),
 ) {
+    /** Có cắt hoặc xoay thật (khung khác cả ảnh hoặc góc khác 0). */
+    val activeCrop: PhotoCrop? get() = crop?.takeUnless { it.isIdentity }
+
     operator fun get(a: Adjust): Float = values[a] ?: a.default
 
     fun forFace(face: Int, a: Adjust): Float = faces[face]?.get(a) ?: get(a)
@@ -182,6 +225,7 @@ fun resolve(vararg layers: EditLayer): EditParams {
     return EditParams(
         lutId, values, faces, people, legStart,
         photo?.pushes ?: emptyList(), photo?.restores ?: emptyList(), photo?.patches ?: emptyList(),
+        photo?.crop, photo?.locals ?: emptyList(),
     )
 }
 

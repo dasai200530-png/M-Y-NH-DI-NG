@@ -20,16 +20,30 @@
     <button id="pin-go" class="btn primary" type="submit">Vào</button>
   </form>
   <p id="pin-error" class="error" hidden></p>
+  <p class="hint pin-tip">Thợ ảnh: vào xong nhớ ghim màn hình để khách không thoát khỏi trang.</p>
 </section>
 
 <main id="gallery-screen" class="screen" hidden>
+  <header id="top">
+    <span id="title">Ảnh của bạn</span>
+    <span id="hint-top">Chạm ảnh để xem lớn, chạm ✓ để chọn</span>
+  </header>
   <p id="empty" class="empty" hidden></p>
   <div id="grid"></div>
   <footer id="bar">
-    <span id="count">Đã chọn 0 ảnh</span>
-    <button id="take" class="btn primary" type="button" disabled>Lấy ảnh (0)</button>
+    <div id="bar-left">
+      <span id="count">Đã chọn 0 ảnh</span>
+      <button id="all" class="btn" type="button">Chọn hết</button>
+    </div>
+    <button id="take" class="btn primary" type="button" disabled>Chọn ảnh để lấy</button>
   </footer>
 </main>
+
+<div id="slideshow" hidden>
+  <img id="ss-a" class="ss-img" alt="">
+  <img id="ss-b" class="ss-img" alt="">
+  <p id="ss-hint">Chạm vào màn hình để chọn ảnh</p>
+</div>
 
 <div id="viewer" hidden>
   <button id="v-close" class="btn" type="button">Đóng</button>

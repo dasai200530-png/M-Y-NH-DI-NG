@@ -103,7 +103,7 @@ object SessionOps {
     /**
      * Moves the photo's own values and LUT up into its scene layer (photo layer overrides). Per-face overrides stay
      * on the photo (face indices only mean something within one photo), so a photo with them stays edited. The same
-     * holds for per-person values, legStart (R8) and for push strokes, restore dots and patches.
+     * holds for per-person values, legStart (R8), push strokes, restore dots, patches, the crop and local masks.
      */
     fun applyPhotoToScene(s: Session, photoId: String): Session {
         val p = s.photos.getValue(photoId)
@@ -123,6 +123,8 @@ object SessionOps {
                     pushes = p.layer.pushes,
                     restores = p.layer.restores,
                     patches = p.layer.patches,
+                    crop = p.layer.crop,       // khung cắt và vùng chỉnh cục bộ là của riêng tấm ảnh
+                    locals = p.layer.locals,
                 ),
             )),
         )
@@ -178,6 +180,11 @@ object SessionOps {
         s.copy(collages = s.collages.map { if (it.id == id) change(it) else it })
 
     fun removeCollage(s: Session, id: String): Session = s.copy(collages = s.collages.filter { it.id != id })
+
+    fun addVideo(s: Session, v: VideoClip): Session = s.copy(videos = s.videos + v)
+
+    /** Removes the entry only; the gallery file stays. */
+    fun removeVideo(s: Session, id: String): Session = s.copy(videos = s.videos.filter { it.id != id })
 
     /** Removes every reference to a deleted LUT so those levels inherit again (history states included). */
     fun clearLutEverywhere(s: Session, lutId: String): Session {

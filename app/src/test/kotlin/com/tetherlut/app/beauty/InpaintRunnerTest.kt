@@ -221,10 +221,11 @@ class InpaintRunnerTest {
         val gray = 0xFF808080.toInt()
         val dst = IntArray(400 * 300) { gray }
         PatchComposite.apply(dst, 400, 300, patch.argb, patch.w, patch.h, ref)
-        // Mặt nạ = điểm ảnh 100..140: sâu trong mặt nạ → đỏ; cách mặt nạ 8 px (> nở 3 px) → màu gốc.
+        // Mặt nạ = điểm ảnh 100..140: sâu trong mặt nạ → đỏ; cách mặt nạ 12 px (> nở vùng vá 2 px + nở 3 px + mềm 3 px)
+        // → màu gốc.
         assertEquals(red, dst[120 * 400 + 120])
-        assertEquals(gray, dst[120 * 400 + 92])
-        assertEquals(gray, dst[148 * 400 + 120])
+        assertEquals(gray, dst[120 * 400 + 88])
+        assertEquals(gray, dst[152 * 400 + 120])
         assertEquals(gray, dst[5 * 400 + 5])
     }
 

@@ -1,5 +1,17 @@
 package com.tetherlut.app.ui.editor
 
+import com.tetherlut.app.ui.common.ButtonIcon
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.Crop
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
@@ -78,6 +90,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tetherlut.R
+import com.tetherlut.app.beauty.InpaintMask
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.render.PreviewRenderer
@@ -87,6 +100,9 @@ import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.beauty.BeautyPlanner
+import com.tetherlut.edit.crop.CropAspect
+import com.tetherlut.edit.crop.CropMath
+import com.tetherlut.edit.crop.PhotoCrop
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
@@ -96,6 +112,10 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
 
 private const val HOLD_MS = 150L
+
+/** Tab Cắt (chỉ khi sửa một ảnh), sau năm tab Màu, Chỉnh, Làm đẹp, Hiệu ứng, AI. */
+private const val CROP_TAB = 5
+private const val ADJUST_TAB = 1
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,6 +137,14 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     val detecting by vm.savingDetect.collectAsState()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val cropping = tab == CROP_TAB && vm.target == EditTarget.PHOTO
+    // Tab Chỉnh, chế độ "Theo vùng": vùng đang chọn là của từng ảnh.
+    var localMode by rememberSaveable { mutableStateOf(false) }
+    var localSelected by rememberSaveable(photoId) { mutableStateOf<Int?>(null) }
+    val localEditing = tab == ADJUST_TAB && localMode && vm.target == EditTarget.PHOTO
+    // Khung cắt đang kéo (chưa ghi): theo ảnh đang sửa, về đúng khung đã lưu khi đổi ảnh hoặc hoàn tác.
+    var cropDraft by remember(photoId, params?.crop) { mutableStateOf(params?.crop ?: PhotoCrop()) }
+    var cropAspect by remember(photoId) { mutableStateOf(CropAspect.FREE) }
 
     // Chạy lại mỗi lần quay về màn này (vd. từ Thư viện LUT).
     LaunchedEffect(Unit) { vm.refreshLuts() }
@@ -167,8 +195,12 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 actions = {
                     val history = s?.photos?.get(photoId)?.history
                     if (vm.target == EditTarget.PHOTO && ready && history != null) {
-                        TextButton(enabled = history.canUndo, onClick = vm::undo) { Text("↶", fontSize = 22.sp) }
-                        TextButton(enabled = history.canRedo, onClick = vm::redo) { Text("↷", fontSize = 22.sp) }
+                        IconButton(enabled = history.canUndo, onClick = vm::undo) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Hoàn tác")
+                        }
+                        IconButton(enabled = history.canRedo, onClick = vm::redo) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Làm lại")
+                        }
                     }
                 },
             )
@@ -184,29 +216,99 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                         onSwipe = vm::go,
                         onPush = vm::addPush,
                         onRestore = vm::addRestores,
+                        onHeal = vm::startInpaint,
                         onLegStart = vm::setLegStart,
                     )
                 } else {
                     CenterMessage(stringResource(R.string.preview_gles3_missing))
                 }
+                val localImage = preview?.takeIf { it.photoId == photoId }?.full
+                if (localEditing && localImage != null && p != null && tools.tool == null) {
+                    LocalOverlay(
+                        localImage.width, localImage.height, tools.zoom, tools.panX, tools.panY,
+                        p.locals, localSelected,
+                        onSelect = { localSelected = it },
+                        onDrag = vm::dragLocal,
+                        onCommit = vm::commitLocal,
+                    )
+                }
+                val cropImage = preview?.takeIf { it.photoId == photoId }?.full
+                if (cropping && cropImage != null) {
+                    CropOverlay(
+                        cropImage, cropDraft, cropAspect.ratioFor(cropImage.width, cropImage.height),
+                        onChange = { cropDraft = it },
+                        onDone = { vm.setCrop(cropDraft) },
+                    )
+                } else if (p?.activeCrop != null) {
+                    // Xem trước chỉnh màu luôn hiện cả ảnh; nhắc là ảnh lưu ra sẽ theo khung đã cắt.
+                    Text(
+                        stringResource(R.string.crop_badge),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
                 val message = previewError ?: if (s != null && p == null) stringResource(R.string.photo_missing) else null
                 message?.let { CenterMessage(it) }
             }
             if (s == null || p == null) return@Column
+            if (vm.target == EditTarget.PHOTO) ComboBar(vm, s)
             TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_color)) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_adjust)) })
-                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.tab_beauty), maxLines = 1) })
-                Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text(stringResource(R.string.tab_effects), maxLines = 1) })
-                Tab(selected = tab == 4, onClick = { tab = 4 }, text = { Text(stringResource(R.string.tab_ai), maxLines = 1) })
+                val tabs = listOf(
+                    Icons.Filled.Palette to R.string.tab_color,
+                    Icons.Filled.Tune to R.string.tab_adjust,
+                    Icons.Filled.Face to R.string.tab_beauty,
+                    Icons.Filled.AutoFixHigh to R.string.tab_effects,
+                    Icons.Filled.AutoAwesome to R.string.tab_ai,
+                ) + if (vm.target == EditTarget.PHOTO) listOf(Icons.Filled.Crop to R.string.tab_crop) else emptyList()
+                tabs.forEachIndexed { i, (icon, label) ->
+                    Tab(
+                        selected = tab == i,
+                        onClick = {
+                            if (i == CROP_TAB) tools.exit()
+                            tab = i
+                        },
+                        icon = { Icon(icon, contentDescription = null) },
+                        text = { Text(stringResource(label), maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                    )
+                }
             }
             when (tab) {
                 4 -> AiPanel(vm, tools, preview?.takeIf { it.photoId == photoId })
                 0 -> ColorTab(vm, s, photoId, p, preview, onOpenLuts)
                 2 -> BeautyPanel(vm, s, photoId, p, faceScan, face, person, tools, preview?.takeIf { it.photoId == photoId })
                 3 -> EffectsPanel(vm, s, photoId, p)
-                else -> Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Adjust.color.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
+                CROP_TAB -> CropPanel(
+                    cropDraft, cropAspect,
+                    onAspect = { a ->
+                        cropAspect = a
+                        val img = preview?.takeIf { it.photoId == photoId }?.full
+                        if (img != null) {
+                            cropDraft = CropMath.withAspect(cropDraft, a.ratioFor(img.width, img.height), img.width, img.height)
+                            vm.setCrop(cropDraft)
+                        }
+                    },
+                    onAngle = { cropDraft = CropMath.withAngle(cropDraft, it) },
+                    onAngleDone = { vm.setCrop(cropDraft) },
+                    onReset = {
+                        cropAspect = CropAspect.FREE
+                        cropDraft = PhotoCrop()
+                        vm.setCrop(cropDraft)
+                    },
+                )
+                else -> Column {
+                    if (vm.target == EditTarget.PHOTO) LocalModeRow(localMode) { localMode = it }
+                    if (localEditing) {
+                        val img = preview?.takeIf { it.photoId == photoId }?.full
+                        val aspect = if (img != null && img.height > 0) img.width.toFloat() / img.height else 1.5f
+                        LocalPanel(vm, p.locals, localSelected, aspect, onSelect = { localSelected = it })
+                    } else {
+                        AdjustTab(vm, s, photoId, p)
+                    }
                 }
             }
             if (vm.target == EditTarget.PHOTO) {
@@ -217,8 +319,12 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                         enabled = photo != null && EditorLogic.hasSceneEdit(photo),
                         onClick = vm::applyToScene,
                         modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.btn_apply_scene)) }
+                    ) {
+                        ButtonIcon(Icons.Filled.DoneAll)
+                        Text(stringResource(R.string.btn_apply_scene), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     Button(enabled = !isSaving, onClick = onSave, modifier = Modifier.weight(1f)) {
+                        ButtonIcon(Icons.Filled.Save)
                         val label = when {
                             !isSaving -> R.string.btn_save
                             photoId in detecting && analysisStatus[photoId] == AnalysisStatus.RUNNING -> R.string.face_detecting
@@ -254,7 +360,10 @@ private fun ColorTab(vm: EditorViewModel, s: Session, photoId: String, p: EditPa
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onOpenLuts) { Text(stringResource(R.string.btn_lut_library)) }
+            TextButton(onClick = onOpenLuts) {
+                ButtonIcon(Icons.Filled.Palette)
+                Text(stringResource(R.string.btn_lut_library))
+            }
         }
         ColorMatchButton(vm)
         LutStrip(
@@ -296,6 +405,7 @@ private fun ColorMatchButton(vm: EditorViewModel) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
         }
+        if (!running) ButtonIcon(Icons.Filled.Colorize)
         Text(stringResource(R.string.btn_color_match))
     }
     picked?.let { uri ->
@@ -367,6 +477,7 @@ private fun PreviewSurface(
     onSwipe: (Int) -> Unit,
     onPush: (PushStroke) -> Unit,
     onRestore: (List<RestoreDot>) -> Unit,
+    onHeal: (InpaintMask) -> Unit,
     onLegStart: (Float?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -425,7 +536,7 @@ private fun PreviewSurface(
             // Chế độ công cụ: một ngón = công cụ, hai ngón = phóng/dời; không giữ-xem-gốc, không vuốt chuyển ảnh.
             BrushOverlay(
                 tools, image.full.width, image.full.height, busy, beauty?.legs,
-                onPush = onPush, onRestore = onRestore,
+                onPush = onPush, onRestore = onRestore, onHeal = onHeal,
             )
         } else {
             Box(

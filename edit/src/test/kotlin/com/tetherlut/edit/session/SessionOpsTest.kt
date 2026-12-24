@@ -284,4 +284,28 @@ class SessionOpsTest {
         val s = EditJson.decodeFromString(Session.serializer(), json)
         assertTrue(s.collages.isEmpty())
     }
+
+    private fun clip(id: String) = VideoClip(
+        id = id, createdAtMs = 5, fileName = "$id.mp4", durationMs = 15_000, style = com.tetherlut.edit.video.VideoStyle.NHE_NHANG,
+        itemKeys = listOf("p:a"), withMusic = false, withLogo = true, saved = SavedInfo("content://v/$id", "rk", 9),
+    )
+
+    @Test
+    fun addVideoAppendsAndRemoveVideoRemovesOnlyThatId() {
+        var s = Session(id = "x", name = "x", createdAtMs = 0L)
+        s = SessionOps.addVideo(s, clip("v1"))
+        s = SessionOps.addVideo(s, clip("v2"))
+        assertEquals(listOf("v1", "v2"), s.videos.map { it.id })
+        s = SessionOps.removeVideo(s, "v1")
+        assertEquals(listOf("v2"), s.videos.map { it.id })
+    }
+
+    @Test
+    fun oldJsonWithoutVideosLoadsAndClipRoundTrips() {
+        val old = EditJson.decodeFromString(Session.serializer(), """{"id":"s","name":"n","createdAtMs":1}""")
+        assertTrue(old.videos.isEmpty())
+        val s = SessionOps.addVideo(old, clip("v1"))
+        val back = EditJson.decodeFromString(Session.serializer(), EditJson.encodeToString(Session.serializer(), s))
+        assertEquals(s, back)
+    }
 }

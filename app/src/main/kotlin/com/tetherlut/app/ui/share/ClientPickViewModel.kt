@@ -62,15 +62,25 @@ class ClientPickViewModel(application: Application, savedState: SavedStateHandle
 
     private val safe = CoroutineExceptionHandler { _, e -> app.log("Khách chọn ảnh: lỗi ${e.javaClass.simpleName}") }
 
+    /** Thợ đã tự chọn/bỏ chọn chưa; chưa thì mặc định chọn hết ảnh đã Lưu (gửi một chạm). */
+    private var touched = false
+
+    fun selectAllIfUntouched(keys: List<String>) {
+        if (!touched) _selected.value = keys.toSet()
+    }
+
     fun toggle(key: String) {
+        touched = true
         _selected.value = _selected.value.let { if (key in it) it - key else it + key }
     }
 
     fun selectAll(keys: List<String>) {
+        touched = true
         _selected.value = keys.toSet()
     }
 
     fun clear() {
+        touched = true
         _selected.value = emptySet()
     }
 

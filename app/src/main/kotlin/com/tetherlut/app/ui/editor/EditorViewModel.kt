@@ -28,7 +28,6 @@ import com.tetherlut.app.beauty.PatchLayers
 import com.tetherlut.app.beauty.PatchMatchFiller
 import com.tetherlut.app.beauty.RegionFiller
 import com.tetherlut.app.media.ImageLoader
-import com.tetherlut.app.media.PhotoRenderer
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.BeautyScope
@@ -57,6 +56,11 @@ import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutGroup
 import com.tetherlut.edit.resolve
+import com.tetherlut.edit.crop.PhotoCrop
+import com.tetherlut.edit.effects.LocalMask
+import com.tetherlut.edit.effects.LocalMath
+import com.tetherlut.edit.session.Combos
+import com.tetherlut.edit.store.Recipe
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.Session
@@ -170,7 +174,7 @@ object EditorLogic {
     }
 
     fun title(s: Session, target: EditTarget, photoId: String): String = when (target) {
-        EditTarget.SESSION -> "Sửa công thức buổi"
+        EditTarget.SESSION -> "Sửa combo cả buổi"
         EditTarget.SCENE -> "Sửa cảnh: ${SessionOps.sceneOf(s, photoId).name}"
         EditTarget.PHOTO -> {
             val ids = order(s, target, photoId)
@@ -462,10 +466,10 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     val previewError: StateFlow<String?> = _previewError.asStateFlow()
 
     /** Ảnh đang Lưu (Lưu chạy ở scope của app nên tiếp tục khi rời màn hình). */
-    val saving: StateFlow<Set<String>> = savingIds.asStateFlow()
+    val saving: StateFlow<Set<String>> = PhotoSaving.savingIds.asStateFlow()
 
     /** Ảnh đang Lưu mà đang chờ kết quả phân tích khuôn mặt (để làm đẹp) trước khi xuất. */
-    val savingDetect: StateFlow<Set<String>> = savingDetectIds.asStateFlow()
+    val savingDetect: StateFlow<Set<String>> = PhotoSaving.savingDetectIds.asStateFlow()
 
     /** Id mảnh vá AI đang bị ẩn khỏi xem trước trong lúc giữ "So sánh trước/sau" (null = hiện đủ). */
     private val _compareHide = MutableStateFlow<String?>(null)
@@ -726,6 +730,9 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         }
     }
 
+    /** Bỏ mọi thanh HSL ở bậc đang sửa: một mục lịch sử. */
+    fun resetHsl() = edit("đặt lại HSL") { layer -> Adjust.hsl.fold(layer) { acc, a -> acc.without(a) } }
+
     /** Chạm một nhóm hiệu ứng sẵn: một mục lịch sử ở bậc đang sửa (giữ Xóa phông, xem `EffectPresets.apply`). */
     fun applyEffectPreset(preset: EffectPreset) = edit("nhóm hiệu ứng ${preset.nameVi}") { EffectPresets.apply(it, preset) }
 
@@ -891,6 +898,105 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             if (photo != null && !EditorLogic.hasSceneEdit(photo)) _messages.tryEmit(app.getString(R.string.applied_to_scene))
         }
     }
+
+    /** Ghi khung cắt + góc xoay thẳng của ảnh thành một mục lịch sử (khung cả ảnh, góc 0 = bỏ cắt). */
+    fun setCrop(crop: PhotoCrop) {
+        if (target != EditTarget.PHOTO) return
+        edit("cắt ảnh ${crop.key}") { it.copy(crop = crop.takeUnless { c -> c.isIdentity }) }
+    }
+
+    // --- Chỉnh cục bộ (vùng tròn, vùng dải; chỉ ở bậc ảnh) ---
+
+    /** Kéo tay cầm hoặc thanh của vùng [index]: chỉ xem trước (lớp tạm), chưa ghi lịch sử. */
+    fun dragLocal(index: Int, mask: LocalMask) {
+        if (target != EditTarget.PHOTO) return
+        val s = session.value ?: return
+        val pid = _photoId.value
+        val base = transient.value ?: runCatching { EditorLogic.layerOf(s, target, pid) }.getOrNull() ?: return
+        if (index !in base.locals.indices) return
+        transient.value = base.copy(locals = base.locals.toMutableList().also { it[index] = mask.clamped() })
+    }
+
+    /** Thả tay: ghi vùng [index] một lần vào lịch sử. */
+    fun commitLocal(index: Int, mask: LocalMask) = commitLocals("sửa vùng ${index + 1}") { ls ->
+        if (index in ls.indices) ls.toMutableList().also { it[index] = mask.clamped() } else ls
+    }
+
+    /** Thêm một vùng (bỏ qua khi đã đủ [LocalMath.MAX_LOCALS]). */
+    fun addLocal(mask: LocalMask) = commitLocals("thêm vùng ${mask.kind}") { ls ->
+        if (ls.size >= LocalMath.MAX_LOCALS) ls else ls + mask.clamped()
+    }
+
+    fun removeLocal(index: Int) = commitLocals("bỏ vùng ${index + 1}") { ls -> ls.filterIndexed { i, _ -> i != index } }
+
+    private fun commitLocals(what: String, f: (List<LocalMask>) -> List<LocalMask>) {
+        if (target != EditTarget.PHOTO) return
+        persist(edits.flush()) // lần chạm thanh đang chờ ghi trước, giữ đúng thứ tự lịch sử
+        val pid = _photoId.value
+        val layer = transient.value
+        app.log("UI: sửa PHOTO $what ảnh $pid")
+        viewModelScope.launch(safe) {
+            try {
+                repo.update(sessionId) { SessionOps.edit(it, EditTarget.PHOTO, pid) { l -> l.copy(locals = f(l.locals)) } }
+            } finally {
+                transient.compareAndSet(layer, null)
+            }
+        }
+    }
+
+    // --- Combo (bộ chỉnh lưu sẵn, cùng kho với combo cả buổi) ---
+
+    private val _combos = MutableStateFlow<List<Recipe>>(emptyList())
+    val combos: StateFlow<List<Recipe>> = _combos.asStateFlow()
+
+    fun refreshCombos() {
+        viewModelScope.launch(safe + Dispatchers.IO) { _combos.value = app.recipes.list() }
+    }
+
+    /** Áp combo cho ảnh đang sửa thành một mục lịch sử; sau đó vẫn kéo thanh chỉnh tay được. */
+    fun applyCombo(combo: Recipe) {
+        val pid = _photoId.value
+        change("dùng combo ${combo.name} cho ảnh $pid") { Combos.apply(it, pid, combo.layer) }
+    }
+
+    /** Lưu chỉnh đang thấy trên ảnh thành combo tên [name] (trùng tên thì ghi đè). */
+    fun saveCombo(name: String) {
+        val pid = _photoId.value
+        val flushed = persist(edits.flush())
+        app.scope.launch(safe + Dispatchers.IO) {
+            flushed?.join()
+            val s = repo.observe(sessionId).value ?: return@launch
+            try {
+                app.recipes.save(Recipe(name, Combos.capture(s, pid)))
+                _messages.tryEmit(app.getString(R.string.recipe_saved, name))
+            } catch (e: Exception) {
+                app.log("Lưu combo lỗi: ${e::class.java.simpleName}")
+                _messages.tryEmit(app.getString(R.string.action_failed))
+            }
+            refreshCombos()
+        }
+    }
+
+    fun deleteCombo(name: String) {
+        app.scope.launch(safe + Dispatchers.IO) {
+            runCatching { app.recipes.delete(name) }.onFailure { app.log("Xóa combo lỗi: ${it::class.java.simpleName}") }
+            refreshCombos()
+        }
+    }
+
+    /** Gắn chỉnh đang thấy trên ảnh này vào các ảnh chụp tiếp theo (ảnh đã chụp không đổi). */
+    fun useForNext() {
+        val pid = _photoId.value
+        val flushed = persist(edits.flush())
+        app.log("UI: dùng chỉnh của ảnh $pid cho ảnh chụp tiếp")
+        viewModelScope.launch(safe) {
+            flushed?.join()
+            repo.update(sessionId) { Combos.useForNext(it, null, Combos.capture(it, pid)) }
+            _messages.tryEmit(app.getString(R.string.combo_next_set))
+        }
+    }
+
+    fun clearNextCombo() = change("bỏ combo ảnh chụp tiếp", Combos::clearNext)
 
     // --- Dáng người, cọ và xóa vật thể (Task 8 dựng màn hình, gọi các hàm này); chỉ ở bậc Ảnh (spec 5.3) ---
 
@@ -1188,44 +1294,9 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     fun save() {
         val pid = _photoId.value
-        if (pid in savingIds.value) return
-        savingIds.update { it + pid }
+        if (pid in PhotoSaving.savingIds.value) return
         val write = persist(edits.flush())
-        app.log("UI: lưu ảnh $pid")
-        app.scope.launch {
-            try {
-                write?.join()
-                val s = repo.observe(sessionId).value ?: throw IllegalStateException("Không còn buổi này")
-                val photo = s.photos[pid] ?: throw IllegalStateException("Không còn ảnh này")
-                val params = SessionOps.resolvedParams(s, pid)
-                // Có làm đẹp hoặc xóa phông: cần kết quả phân tích (chưa có thì phân tích trước); lỗi → vẫn Lưu, không
-                // làm đẹp / không xóa phông.
-                val analysis = if (BeautyNeeds.needAnalysis(params)) analysisForSave(s, photo, params) else null
-                val beauty = analysis?.plan
-                val result = app.exporter().save(s, photo, params, beauty, analysis?.key, analysis?.person)
-                repo.update(sessionId) { cur ->
-                    val p = cur.photos[pid] ?: return@update cur
-                    cur.copy(photos = cur.photos + (pid to p.copy(saved = result.saved)))
-                }
-                val mp = result.downscaledToMp
-                val notice = EditorLogic.saveNotice(BeautyLogic.hasBeauty(params), beauty != null, result.beautyDropped, mp)
-                app.showMessage(
-                    when (notice) {
-                        SaveNotice.NO_BEAUTY_ANALYSIS -> app.getString(R.string.saved_without_beauty)
-                        SaveNotice.NO_BEAUTY_GPU -> app.getString(R.string.saved_without_beauty_gpu)
-                        SaveNotice.DOWNSCALED -> app.getString(R.string.saved_downscaled, mp)
-                        SaveNotice.SAVED -> app.getString(R.string.saved)
-                    },
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                app.log("Lưu ảnh $pid thất bại: $e")
-                app.showMessage(EditorLogic.saveErrorMessage(e))
-            } finally {
-                savingIds.update { it - pid }
-            }
-        }
+        PhotoSaving.save(app, sessionId, pid) { write?.join() }
     }
 
     /** Ảnh thu nhỏ của ảnh đang sửa qua LUT [entry] (null = "Gốc"); cache trong bộ nhớ. */
@@ -1366,16 +1437,6 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             .also { masksCache = Triple(analysis, mask, it) }
     }
 
-    /** Phân tích cho Lưu (logic ở [PhotoRenderer.analysisFor]); null khi phân tích hoặc dựng kế hoạch lỗi (đã log). */
-    private suspend fun analysisForSave(s: Session, photo: Photo, params: EditParams): PhotoRenderer.SaveAnalysis? {
-        savingDetectIds.update { it + photo.id }
-        return try {
-            app.photoRenderer.analysisFor(s, photo, params)
-        } finally {
-            savingDetectIds.update { it - photo.id }
-        }
-    }
-
     private suspend fun loadLut(id: String): CubeLut? = try {
         app.withLuts { it.get(id) }
     } catch (e: CancellationException) {
@@ -1438,8 +1499,5 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val TAP_COMMIT_DELAY_MS =
             (android.view.ViewConfiguration.getDoubleTapTimeout() + android.view.ViewConfiguration.getLongPressTimeout()).toLong()
 
-        /** Dùng chung giữa các lần mở màn (Lưu vẫn chạy sau khi đóng màn). */
-        val savingIds = MutableStateFlow<Set<String>>(emptySet())
-        val savingDetectIds = MutableStateFlow<Set<String>>(emptySet())
     }
 }

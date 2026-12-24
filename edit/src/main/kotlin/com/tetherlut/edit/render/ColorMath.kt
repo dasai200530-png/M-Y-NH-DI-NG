@@ -27,6 +27,7 @@ object ColorMath {
         val saturation = p[Adjust.SATURATION] / 100f
         val vibrance = p[Adjust.VIBRANCE] / 100f
         val lutStrength = p[Adjust.LUT_STRENGTH] / 100f
+        val hsl = HslMath.values(p)
 
         val c = FloatArray(3)
         val blur = FloatArray(3)
@@ -41,6 +42,10 @@ object ColorMath {
                 saturation(c, saturation)
                 vibrance(c, vibrance)
                 clamp01(c)
+                if (hsl.active) {
+                    HslMath.apply(c, hsl)
+                    clamp01(c)
+                }
                 if (lut != null) applyLut(c, lut, lutStrength, lutOut)
                 out[y * width + x] = pack(c)
             }

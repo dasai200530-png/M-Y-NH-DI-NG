@@ -2,6 +2,7 @@ package com.tetherlut.edit.inpaint
 
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Hình chữ nhật nguyên: [left, right) x [top, bottom). */
 data class IntRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -12,6 +13,20 @@ data class IntRect(val left: Int, val top: Int, val right: Int, val bottom: Int)
 object InpaintRegion {
     const val MAX_WORK_SIDE = 2048
     const val FEATHER_PX = 3
+
+    /** Vùng vá nở thêm 0,4 % cạnh dài vùng làm việc (ít nhất 2 px) để ăn hết viền/bóng mờ quanh vật cần xóa. */
+    const val GROW_FRACTION = 0.004f
+
+    /** Số điểm ảnh nở vùng vá cho vùng làm việc [w]x[h]. */
+    fun growPx(w: Int, h: Int): Int = max(2, (GROW_FRACTION * max(w, h)).roundToInt())
+
+    /** Mặt nạ [mask] ([w]x[h], khác 0 = xóa) nở thêm [r] điểm ảnh (hình vuông), trả mảng mới. */
+    fun grow(mask: ByteArray, w: Int, h: Int, r: Int): ByteArray {
+        if (r <= 0) return mask.copyOf()
+        val a = FloatArray(w * h) { if (mask[it].toInt() != 0) 1f else 0f }
+        val d = dilate(a, w, h, r)
+        return ByteArray(w * h) { if (d[it] > 0f) -1 else 0 }
+    }
 
     /** Khung bao mặt nạ nới thêm `max(32, 0.5 × cạnh lớn)`, kẹp trong ảnh. */
     fun workRect(maskBounds: IntRect, w: Int, h: Int): IntRect {

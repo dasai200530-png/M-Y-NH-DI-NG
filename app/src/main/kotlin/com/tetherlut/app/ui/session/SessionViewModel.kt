@@ -16,9 +16,13 @@ import kotlinx.coroutines.flow.map
 import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.session.Combos
+import com.tetherlut.edit.session.NextLut
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import com.tetherlut.edit.store.Recipe
+import com.tetherlut.edit.LutRef
+import com.tetherlut.edit.lut.LutEntry
 import java.io.File
 import java.time.ZoneId
 import java.util.UUID
@@ -54,7 +58,7 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
         .mapLatest { s ->
             if (s == null) return@mapLatest emptySet()
             val entries = app.withLuts { it.entries }
-            val logoKey = LogoLayout.key(app.settings.get().logo)
+            val logoKey = LogoLayout.photoKey(app.settings.get().logo)
             s.photos.values.filter { p ->
                 val saved = p.saved ?: return@filter false
                 runCatching {
@@ -99,6 +103,8 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
 
     fun dismissFlag(photoId: String) = app.quality.dismiss(sessionId, photoId)
 
+    fun removeVideo(clipId: String) = change { SessionOps.removeVideo(it, clipId) }
+
     fun deleteCollage(collageId: String) = change { SessionOps.removeCollage(it, collageId) }
 
     private val _recipes = MutableStateFlow<List<Recipe>>(emptyList())
@@ -113,10 +119,30 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    private val _luts = MutableStateFlow<List<LutEntry>>(emptyList())
+
+    /** LUT trong thư viện, cho dải LUT một chạm ở khu Chụp. */
+    val luts: StateFlow<List<LutEntry>> = _luts.asStateFlow()
+
     init {
         viewModelScope.launch(safe) { repo.setActive(sessionId) }
         refreshRecipes()
+        refreshLuts()
     }
+
+    fun refreshLuts() {
+        viewModelScope.launch(safe) { _luts.value = app.withLuts { it.entries.toList() } }
+    }
+
+    /** Chọn màu cho ảnh tiếp theo (null = Gốc), áp luôn cho ảnh đang xem [currentPhotoId]. */
+    fun chooseNextLut(id: String?, currentPhotoId: String?) = change { s ->
+        NextLut.choose(s, id?.let { LutRef.Use(it) } ?: LutRef.None, currentPhotoId)
+    }
+
+    /** Áp màu đang chọn cho mọi ảnh của buổi. */
+    fun applyLutToAll() = change(NextLut::applyToAll)
+
+    fun toggleLutLock() = change(NextLut::toggleLock)
 
     fun refreshRecipes() {
         viewModelScope.launch(safe + Dispatchers.IO) { _recipes.value = app.recipes.list() }
@@ -124,6 +150,11 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
 
     /** `null` = "Không dùng công thức". */
     fun applyRecipe(recipe: Recipe?) = change { SessionOps.applyRecipe(it, recipe?.name, recipe?.layer ?: EditLayer()) }
+
+    /** Gắn combo đã lưu vào các ảnh chụp tiếp theo (ảnh đã chụp không đổi). */
+    fun useComboForNext(combo: Recipe) = change { Combos.useForNext(it, combo.name, combo.layer) }
+
+    fun clearNextCombo() = change(Combos::clearNext)
 
     fun saveCurrentRecipe(name: String) {
         val s = session.value ?: return

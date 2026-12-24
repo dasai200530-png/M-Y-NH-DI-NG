@@ -10,12 +10,34 @@ sealed interface WarpOp {
     val c: Vec2
     val r: Float
 
-    data class Scale(override val c: Vec2, override val r: Float, val a: Float) : WarpOp
-    data class Move(override val c: Vec2, override val r: Float, val v: Vec2) : WarpOp
+    /**
+     * true = chỉ dời điểm ảnh của người (nhân với mặt nạ người): dùng cho mặt và thân để nền phía sau không bị cong.
+     * false = dời mọi điểm ảnh trong vòng tròn (cọ đẩy): đẩy một phần người ra phía nền thì phần đó đi theo ngón tay,
+     * nền quanh đó cong theo một chút, thay vì phần bị đẩy bị nền đè mất.
+     */
+    val gated: Boolean
+
+    data class Scale(override val c: Vec2, override val r: Float, val a: Float, override val gated: Boolean = false) : WarpOp
+    data class Move(override val c: Vec2, override val r: Float, val v: Vec2, override val gated: Boolean = false) : WarpOp
+}
+
+/** Bản sao của op chỉ tác động lên người (xem [WarpOp.gated]). */
+fun WarpOp.gate(): WarpOp = when (this) {
+    is WarpOp.Scale -> copy(gated = true)
+    is WarpOp.Move -> copy(gated = true)
 }
 
 object WarpPlanner {
     const val MAX_OPS = 64
+
+    /**
+     * Lực tối đa ở mức 100 (bản tự nhiên): mắt phóng tối đa 11 % ở tâm tròng, gọn mặt 4 % bề rộng mặt, cằm 3.5 %,
+     * mũi 2 %. Mức cũ (18 %, 6 %, 5 %, 3 %) nhìn là biết đã sửa.
+     */
+    const val EYE_A = 0.11f
+    const val SLIM_LEN = 0.04f
+    const val CHIN_LEN = 0.035f
+    const val NOSE_LEN = 0.02f
 
     /**
      * Ops in pixels of a w x h image. Face k in [faces] uses per-face value k. A turned face
@@ -56,8 +78,8 @@ object WarpPlanner {
         if (eye > 0f) {
             val lenR = (pt(FaceMesh.EYE_CORNER_R_OUTER) - pt(FaceMesh.EYE_CORNER_R_INNER)).length()
             val lenL = (pt(FaceMesh.EYE_CORNER_L_OUTER) - pt(FaceMesh.EYE_CORNER_L_INNER)).length()
-            ops += WarpOp.Scale(pt(FaceMesh.IRIS_R), 1.6f * lenR, 0.18f * eye)
-            ops += WarpOp.Scale(pt(FaceMesh.IRIS_L), 1.6f * lenL, 0.18f * eye)
+            ops += WarpOp.Scale(pt(FaceMesh.IRIS_R), 1.6f * lenR, EYE_A * eye)
+            ops += WarpOp.Scale(pt(FaceMesh.IRIS_L), 1.6f * lenL, EYE_A * eye)
         }
 
         val top = pt(FaceMesh.AXIS_TOP)
@@ -78,17 +100,17 @@ object WarpPlanner {
 
         val slim = (p.forFace(k, Adjust.FACE_SLIM) / 100f).coerceIn(0f, 1f)
         if (slim > 0f) {
-            ops += normalized(inward(FaceMesh.JAW_R, 0.06f * slim * wf, 0.22f * wf), 0.06f * slim * wf)
-            ops += normalized(inward(FaceMesh.JAW_L, 0.06f * slim * wf, 0.22f * wf), 0.06f * slim * wf)
+            ops += normalized(inward(FaceMesh.JAW_R, SLIM_LEN * slim * wf, 0.22f * wf), SLIM_LEN * slim * wf)
+            ops += normalized(inward(FaceMesh.JAW_L, SLIM_LEN * slim * wf, 0.22f * wf), SLIM_LEN * slim * wf)
         }
         val chin = (p.forFace(k, Adjust.CHIN_V) / 100f).coerceIn(0f, 1f)
         if (chin > 0f) {
             val near = intArrayOf(FaceMesh.NEAR_CHIN_R, FaceMesh.NEAR_CHIN_L)
-            ops += normalized(inward(near, 0.05f * chin * wf, 0.25f * wf), 0.05f * chin * wf)
+            ops += normalized(inward(near, CHIN_LEN * chin * wf, 0.25f * wf), CHIN_LEN * chin * wf)
         }
         val nose = (p.forFace(k, Adjust.NOSE_SLIM) / 100f).coerceIn(0f, 1f)
         if (nose > 0f) {
-            ops += inward(intArrayOf(FaceMesh.NOSE_WING_R, FaceMesh.NOSE_WING_L), 0.03f * nose * wf, 0.12f * wf)
+            ops += inward(intArrayOf(FaceMesh.NOSE_WING_R, FaceMesh.NOSE_WING_L), NOSE_LEN * nose * wf, 0.12f * wf)
         }
         return ops
     }
@@ -138,7 +160,7 @@ object WarpField {
 
     /**
      * Writes total displacement d(p) to out[0], out[1]; the source sample is p + d. [person] (0..1, the person
-     * mask at p) scales every op's weight: background pixels (0) are not moved.
+     * mask at p) scales the weight of the [WarpOp.gated] ops only: background pixels (0) are not moved by them.
      */
     fun displacement(x: Float, y: Float, ops: List<WarpOp>, out: FloatArray, person: Float = 1f) {
         var dx = 0f
@@ -146,8 +168,9 @@ object WarpField {
         for (op in ops) {
             val px = x - op.c.x
             val py = y - op.c.y
-            val wt = weight(hypot(px, py), op.r)
+            var wt = weight(hypot(px, py), op.r)
             if (wt == 0f) continue
+            if (op.gated) wt *= person
             when (op) {
                 is WarpOp.Scale -> {
                     dx -= px * op.a * wt
@@ -159,8 +182,8 @@ object WarpField {
                 }
             }
         }
-        out[0] = dx * person
-        out[1] = dy * person
+        out[0] = dx
+        out[1] = dy
     }
 
     /** Bound of one op's displacement: SCALE a*R, MOVE |V|. */

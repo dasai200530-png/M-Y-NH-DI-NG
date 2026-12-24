@@ -54,7 +54,7 @@ fun faceStatusText(scan: FaceScan?): String? = when {
 private enum class Section { FACE, BODY, SKIN, TOOLS }
 
 private val FACE_ITEMS = listOf(Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE, Adjust.NOSE_SLIM)
-private val SKIN_ITEMS = listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN)
+private val SKIN_ITEMS = listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.TEETH_WHITEN, Adjust.EYE_BRIGHTEN)
 private val BODY_ITEMS = listOf(Adjust.BODY_SLIM, Adjust.WAIST_SLIM, Adjust.ARM_SLIM)
 
 /**
@@ -305,6 +305,7 @@ private fun ToolsSection(
         listOf(
             BrushTool.PUSH to R.string.tool_push,
             BrushTool.RESTORE to R.string.tool_restore,
+            BrushTool.HEAL to R.string.tool_heal,
             BrushTool.ERASE to R.string.tool_erase,
         ).forEach { (t, label) ->
             FilterChip(selected = tool == t, onClick = { tools.enter(t) }, label = { Text(stringResource(label)) })
@@ -318,6 +319,7 @@ private fun ToolsSection(
                 BrushTool.PUSH -> R.string.tool_hint_push
                 BrushTool.RESTORE -> R.string.tool_hint_restore
                 BrushTool.ERASE -> R.string.tool_hint_erase
+                BrushTool.HEAL -> R.string.tool_hint_heal
             },
         ),
     )
