@@ -35,7 +35,7 @@ icon. Xóa một vật to trên nền rối (người đi đường, xe) bằng 
 
 - LaMa bản float (~200 MB): to gấp đôi, không đáng.
 - ONNX Runtime mới hơn: kèm bộ gửi thống kê và quyền INTERNET, to gấp đôi. Không dùng.
-- **LaMa INT8 với ONNX Runtime 1.22** (đã chọn). APK nặng thêm khoảng 110 MB.
+- **LaMa INT8 với ONNX Runtime 1.22** (đã chọn). APK nặng thêm khoảng 100 MB.
 
 ## Kiểm thử
 

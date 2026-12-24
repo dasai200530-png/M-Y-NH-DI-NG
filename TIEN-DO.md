@@ -97,7 +97,7 @@ Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Hiệu ứng và AI (Gemini) gộp vào thẻ Thêm. Áp cho cả cảnh nằm trong thẻ Combo.
   - Xoay ngang: ảnh bên trái, bảng chỉnh bên phải.
   - Xóa vật to dùng AI (LaMa) chạy trên máy, không cần mạng, không gửi ảnh đi. Máy thiếu RAM thì tự dùng cách cũ và báo.
-  - APK nặng thêm khoảng 110 MB vì kèm mô hình.
+  - APK nặng thêm khoảng 100 MB vì kèm mô hình.
 
 ## Thanh dưới mở đâu
 
