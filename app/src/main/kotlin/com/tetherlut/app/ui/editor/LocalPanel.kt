@@ -3,35 +3,23 @@ package com.tetherlut.app.ui.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Exposure
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,7 +31,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.tetherlut.edit.effects.LocalKind
 import com.tetherlut.edit.effects.LocalMask
 import com.tetherlut.edit.effects.LocalMath
@@ -53,17 +41,30 @@ import kotlin.math.roundToInt
 
 private val Accent = Color(0xFF3D8BFF)
 
-/** Hai nút chọn chế độ của tab Chỉnh: cả ảnh hoặc theo vùng. */
-@Composable
-fun LocalModeRow(local: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FilterChip(selected = !local, onClick = { onChange(false) }, label = { Text("Cả ảnh") })
-        FilterChip(selected = local, onClick = { onChange(true) }, label = { Text("Theo vùng") })
-    }
+/** Ghi các vùng chỉnh: kéo chỉ xem trước, thả tay ghi một lần. */
+interface LocalEdits {
+    fun addLocal(mask: LocalMask)
+    fun dragLocal(index: Int, mask: LocalMask)
+    fun commitLocal(index: Int, mask: LocalMask)
+    fun removeLocal(index: Int)
 }
+
+private class LocalItem(
+    val label: String,
+    val icon: ImageVector,
+    val range: ClosedFloatingPointRange<Float>,
+    val get: (LocalMask) -> Float,
+    val set: (LocalMask, Float) -> LocalMask,
+)
+
+private val FULL = -100f..100f
+private val LOCAL_ITEMS = listOf(
+    LocalItem("Phơi sáng", Icons.Filled.Exposure, FULL, { it.exposure }) { m, v -> m.copy(exposure = v) },
+    LocalItem("Tương phản", Icons.Filled.Contrast, FULL, { it.contrast }) { m, v -> m.copy(contrast = v) },
+    LocalItem("Bão hòa", Icons.Filled.Opacity, FULL, { it.saturation }) { m, v -> m.copy(saturation = v) },
+    LocalItem("Nhiệt độ", Icons.Filled.Thermostat, FULL, { it.warmth }) { m, v -> m.copy(warmth = v) },
+    LocalItem("Viền mềm", Icons.Filled.BlurOn, 0f..100f, { it.feather * 100f }) { m, v -> m.copy(feather = v / 100f) },
+)
 
 /**
  * Lớp chồng trên ảnh xem trước khi chỉnh theo vùng: vẽ các vùng và nhận kéo tay cầm (một ngón). Kéo chỉ xem trước
@@ -181,113 +182,66 @@ fun LocalOverlay(
 }
 
 /**
- * Bảng chỉnh theo vùng: thêm vùng tròn hoặc dải (tối đa 4), chọn vùng, bốn thanh chỉnh, viền mềm, đảo vùng, xóa.
+ * Bảng chỉnh theo vùng: thêm vùng tròn hoặc dải (tối đa 4), chọn vùng, rồi một thanh kéo cho mục đang chọn.
  * [aspect] = rộng / cao của ảnh, để vùng tròn mới tròn thật.
  */
 @Composable
 fun LocalPanel(
-    vm: EditorViewModel,
+    edits: LocalEdits,
     masks: List<LocalMask>,
     selected: Int?,
     aspect: Float,
+    item: Int,
+    onItem: (Int) -> Unit,
     onSelect: (Int?) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val full = masks.size >= LocalMath.MAX_LOCALS
-            OutlinedButton(enabled = !full, onClick = {
-                vm.addLocal(LocalMask.newRadial(aspect))
-                onSelect(masks.size)
-            }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Text("Vùng tròn")
-            }
-            OutlinedButton(enabled = !full, onClick = {
-                vm.addLocal(LocalMask.newLinear())
-                onSelect(masks.size)
-            }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Text("Vùng dải")
-            }
-        }
-        if (masks.isEmpty()) {
-            Text(
-                "Vùng tròn hợp để làm sáng mặt hoặc làm nổi chủ thể; vùng dải hợp để chỉnh trời. " +
-                    "Kéo chấm giữa để dời, kéo chấm viền để đổi cỡ.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp),
-            )
-            return@Column
-        }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            masks.forEachIndexed { i, m ->
-                FilterChip(selected = i == selected, onClick = { onSelect(i) }, label = { Text(LocalLogic.label(m, i)) })
-            }
-        }
-        val i = selected?.takeIf { it in masks.indices }
-        if (i == null) {
-            Text(
-                "Chọn một vùng ở trên hoặc chạm chấm giữa của vùng trên ảnh.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp),
-            )
-            return@Column
-        }
+    val i = selected?.takeIf { it in masks.indices }
+    if (i == null) {
+        NoteText(
+            if (masks.isEmpty()) {
+                "Vùng tròn hợp để làm sáng mặt, vùng dải hợp để chỉnh trời. Kéo chấm giữa để dời, chấm viền để đổi cỡ."
+            } else {
+                "Chọn một vùng ở dưới hoặc chạm chấm giữa của vùng trên ảnh."
+            },
+        )
+    } else {
         val cur = masks[i]
         var draft by remember(i) { mutableStateOf<LocalMask?>(null) }
         val m = draft ?: cur
-        val bar: @Composable (String, Float, ClosedFloatingPointRange<Float>, (LocalMask, Float) -> LocalMask) -> Unit =
-            { label, value, range, set ->
-                LocalBar(
-                    label, value, range,
-                    onChange = { v ->
-                        val next = set(draft ?: cur, v)
-                        draft = next
-                        vm.dragLocal(i, next)
-                    },
-                    onDone = {
-                        draft?.let { vm.commitLocal(i, it) }
-                        draft = null
-                    },
-                )
-            }
-        bar("Phơi sáng", m.exposure, -100f..100f) { x, v -> x.copy(exposure = v) }
-        bar("Tương phản", m.contrast, -100f..100f) { x, v -> x.copy(contrast = v) }
-        bar("Bão hòa", m.saturation, -100f..100f) { x, v -> x.copy(saturation = v) }
-        bar("Nhiệt độ", m.warmth, -100f..100f) { x, v -> x.copy(warmth = v) }
-        if (m.kind == LocalKind.RADIAL) bar("Viền mềm", m.feather * 100f, 0f..100f) { x, v -> x.copy(feather = v / 100f) }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Chỉnh phía ngoài", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(checked = m.invert, onCheckedChange = { vm.commitLocal(i, cur.copy(invert = it)) })
-            Spacer(Modifier.width(8.dp))
-            TextButton(onClick = {
-                vm.removeLocal(i)
-                onSelect(null)
-            }) { Text("Xóa vùng") }
-        }
+        val items = if (m.kind == LocalKind.RADIAL) LOCAL_ITEMS else LOCAL_ITEMS.dropLast(1)
+        val it = items[item.coerceIn(items.indices)]
+        LabeledSlider(
+            it.label, it.get(m), it.range, it.get(m).roundToInt().toString(),
+            onChange = { v ->
+                val next = it.set(draft ?: cur, v)
+                draft = next
+                edits.dragLocal(i, next)
+            },
+            onDone = {
+                draft?.let { d -> edits.commitLocal(i, d) }
+                draft = null
+            },
+            origin = 0f,
+        )
+        ToolStrip(
+            items.mapIndexed { k, t ->
+                val edited = t.range === FULL && t.get(m) != 0f
+                ToolItem(t.icon, t.label, selected = t === it, edited = edited) { onItem(k) }
+            } + ToolItem(Icons.Filled.Flip, "Phía ngoài", selected = m.invert) { edits.commitLocal(i, cur.copy(invert = !m.invert)) } +
+                ToolItem(Icons.Filled.Delete, "Xóa vùng") {
+                    edits.removeLocal(i)
+                    onSelect(null)
+                },
+        )
     }
-}
-
-@Composable
-private fun LocalBar(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit,
-    onDone: () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(92.dp))
-        Slider(value = value, onValueChange = onChange, onValueChangeFinished = onDone, valueRange = range, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(8.dp))
-        Text(value.roundToInt().toString(), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(36.dp))
+    PillRow {
+        masks.forEachIndexed { k, mask -> Pill(LocalLogic.label(mask, k), selected = k == i) { onSelect(k) } }
+        val room = masks.size < LocalMath.MAX_LOCALS
+        fun add(mask: LocalMask) {
+            edits.addLocal(mask)
+            onSelect(masks.size)
+        }
+        Pill("Vùng tròn", icon = Icons.Filled.Add, enabled = room) { add(LocalMask.newRadial(aspect)) }
+        Pill("Vùng dải", icon = Icons.Filled.Add, enabled = room) { add(LocalMask.newLinear()) }
     }
 }

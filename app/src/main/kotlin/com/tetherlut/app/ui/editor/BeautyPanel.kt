@@ -1,44 +1,25 @@
 package com.tetherlut.app.ui.editor
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tetherlut.R
 import com.tetherlut.app.beauty.AnalysisStatus
+import com.tetherlut.app.beauty.InpaintMask
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.BeautyScope
 import com.tetherlut.edit.EditParams
-import com.tetherlut.edit.session.EditTarget
-import com.tetherlut.edit.session.Session
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** Câu trạng thái phân tích khuôn mặt của ảnh đang mở (null = không cần báo). */
@@ -51,303 +32,225 @@ fun faceStatusText(scan: FaceScan?): String? = when {
     else -> null
 }
 
-private enum class Section { FACE, BODY, SKIN, TOOLS }
+/** Bốn mục con của thẻ Làm đẹp. Mịn da và Trắng da có ở cả Mặt lẫn Da & áo (cùng một giá trị, vì áp cho cả da người). */
+enum class BeautySection(val labelRes: Int, val items: List<Adjust>) {
+    FACE(
+        R.string.section_face,
+        listOf(
+            Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE, Adjust.NOSE_SLIM,
+            Adjust.EYE_BRIGHTEN, Adjust.TEETH_WHITEN,
+        ),
+    ),
+    BODY(R.string.section_body, listOf(Adjust.BODY_SLIM, Adjust.WAIST_SLIM, Adjust.ARM_SLIM, Adjust.LEG_LENGTHEN)),
+    SKIN(R.string.section_skin, listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.CLOTHES_SMOOTH)),
+    TOOLS(R.string.section_tools, emptyList()),
+    ;
 
-private val FACE_ITEMS = listOf(Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE, Adjust.NOSE_SLIM)
-private val SKIN_ITEMS = listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.TEETH_WHITEN, Adjust.EYE_BRIGHTEN)
-private val BODY_ITEMS = listOf(Adjust.BODY_SLIM, Adjust.WAIST_SLIM, Adjust.ARM_SLIM)
+    /** Mục con này chọn theo khuôn mặt (Mặt, Da & áo) hay theo người (Dáng). */
+    val picksFace: Boolean get() = this == FACE || this == SKIN
+
+    companion object {
+        fun of(index: Int): BeautySection = entries[index.coerceIn(entries.indices)]
+    }
+}
+
+/** Thao tác của thẻ Làm đẹp ngoài các thanh kéo. */
+class BeautyActions(
+    val erase: (InpaintMask) -> Unit = {},
+    val cancelErase: () -> Unit = {},
+    val legStart: (Float?) -> Unit = {},
+)
+
+/** Dữ liệu của thẻ Làm đẹp. [face] / [person] = mặt / người đang chọn (null = tất cả). */
+class BeautyUi(
+    val scan: FaceScan?,
+    val face: Int?,
+    val person: Int?,
+    val editingPhoto: Boolean,
+    val legHint: String? = null,
+    /** Tiến độ xóa vật thể / chấm mụn (null = không chạy). */
+    val erasing: Float? = null,
+    /** Cỡ ảnh xem trước (rộng, cao): vùng tô nằm trên toạ độ này. */
+    val imageSize: Pair<Int, Int>? = null,
+)
 
 /**
- * Tab Làm đẹp: 4 mục con. **Mặt** (Thon mặt, Cằm V, Mắt to, Mũi nhỏ; chọn "Tất cả · Mặt k"), **Dáng** (Thon người, Thon
- * eo, Thon tay theo "Tất cả · Người k"; Kéo chân + "Chỉnh điểm bắt đầu"), **Da & áo** (Mịn da, Trắng da theo mặt; Là
- * phẳng áo toàn ảnh) và **Công cụ** (cọ đẩy, cọ khôi phục, xóa vật thể; chỉ khi sửa từng ảnh).
- * Các thanh kéo/thả/chạm 2 lần như tab Chỉnh. Khi chọn một mặt/người, thanh hiện giá trị hiệu lực của đối tượng đó,
- * nhãn đậm nếu nó đè. Phân tích lỗi → khóa các thanh làm đẹp; không có mặt → khóa thanh dáng mặt; không có người →
- * khóa thanh dáng người (Kéo chân và Là phẳng áo vẫn mở).
+ * Thẻ Làm đẹp: một thanh kéo cho mục đang chọn, hàng icon, và bốn mục con. Mặt / người chọn bằng viên trên góc ảnh; khi đã
+ * chọn, thanh hiện giá trị riêng của đối tượng đó. Phân tích lỗi thì khóa các thanh làm đẹp; không có mặt thì khóa thanh
+ * dáng mặt; không có người thì khóa thanh dáng người (Kéo chân và Là phẳng áo vẫn mở).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BeautyPanel(
-    vm: EditorViewModel,
-    s: Session,
-    photoId: String,
-    p: EditParams,
-    scan: FaceScan?,
-    face: Int?,
-    person: Int?,
-    tools: ToolState,
-    image: PreviewImage?,
-) {
-    val current = scan?.takeIf { it.photoId == photoId }
-    val editingPhoto = vm.target == EditTarget.PHOTO
-    var sectionIndex by rememberSaveable { mutableIntStateOf(0) }
-    val section = Section.entries[sectionIndex.coerceIn(0, Section.entries.size - 1)]
+fun BeautyPanel(scope: SliderScope, ui: BeautyUi, tools: ToolState, picks: PanelPicks, actions: BeautyActions) {
+    val section = BeautySection.of(picks[SECTION])
+    val key = "beauty.${section.name}"
+    val item = section.items.getOrNull(picks[key].coerceIn(0, maxOf(0, section.items.size - 1)))
+    // Đổi mục con là thoát công cụ. Hiệu ứng này cũng chạy lúc mở thẻ, khi đó chưa có công cụ nào.
+    LaunchedEffect(section) { tools.exit() }
+    LaunchedEffect(section, item) { if (item != Adjust.LEG_LENGTHEN) tools.legEditing = false }
 
-    // Rời tab / mục: thoát công cụ; "Dáng" mở thì ảnh cần dáng người (R5).
-    DisposableEffect(Unit) {
-        onDispose {
-            tools.exit()
-            tools.legEditing = false
-            vm.setBodiesSectionOpen(false)
-        }
-    }
-    LaunchedEffect(section) {
-        if (section != Section.TOOLS) tools.exit()
-        if (section != Section.BODY) tools.legEditing = false
-    }
-    DisposableEffect(section) {
-        if (section == Section.BODY) vm.setBodiesSectionOpen(true)
-        onDispose { if (section == Section.BODY) vm.setBodiesSectionOpen(false) }
-    }
-
-    Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                Section.FACE to R.string.section_face,
-                Section.BODY to R.string.section_body,
-                Section.SKIN to R.string.section_skin,
-                Section.TOOLS to R.string.section_tools,
-            ).forEach { (sec, label) ->
-                FilterChip(selected = section == sec, onClick = { sectionIndex = sec.ordinal }, label = { Text(stringResource(label)) })
+    EditorPanel(
+        sections = { SectionPills(BeautySection.entries.map { stringResource(it.labelRes) }, section.ordinal) { picks[SECTION] = it } },
+    ) {
+        // Đang xóa vật thể: luôn hiện tiến độ và "Hủy", dù đang ở mục nào.
+        ui.erasing?.let { EraseProgress(it, actions.cancelErase) }
+        if (item == null) {
+            ToolsSection(ui, tools, actions)
+        } else {
+            BeautyNotes(ui, section, item)
+            if (tools.tool == BrushTool.HEAL) {
+                BrushSize(tools)
+                NoteText(stringResource(R.string.tool_hint_heal))
+            } else {
+                BeautySlider(scope, ui, item)
             }
-        }
-        when (section) {
-            Section.FACE -> FaceSection(vm, s, photoId, p, current, face, FACE_ITEMS, editingPhoto)
-            Section.SKIN -> {
-                FaceSection(vm, s, photoId, p, current, face, SKIN_ITEMS, editingPhoto)
-                BeautySlider(vm, s, photoId, p, Adjust.CLOTHES_SMOOTH, null, null, enabled = !editingPhoto || current?.status != AnalysisStatus.FAILED)
+            if (item == Adjust.LEG_LENGTHEN) LegRow(scope.params, ui.legHint, tools, actions)
+            val heal = ToolItem(BrushTool.HEAL.icon, BrushTool.HEAL.shortVi, selected = tools.tool == BrushTool.HEAL) {
+                if (tools.tool == BrushTool.HEAL) tools.exit() else tools.enter(BrushTool.HEAL)
             }
-            Section.BODY -> BodySection(vm, s, photoId, p, current, person, tools, editingPhoto)
-            Section.TOOLS -> ToolsSection(vm, s, photoId, p, tools, image, editingPhoto)
+            ToolStrip(
+                (if (section == BeautySection.FACE && ui.editingPhoto) listOf(heal) else emptyList()) +
+                    section.items.mapIndexed { i, a ->
+                        ToolItem(
+                            a.icon, a.shortVi,
+                            selected = a == item && tools.tool == null,
+                            edited = subjectValue(scope.params, a, subjectOf(ui, a)) != a.default,
+                            onClick = {
+                                tools.exit()
+                                picks[key] = i
+                            },
+                        )
+                    },
+            )
         }
     }
 }
 
-@Composable
-private fun NoteText(text: String, error: Boolean = false) {
-    Text(
-        text,
-        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+const val SECTION = "beauty.section"
+
+/** Mặt / người mà mục [a] nhắm tới, bỏ lựa chọn không còn hợp lệ (đổi ảnh, sửa cảnh). */
+private fun subjectOf(ui: BeautyUi, a: Adjust): Int? = if (!ui.editingPhoto) {
+    null
+} else {
+    BeautyLogic.subject(
+        a, ui.face?.takeIf { it < (ui.scan?.faceCount ?: 0) }, ui.person?.takeIf { it < (ui.scan?.bodyCount ?: 0) },
     )
 }
 
-@Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) { content() }
+private fun subjectValue(p: EditParams, a: Adjust, subject: Int?): Float = when {
+    subject == null -> p[a]
+    a.scope == BeautyScope.PERSON -> p.forPerson(subject, a)
+    else -> p.forFace(subject, a)
 }
 
-/** Thanh [a] với đối tượng đang chọn (mặt cho mục FACE, người cho mục PERSON, null = chung/toàn ảnh). */
 @Composable
-private fun BeautySlider(
-    vm: EditorViewModel,
-    s: Session,
-    photoId: String,
-    p: EditParams,
-    a: Adjust,
-    face: Int?,
-    person: Int?,
-    enabled: Boolean,
-) {
-    val subject = BeautyLogic.subject(a, face, person)
-    AdjustSlider(
-        adjust = a,
-        value = when {
-            subject == null -> p[a]
-            a.scope == BeautyScope.PERSON -> p.forPerson(subject, a)
-            else -> p.forFace(subject, a)
-        },
-        overridden = runCatching { BeautyLogic.isOverridden(s, vm.target, photoId, subject, a) }.getOrDefault(false),
-        onChange = { vm.drag(a, it) },
-        onChangeFinished = vm::commitDrag,
-        onPress = vm::sliderPressed,
-        onTap = vm::sliderTapped,
-        onReset = { vm.reset(a) },
-        enabled = enabled,
-    )
+private fun BeautySlider(scope: SliderScope, ui: BeautyUi, a: Adjust) {
+    val failed = ui.scan?.status == AnalysisStatus.FAILED
+    // Bậc cảnh / cả buổi áp cho cả các ảnh khác nên chỉ khóa theo ảnh đang mở khi sửa chính ảnh đó.
+    val enabled = !ui.editingPhoto || when (a.scope) {
+        BeautyScope.PERSON -> BeautyLogic.bodySlidersEnabled(BeautyLogic.bodyNote(ui.scan, subjectOf(ui, a)))
+        BeautyScope.FACE -> !failed && BeautyLogic.faceEnabled(a, ui.scan?.faceCount ?: 0)
+        else -> !failed
+    }
+    val subject = subjectOf(ui, a)
+    ScopedSlider(scope, a, subject, enabled, subjectValue(scope.params, a, subject))
 }
 
-/** Mục "Mặt" và nửa mặt của "Da & áo": trạng thái, chọn mặt, các thanh theo mặt. */
 @Composable
-private fun FaceSection(
-    vm: EditorViewModel,
-    s: Session,
-    photoId: String,
-    p: EditParams,
-    current: FaceScan?,
-    face: Int?,
-    items: List<Adjust>,
-    editingPhoto: Boolean,
-) {
-    val faceCount = current?.faceCount ?: 0
-    val selected = face?.takeIf { editingPhoto && it < faceCount }
-    faceStatusText(current)?.let { NoteText(it, error = current?.status == AnalysisStatus.FAILED) }
-    // Mặt nghiêng không bị bóp: 4 thanh dáng mặt vẫn kéo được (giá trị vẫn lưu) nhưng không áp cho mặt đó.
-    if (items === FACE_ITEMS && current != null && BeautyLogic.showTurnedNotice(current.turnedFaces, selected)) {
+private fun BeautyNotes(ui: BeautyUi, section: BeautySection, item: Adjust) {
+    if (section == BeautySection.BODY) {
+        when (BeautyLogic.bodyNote(ui.scan, subjectOf(ui, Adjust.BODY_SLIM))) {
+            BodyNote.NONE -> Unit
+            BodyNote.DETECTING -> NoteText(stringResource(R.string.body_detecting))
+            BodyNote.FAILED_SCAN -> NoteText(stringResource(R.string.face_failed), error = true)
+            BodyNote.FAILED_BODIES -> NoteText(stringResource(R.string.body_failed), error = true)
+            BodyNote.NO_BODIES -> NoteText(stringResource(R.string.body_none))
+            BodyNote.SIDE -> NoteText(stringResource(R.string.body_side))
+        }
+        return
+    }
+    faceStatusText(ui.scan)?.let { NoteText(it, error = ui.scan?.status == AnalysisStatus.FAILED) }
+    // Mặt nghiêng không bị bóp: thanh dáng mặt vẫn kéo được (giá trị vẫn lưu) nhưng không áp cho mặt đó.
+    if (item in SHAPE_ITEMS && ui.scan != null && BeautyLogic.showTurnedNotice(ui.scan.turnedFaces, subjectOf(ui, item))) {
         NoteText(stringResource(R.string.face_turned))
     }
-    if (editingPhoto && faceCount > 0) {
-        ChipRow {
-            FilterChip(selected = selected == null, onClick = { vm.selectFace(null) }, label = { Text(stringResource(R.string.face_all)) })
-            for (k in 0 until faceCount) {
-                FilterChip(
-                    selected = selected == k,
-                    onClick = { vm.selectFace(k) },
-                    label = { Text(stringResource(R.string.face_n, k + 1)) },
-                )
-            }
-        }
-    }
-    items.forEach { a ->
-        // Bậc cảnh/công thức áp cho cả các ảnh khác nên chỉ khóa theo ảnh đang mở khi sửa chính ảnh đó.
-        val enabled = !editingPhoto || (current?.status != AnalysisStatus.FAILED && BeautyLogic.faceEnabled(a, faceCount))
-        BeautySlider(vm, s, photoId, p, a, selected, null, enabled)
+}
+
+private val SHAPE_ITEMS = setOf(Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE, Adjust.NOSE_SLIM)
+
+/** Kéo chân: gợi ý khi không đủ chỗ, kéo vạch điểm bắt đầu trên ảnh, trả về tự động. */
+@Composable
+private fun LegRow(p: EditParams, hint: String?, tools: ToolState, actions: BeautyActions) {
+    hint?.takeIf { p[Adjust.LEG_LENGTHEN] > 0f }?.let { NoteText(it) }
+    PillRow {
+        Pill(stringResource(R.string.leg_start_edit), selected = tools.legEditing) { tools.legEditing = !tools.legEditing }
+        if (p.legStart != null) Pill(stringResource(R.string.leg_start_auto)) { actions.legStart(null) }
     }
 }
 
-/** Mục "Dáng": chọn người, Thon người/eo/tay theo người, Kéo chân (+ điểm bắt đầu). */
 @Composable
-private fun BodySection(
-    vm: EditorViewModel,
-    s: Session,
-    photoId: String,
-    p: EditParams,
-    current: FaceScan?,
-    person: Int?,
-    tools: ToolState,
-    editingPhoto: Boolean,
-) {
-    val bodyCount = current?.bodyCount ?: 0
-    val selected = person?.takeIf { editingPhoto && it < bodyCount }
-    val failed = current?.status == AnalysisStatus.FAILED
-    val note = BeautyLogic.bodyNote(current, selected)
-    when (note) {
-        BodyNote.NONE -> Unit
-        BodyNote.DETECTING -> NoteText(stringResource(R.string.body_detecting))
-        BodyNote.FAILED_SCAN -> NoteText(stringResource(R.string.face_failed), error = true)
-        BodyNote.FAILED_BODIES -> NoteText(stringResource(R.string.body_failed), error = true)
-        BodyNote.NO_BODIES -> NoteText(stringResource(R.string.body_none))
-        BodyNote.SIDE -> NoteText(stringResource(R.string.body_side))
-    }
-    if (editingPhoto && bodyCount > 0) {
-        ChipRow {
-            FilterChip(selected = selected == null, onClick = { vm.selectPerson(null) }, label = { Text(stringResource(R.string.face_all)) })
-            for (k in 0 until bodyCount) {
-                FilterChip(
-                    selected = selected == k,
-                    onClick = { vm.selectPerson(k) },
-                    label = { Text(stringResource(R.string.person_n, k + 1)) },
-                )
-            }
-        }
-    }
-    // Đang nhận diện thì vẫn kéo được (giá trị lưu, áp khi có người); lỗi / không có ai → khóa thanh theo người.
-    val bodyEnabled = !editingPhoto || BeautyLogic.bodySlidersEnabled(note)
-    BODY_ITEMS.forEach { a -> BeautySlider(vm, s, photoId, p, a, null, selected, bodyEnabled) }
-
-    // Kéo chân áp cho cả ảnh; không cần thấy người (mặc định 0.55 H / 0.95 H).
-    BeautySlider(vm, s, photoId, p, Adjust.LEG_LENGTHEN, null, null, !editingPhoto || !failed)
-    val hint by vm.legHint.collectAsState()
-    hint?.takeIf { p[Adjust.LEG_LENGTHEN] > 0f }?.let { NoteText(it) }
+private fun EraseProgress(progress: Float, onCancel: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(
-            selected = tools.legEditing,
-            onClick = { tools.legEditing = !tools.legEditing },
-            label = { Text(stringResource(R.string.leg_start_edit)) },
+        Text(
+            stringResource(R.string.tool_erasing, (progress * 100f).roundToInt().coerceIn(0, 100)),
+            style = MaterialTheme.typography.bodyMedium,
         )
-        if (p.legStart != null) {
-            TextButton(onClick = { vm.setLegStart(null) }) { Text(stringResource(R.string.leg_start_auto)) }
-        }
+        LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.weight(1f))
+        OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.tool_erase_cancel)) }
     }
 }
 
-/** Mục "Công cụ": chọn cọ, cỡ cọ, "Xong"; xóa vật thể: "Xóa" / "Bỏ vùng tô" / tiến độ + "Hủy". */
+/** Thanh cỡ cọ dùng chung cho mọi cọ (kể cả cọ tô vùng của AI). */
 @Composable
-private fun ToolsSection(
-    vm: EditorViewModel,
-    s: Session,
-    photoId: String,
-    p: EditParams,
-    tools: ToolState,
-    image: PreviewImage?,
-    editingPhoto: Boolean,
-) {
-    if (!editingPhoto) {
+fun BrushSize(tools: ToolState) = LabeledSlider(
+    stringResource(R.string.tool_brush_size), tools.size, 0f..1f, (tools.size * 100f).roundToInt().toString(), onChange = { tools.size = it },
+)
+
+/** Mục "Công cụ": bốn cọ; xóa vật thể có "Xóa" và "Bỏ vùng tô"; chạm lại cọ đang chọn hoặc "Xong" là thoát. */
+@Composable
+private fun ToolsSection(ui: BeautyUi, tools: ToolState, actions: BeautyActions) {
+    if (!ui.editingPhoto) {
         NoteText(stringResource(R.string.tools_photo_only))
         return
     }
-    val progress by vm.inpaintProgress.collectAsState()
-    val running = progress
     val tool = tools.tool
-    // Đang xóa vật thể: luôn hiện tiến độ + "Hủy", dù công cụ nào đang chọn.
-    if (running != null) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.tool_erasing, (running * 100f).roundToInt().coerceIn(0, 100)), modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = vm::cancelInpaint) { Text(stringResource(R.string.tool_erase_cancel)) }
-        }
-    }
-    ChipRow {
-        listOf(
-            BrushTool.PUSH to R.string.tool_push,
-            BrushTool.RESTORE to R.string.tool_restore,
-            BrushTool.HEAL to R.string.tool_heal,
-            BrushTool.ERASE to R.string.tool_erase,
-        ).forEach { (t, label) ->
-            FilterChip(selected = tool == t, onClick = { tools.enter(t) }, label = { Text(stringResource(label)) })
-        }
-    }
-    if (tool == null) return
-
-    NoteText(
-        stringResource(
-            when (tool) {
-                BrushTool.PUSH -> R.string.tool_hint_push
-                BrushTool.RESTORE -> R.string.tool_hint_restore
-                BrushTool.ERASE -> R.string.tool_hint_erase
-                BrushTool.HEAL -> R.string.tool_hint_heal
-            },
-        ),
-    )
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.tool_brush_size), style = MaterialTheme.typography.bodyMedium)
-        Slider(value = tools.size, onValueChange = { tools.size = it }, modifier = Modifier.weight(1f).padding(start = 12.dp))
-    }
-    if (tool == BrushTool.ERASE && running == null) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val hasMask = tools.strokes.isNotEmpty() && image != null
-            Button(
-                enabled = hasMask,
-                onClick = {
-                    if (image != null) {
-                        val mask = BrushLogic.rasterize(tools.strokes.toList(), image.full.width, image.full.height)
-                        if (BrushLogic.bounds(mask) != null) vm.startInpaint(mask)
-                    }
+    if (tool != null) {
+        BrushSize(tools)
+        NoteText(
+            stringResource(
+                when (tool) {
+                    BrushTool.PUSH -> R.string.tool_hint_push
+                    BrushTool.RESTORE -> R.string.tool_hint_restore
+                    BrushTool.ERASE -> R.string.tool_hint_erase
+                    BrushTool.HEAL -> R.string.tool_hint_heal
                 },
-            ) { Text(stringResource(R.string.tool_erase_run)) }
-            OutlinedButton(enabled = hasMask, onClick = tools::clearMask) { Text(stringResource(R.string.tool_erase_clear)) }
-        }
+            ),
+        )
+    } else {
+        NoteText(stringResource(R.string.tool_pick))
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+    ToolStrip(
+        BrushTool.entries.map { t ->
+            ToolItem(t.icon, t.shortVi, selected = t == tool) { if (t == tool && ui.erasing == null) tools.exit() else tools.enter(t) }
+        },
+    )
+    if (tool == null) return
+    PillRow {
+        if (tool == BrushTool.ERASE && ui.erasing == null) {
+            val size = ui.imageSize
+            val hasMask = tools.strokes.isNotEmpty() && size != null
+            Pill(stringResource(R.string.tool_erase_run), enabled = hasMask, strong = true) {
+                if (size != null) {
+                    val mask = BrushLogic.rasterize(tools.strokes.toList(), size.first, size.second)
+                    if (BrushLogic.bounds(mask) != null) actions.erase(mask)
+                }
+            }
+            Pill(stringResource(R.string.tool_erase_clear), enabled = hasMask, onClick = tools::clearMask)
+        }
         // Xong: thoát công cụ và phóng/dời về 1 (đang xóa thì chờ xong hoặc Hủy).
-        TextButton(enabled = running == null, onClick = tools::exit) { Text(stringResource(R.string.tool_done)) }
+        Pill(stringResource(R.string.tool_done), enabled = ui.erasing == null, onClick = tools::exit)
     }
 }

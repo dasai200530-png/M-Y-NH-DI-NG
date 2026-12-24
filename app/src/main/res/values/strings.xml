@@ -38,10 +38,7 @@
     <string name="recipe_none">Không dùng combo cho cả buổi</string>
     <string name="recipe_save_current">Lưu combo cả buổi hiện tại…</string>
     <string name="recipe_edit">Sửa combo cả buổi</string>
-    <string name="combo_label">Combo</string>
     <string name="combo_save">Lưu combo</string>
-    <string name="combo_next">Ảnh sau như ảnh này</string>
-    <string name="combo_next_locked">Ảnh sau: đã khóa</string>
     <string name="next_like">Ảnh chụp sau sẽ chỉnh giống ảnh %1$d (trừ cắt, xóa vật, cọ đẩy, chỉnh riêng từng người)</string>
     <string name="next_combo">Ảnh chụp sau sẽ dùng combo \"%1$s\"</string>
     <string name="next_original">Ảnh chụp sau giữ nguyên gốc</string>
@@ -150,6 +147,7 @@
     <string name="guide_untested">Canon và Nikon chưa được thử trên máy thật</string>
 
     <string name="btn_lut_library">Thư viện LUT</string>
+    <string name="color_match_running">Đang lấy màu…</string>
     <string name="btn_color_match">Bắt chước màu từ ảnh mẫu</string>
     <string name="ai_suggest">☁ AI gợi ý</string>
     <string name="ai_all">☁ AI làm hết</string>
@@ -193,19 +191,13 @@
     <!-- Màn sửa ảnh -->
     <string name="undo">Hoàn tác</string>
     <string name="redo">Làm lại</string>
-    <string name="tab_color">Màu</string>
-    <string name="tab_adjust">Chỉnh</string>
-    <string name="tab_beauty">Làm đẹp</string>
-    <string name="tab_effects">Hiệu ứng</string>
-    <string name="tab_ai">AI</string>
     <string name="coming_soon">Sắp có</string>
     <string name="lut_original">Gốc</string>
-    <string name="lut_inherit">Theo bậc trên</string>
+    <string name="lut_inherit">Mặc định</string>
     <string name="lut_all_groups">Tất cả</string>
     <string name="lut_search">Tìm LUT</string>
     <string name="lut_deleted">LUT đã bị xóa</string>
     <string name="lut_empty">Không có LUT nào</string>
-    <string name="btn_apply_scene">Áp cho cả cảnh</string>
     <string name="applied_to_scene">Đã áp chỉnh sửa cho cả cảnh</string>
     <string name="btn_save">Lưu</string>
     <string name="saving">Đang lưu…</string>
@@ -231,7 +223,7 @@
     <string name="face_turned">Mặt nghiêng – không bóp mặt</string>
     <string name="section_face">Mặt</string>
     <string name="section_body">Dáng</string>
-    <string name="section_skin">Da, răng, mắt</string>
+    <string name="section_skin">Da &amp; áo</string>
     <string name="section_tools">Công cụ</string>
     <string name="person_n">Người %1$d</string>
     <string name="body_detecting">Đang nhận diện dáng người…</string>
@@ -242,21 +234,17 @@
     <string name="leg_start_auto">Tự động</string>
     <string name="leg_start_label">Điểm bắt đầu kéo chân</string>
     <string name="tools_photo_only">Công cụ chỉ dùng cho từng ảnh</string>
-    <string name="tool_push">Cọ đẩy</string>
-    <string name="tool_restore">Cọ khôi phục</string>
-    <string name="tool_erase">Xóa vật thể</string>
     <string name="tool_brush_size">Cỡ cọ</string>
+    <string name="tool_pick">Chọn một cọ, rồi vẽ thẳng lên ảnh.</string>
     <string name="tool_done">Xong</string>
     <string name="tool_hint_push">Kéo một ngón để đẩy nhẹ, nhiều nét ngắn tự nhiên hơn một nét dài; hai ngón để phóng to/dời ảnh</string>
     <string name="tool_hint_restore">Tô lên chỗ đã chỉnh để trả lại hình dáng gốc; hai ngón để phóng to/dời ảnh</string>
-    <string name="tab_crop">Cắt</string>
     <string name="crop_straighten">Xoay thẳng</string>
     <string name="crop_hint">Kéo trong khung để dời, kéo góc để đổi cỡ</string>
     <string name="crop_reset">Đặt lại</string>
     <string name="crop_badge">Đã cắt, ảnh lưu theo khung ở tab Cắt</string>
-    <string name="tool_heal">Chấm mụn</string>
     <string name="tool_hint_heal">Chạm lên từng nốt mụn hoặc vết thâm, nhấc tay là xóa ngay. Cọ nhỏ vừa nốt mụn là tự nhiên nhất; hai ngón để phóng to</string>
-    <string name="tool_hint_erase">Tô đỏ phủ kín vật cần xóa rồi bấm \"Xóa\". Vật nhỏ trên nền đơn giản xóa tốt nhất; vật lớn dùng tab AI, mục Xóa vật lớn</string>
+    <string name="tool_hint_erase">Tô đỏ phủ kín vật cần xóa rồi bấm \"Xóa\". Vật lớn dùng AI chạy ngay trên máy (không gửi ảnh đi) nên lâu hơn</string>
     <string name="tool_erase_run">Xóa</string>
     <string name="tool_erase_clear">Bỏ vùng tô</string>
     <string name="tool_erasing">Đang xóa… %1$d%%</string>
@@ -438,6 +426,4 @@
     <string name="vt_discard">Bỏ thay đổi</string>
     <string name="video_capcut">Mở trong CapCut</string>
     <string name="video_capcut_missing">Chưa thấy CapCut trên máy, chọn app khác để mở video</string>
-    <string name="hsl_title">HSL – chỉnh từng màu</string>
-    <string name="hsl_reset_all">Đặt lại HSL</string>
 </resources>
