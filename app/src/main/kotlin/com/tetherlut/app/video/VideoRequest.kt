@@ -1,5 +1,6 @@
 package com.tetherlut.app.video
 
+import com.tetherlut.edit.music.BeatGrid
 import com.tetherlut.edit.session.VideoClip
 import com.tetherlut.edit.video.VideoStyle
 import java.io.File
@@ -16,6 +17,14 @@ data class VideoRequest(
     val withLogo: Boolean,
     /** Mẫu video đã chọn; null = kiểu tự động [style]/[totalMs]. Khi có mẫu, [totalMs] chỉ là ước lượng để kiểm tra chỗ trống. */
     val templateId: String? = null,
+    /** Chữ người dùng đổi cho lần dựng này (thứ tự ô → chữ), không ghi vào mẫu. */
+    val texts: Map<Int, String> = emptyMap(),
+    /** Bài nhạc có sẵn trong app; dùng khi [music] = null. */
+    val track: String? = null,
+    /** Không dùng nhạc nào, kể cả nhạc đi kèm mẫu. */
+    val silent: Boolean = false,
+    /** Cắt ảnh theo lưới phách này (tính từ đầu file nhạc); null = giữ đúng độ dài ô của mẫu. */
+    val beat: BeatGrid? = null,
 )
 
 sealed interface VideoProgress {

@@ -317,29 +317,45 @@ private fun AiSection(app: TetherApp) {
             }
         }) { Text(stringResource(R.string.ai_key_clear)) }
     }
-    Button(enabled = last4 != null && !testing, onClick = {
-        val model = AiConfig(suggestModel, imageModel).sanitized().suggestModel
-        app.log("UI: thử khóa AI")
+    fun test(name: String, call: suspend () -> String) {
+        app.log("UI: thử $name")
         testing = true
         testResult = null
         app.scope.launch {
             testResult = try {
                 if (!app.network.online.value) throw com.tetherlut.edit.ai.GeminiError.Network()
-                app.gemini.ping(model)
-                true to "Khóa dùng được với model $model"
+                true to call()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: com.tetherlut.edit.ai.GeminiError) {
-                app.log("Thử khóa AI lỗi: ${e.javaClass.simpleName}")
+                app.log("Thử $name lỗi: ${e.javaClass.simpleName}")
                 false to e.messageVi
             } catch (e: Exception) {
-                app.log("Thử khóa AI lỗi: ${e.javaClass.simpleName}")
-                false to "Không thử được khóa"
+                app.log("Thử $name lỗi: ${e.javaClass.simpleName}")
+                false to "Không thử được"
             } finally {
                 testing = false
             }
         }
-    }) { Text(if (testing) "Đang thử…" else "Thử khóa") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(enabled = last4 != null && !testing, onClick = {
+            val model = AiConfig(suggestModel, imageModel).sanitized().suggestModel
+            test("gợi ý màu") {
+                app.gemini.ping(model)
+                "Gợi ý màu dùng được ($model)"
+            }
+        }) { Text(if (testing) "Đang thử…" else "Thử gợi ý màu") }
+        Button(enabled = last4 != null && !testing, onClick = {
+            val model = AiConfig(suggestModel, imageModel).sanitized().imageModel
+            test("sửa ảnh") {
+                val (image, mask) = withContext(Dispatchers.Default) { AiTestImage.make() }
+                app.gemini.editImage(model, "Return this image unchanged.", image, "image/png", mask)
+                "AI sửa ảnh dùng được ($model)"
+            }
+        }) { Text("Thử sửa ảnh") }
+    }
+    Text("Mỗi lần thử tính một lượt gọi; thử sửa ảnh có thể tốn phí.", style = MaterialTheme.typography.bodySmall)
     testResult?.let { (ok, msg) ->
         Text(msg, color = if (ok) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.error)
     }
@@ -378,6 +394,8 @@ private fun AiSection(app: TetherApp) {
 
     val view = UsageCounter.view(usage, app.today())
     Text(stringResource(R.string.ai_usage, view.dayCount, view.monthCount, limitText.toIntOrNull() ?: config.monthlyLimit))
+    Text(stringResource(R.string.ai_setup_title), style = MaterialTheme.typography.titleSmall)
+    SetupSteps(geminiSteps())
     Text(stringResource(R.string.ai_note), style = MaterialTheme.typography.bodySmall)
 }
 

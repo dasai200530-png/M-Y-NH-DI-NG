@@ -1,14 +1,9 @@
 package com.tetherlut.app.ui.settings
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +76,7 @@ internal fun DriveSection(app: TetherApp) {
         busy = false
         val data = result.data
         if (result.resultCode != Activity.RESULT_OK) {
-            // Hủy, hoặc Google từ chối (tài khoản chưa là Test user…): đọc mã lỗi nếu có, không im lặng.
+            // Hủy, hoặc Google từ chối (app còn ở Testing mà tài khoản chưa là Test user…): đọc mã lỗi nếu có, không im lặng.
             app.log("Drive: màn đồng ý trả về ${result.resultCode}")
             uiScope.launch {
                 try {
@@ -180,20 +177,11 @@ internal fun DriveSection(app: TetherApp) {
         modifier = Modifier.fillMaxWidth(),
     )
 
-    Text(stringResource(R.string.drive_setup_title), style = MaterialTheme.typography.titleSmall)
-    Text(stringResource(R.string.drive_package, context.packageName))
-    val sha = sha1
-    Text(if (sha != null) stringResource(R.string.drive_sha1, sha) else stringResource(R.string.drive_sha1_unknown))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(enabled = sha != null, onClick = { copyText(context, "SHA-1", sha.orEmpty()) }) {
-            Text(stringResource(R.string.drive_copy))
-        }
+    var showSteps by rememberSaveable { mutableStateOf(false) }
+    if (signedIn) {
+        TextButton(onClick = { showSteps = !showSteps }) { Text(if (showSteps) "Ẩn hướng dẫn" else "Xem lại hướng dẫn cài đặt") }
+    } else {
+        Text(stringResource(R.string.drive_setup_title), style = MaterialTheme.typography.titleSmall)
     }
-    Text(stringResource(R.string.drive_setup_steps), style = MaterialTheme.typography.bodySmall)
-}
-
-private fun copyText(context: Context, label: String, text: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, R.string.drive_copied, Toast.LENGTH_SHORT).show()
+    if (!signedIn || showSteps) SetupSteps(driveSteps(context.packageName, sha1))
 }

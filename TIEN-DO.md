@@ -67,7 +67,7 @@ Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - "Công thức" cũ đổi tên thành "Combo cả buổi" (áp cho mọi ảnh của buổi), dùng chung kho combo.
 - **Chấm mụn**: Làm đẹp → Công cụ → Chấm mụn. Chạm lên nốt mụn hoặc vết thâm, nhấc tay là vá ngay bằng bộ vá của Xóa vật thể (vùng nhỏ nên nhanh và tự nhiên). Vào công cụ là cọ tự nhỏ lại, thoát ra thì trả cỡ cọ cũ.
 - **Cắt và xoay thẳng**: tab Cắt ở màn sửa ảnh (chỉ khi sửa một ảnh). Chọn tỉ lệ (Tự do, Gốc, 1:1, 4:5, 3:2, 2:3, 16:9, 9:16), kéo trong khung để dời, kéo góc để đổi cỡ, thanh Xoay thẳng ±15°. Ảnh lưu, ảnh thu nhỏ, ghép, video và gửi khách đều theo khung đã cắt; khung cắt 4:5/9:16 lúc Lưu (Cài đặt logo) cắt tiếp từ ảnh đã cắt. Xem trước ở các tab khác vẫn hiện cả ảnh, có nhãn "Đã cắt".
-- **Mẫu video**: ở màn Video chọn mẫu (Cưới, Du lịch, Kỷ yếu, Phố, Nhịp nhanh, hoặc mẫu tự tạo). Ảnh chọn tự lấp vào các ô theo thứ tự; nút Xem trước chạy thử ngay trên máy. "Quản lý mẫu" để tạo, sửa, sao chép, xoá, nhập và xuất gói mẫu (.zip). Trong màn sửa mẫu: mỗi ô có thời lượng, chuyển động (phóng, lùi, lia), chuyển cảnh riêng, chữ (vị trí, cỡ) và ảnh PNG phủ riêng; cả mẫu có chuyển cảnh chung, nhạc (MP3/M4A của bạn), khung PNG phủ cả video, đoạn mở đầu và kết thúc MP4 tối đa 5 giây. Sau khi dựng có nút "Mở trong CapCut" để gửi video sang CapCut chỉnh tiếp. Mẫu của CapCut không nhập được vào app.
+- **Mẫu video**: 16 mẫu có sẵn và mẫu tự tạo (xem Đợt 4). "Quản lý mẫu" để tạo, sửa, sao chép, xoá, nhập và xuất gói mẫu (.zip). Mỗi ô có thời lượng, chuyển động, chuyển cảnh, chữ và ảnh PNG phủ riêng; cả mẫu có nhạc MP3/M4A, khung PNG, đoạn mở đầu và kết thúc MP4 tối đa 5 giây. Dựng xong có nút "Mở trong CapCut". Mẫu của CapCut không nhập được vào app.
 - **HSL chỉnh từng màu**: tab Chỉnh, mục "Từng màu" với 8 chấm màu (Đỏ, Cam, Vàng, Xanh lá, Xanh ngọc, Xanh dương, Tím, Hồng). Mỗi màu có Sắc độ (xoay màu tối đa 30°), Bão hòa và Độ sáng. Các dải màu chuyển mềm sang nhau, màu xám và trắng không bị ảnh hưởng. Chấm có dấu trắng là màu đã chỉnh; "Đặt lại HSL" bỏ hết trong một bước hoàn tác. Lưu vào combo và áp cho cả cảnh như các thanh khác.
 - **Trắng răng, sáng mắt**: thẻ Làm đẹp → mục Mặt, chỉnh chung hoặc riêng từng mặt. Trắng răng chỉ tác động trong viền môi trong và chỉ lên điểm sáng không đỏ (răng), nên môi, lợi và khoảng tối trong miệng giữ nguyên: bớt vàng, bớt bão hòa, sáng nhẹ. Sáng mắt: lòng trắng sáng hơn, bớt tia đỏ; mống mắt đậm màu và trong hơn. Mặt nạ vẽ từ điểm mốc khuôn mặt, đi theo các phép bóp mặt.
 - **Rõ nét, Khử mờ**: thẻ Thêm → "Chi tiết". Rõ nét (−100..100) tăng hoặc giảm tương phản vùng so với độ sáng trung bình xung quanh, mạnh ở vùng trung tính, nhẹ ở vùng rất sáng và rất tối để không cháy. Khử mờ dương lấy đi lớp sương theo kênh tối (dark channel), nền trắng giữ trắng; âm phủ một lớp sương xám nhẹ. Hai thanh này không bị nhóm hiệu ứng sẵn xóa đi.
@@ -99,6 +99,14 @@ Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Xóa vật to dùng AI (LaMa) chạy trên máy, không cần mạng, không gửi ảnh đi. Máy thiếu RAM thì tự dùng cách cũ và báo.
   - APK nặng thêm khoảng 100 MB vì kèm mô hình.
 
+- **Đợt 4, mẫu video có khung và nhạc, hướng dẫn Drive và Gemini** (24/12/2026, thiết kế: `docs/superpowers/specs/2026-12-24-video-drive-gemini-design.md`):
+  - 16 mẫu, ba nhóm: Nhẹ nhàng, Sôi động, Dịp đặc biệt. Thẻ mẫu có hình vẽ bằng chính ảnh đang chọn.
+  - Khung vẽ sẵn: viền trắng, Polaroid, cuộn phim, điện ảnh, viền vàng, VHS, Tết, Giáng sinh, tiệc. Chữ có chuyển động, sửa được ngay ở màn Video.
+  - Tám bài nhạc do app tự tạo, không vướng bản quyền, ảnh đổi đúng phách. Nhạc của bạn: app dò nhịp rồi khớp ảnh theo.
+  - Xem trước có nhạc. Nút Xem trước và Tạo video luôn nằm ở đáy màn hình.
+  - Drive: sáu bước, mỗi bước có nút mở đúng trang; bấm Publish app thay cho Test users.
+  - Gemini: tách nút Thử gợi ý màu (miễn phí) và Thử sửa ảnh (phải bật thanh toán).
+
 ## Thanh dưới mở đâu
 
 | Nút | Mở |
@@ -113,7 +121,7 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-Đã xong toàn bộ bản yêu cầu sắp xếp lại giao diện.
+Đã xong bốn đợt thiết kế lại. Còn chờ thử trên điện thoại thật (mục Cách thử bên dưới).
 
 Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất không hiện nếu video thứ hai bắt đầu ngay sau đó.
 
@@ -140,6 +148,17 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Rút cáp: hiện dòng đỏ "Mất kết nối máy ảnh"; Cách cắm mở hướng dẫn; cắm lại thì dòng đỏ tự mất.
 - [ ] Số "chưa lưu" giảm khi bấm Lưu ảnh.
 - [ ] Tắt Wi-Fi để dùng 4G: ô mạng ghi "4G". Bật chế độ máy bay: "Mất mạng", ô Drive chuyển "Drive dừng".
+
+### Mẫu video, Drive và Gemini (Đợt 4)
+- [ ] Video → chọn 8 ảnh → mẫu Tết sum vầy: thẻ mẫu hiện ảnh của khách. Sửa chữ, bấm Xem trước: có nhạc, ảnh đổi đúng nhịp.
+- [ ] Bấm Tạo video: khung, chữ, nhạc giống bản xem trước. Ghi lại mất bao lâu.
+- [ ] Dựng thử một mẫu có chớp sáng (Chớp nhịp) và một mẫu VHS: không có vệt lạ, không sai màu.
+- [ ] Nghe thử cả tám bài. Ghi lại bài nào nghe chán để thay.
+- [ ] Nạp một bài MP3 có trống rõ: app báo số nhịp, ảnh đổi theo trống. Bài không có trống: app báo không thấy nhịp, video vẫn dựng được.
+- [ ] Đang nghe thử thì có cuộc gọi hoặc rời màn hình: nhạc dừng.
+- [ ] Gói mẫu .zip xuất từ bản cũ: nhập vào vẫn dùng được.
+- [ ] Cài đặt → Gửi ảnh: làm sáu bước, nút nào cũng mở đúng trang. Ghi lại nút Publish app bấm được hay bị xám.
+- [ ] Cài đặt → AI: Thử gợi ý màu báo được; Thử sửa ảnh báo rõ khi chưa bật thanh toán.
 
 ### Màn Sửa mới và AI xóa vật to (Đợt 3)
 - [ ] Sửa một ảnh: đổi đủ sáu thẻ, thẻ nào cũng thấy ảnh to và chỉ một thanh kéo.
@@ -219,7 +238,7 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Hoàn tác: khung về lần trước. Đặt lại: về cả ảnh. Ảnh thu nhỏ ở màn Chụp theo khung đã cắt.
 
 ### Mẫu video
-- [ ] Video → chọn mẫu Cưới, chọn 10 ảnh: báo chỉ dùng 8 ảnh đầu. Xem trước chạy đủ 8 ô, có chữ "Our Wedding Day".
+- [ ] Video → chọn mẫu Cưới nhẹ nhàng, chọn 10 ảnh: báo chỉ dùng 8 ảnh đầu. Xem trước chạy đủ 8 ô, có nhạc và chữ "Our Wedding Day".
 - [ ] Tạo video theo mẫu: video dài đúng như ước tính, chuyển cảnh mờ chồng, chữ ở đáy.
 - [ ] Quản lý mẫu → Tạo mẫu mới → gắn nhạc MP3, khung PNG 1080×1920, mở đầu MP4 ngắn, chữ ô 1 → Lưu → dựng video: có nhạc, khung, đoạn mở đầu.
 - [ ] Xuất gói mẫu ra .zip, xoá mẫu, nhập lại .zip: mẫu về đủ nhạc và ảnh phủ.

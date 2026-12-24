@@ -1,31 +1,75 @@
 package com.tetherlut.app.ui.video
 
+import com.tetherlut.edit.music.BeatGrid
+import com.tetherlut.edit.music.Song
+import com.tetherlut.edit.music.Songs
 import com.tetherlut.edit.video.VideoDuration
 import com.tetherlut.edit.video.VideoSpec
+import com.tetherlut.edit.video.template.TemplateRules
+import com.tetherlut.edit.video.template.VideoTemplate
+
+/** Nhạc đang chọn cho video. */
+sealed interface MusicPick {
+    /** Nhạc đi kèm mẫu (kiểu tự động: không nhạc). */
+    data object FromTemplate : MusicPick
+    data object Silent : MusicPick
+    data class Track(val id: String) : MusicPick
+    data object Own : MusicPick
+}
+
+/** Kết quả dò phách của bài người dùng nạp. */
+sealed interface BeatState {
+    data object Idle : BeatState
+    data object Listening : BeatState
+    data class Found(val grid: BeatGrid) : BeatState
+    data object Unclear : BeatState
+}
 
 /** Phần thuần của màn Video ngắn (kiểm thử được không cần Android). */
 object VideoUiLogic {
+    /** Bài có sẵn sẽ dùng, null khi dùng file của người dùng / của mẫu, hoặc không nhạc. */
+    fun song(pick: MusicPick, template: VideoTemplate?): Song? = when (pick) {
+        is MusicPick.Track -> Songs.byId(pick.id)
+        MusicPick.FromTemplate -> template?.takeIf { it.music == null }?.let { Songs.byId(it.track) }
+        else -> null
+    }
+
+    /** Lưới phách để cắt ảnh theo, null khi không biết nhịp hoặc người dùng tắt. */
+    fun beat(on: Boolean, pick: MusicPick, template: VideoTemplate?, own: BeatState): BeatGrid? = when {
+        !on || template == null -> null
+        pick == MusicPick.Own -> (own as? BeatState.Found)?.grid
+        else -> song(pick, template)?.grid
+    }
+
+    /** Mẫu đúng như sẽ dựng: chữ đã đổi, ảnh đã cắt theo nhịp. */
+    fun prepare(template: VideoTemplate, texts: Map<Int, String>, beat: BeatGrid?): VideoTemplate {
+        val worded = TemplateRules.withTexts(template, texts)
+        return if (beat == null) worded else TemplateRules.onBeat(worded, beat)
+    }
+
     fun createDisabledReason(
         selected: Int,
         running: Boolean,
         musicLoading: Boolean,
         selfChecking: Boolean = false,
-        template: com.tetherlut.edit.video.template.VideoTemplate? = null,
+        template: VideoTemplate? = null,
+        findingBeat: Boolean = false,
     ): String? = when {
         selfChecking -> "Đang kiểm tra dựng video"
         running -> "Đang dựng một video khác"
         musicLoading -> "Đang đọc file nhạc…"
-        template != null -> com.tetherlut.edit.video.template.TemplateRules.problem(
-            com.tetherlut.edit.video.template.TemplateRules.plan(template, selected),
+        findingBeat -> "Đang dò nhịp của bài…"
+        template != null -> TemplateRules.problem(
+            TemplateRules.plan(template, selected),
         )
         else -> VideoDuration.countProblem(selected)
     }
 
     /** Ước lượng độ dài video theo mẫu (intro/outro tính tối đa) để kiểm tra chỗ trống và nhạc. */
-    fun templateEstimateMs(template: com.tetherlut.edit.video.template.VideoTemplate, selected: Int): Int {
-        val plan = com.tetherlut.edit.video.template.TemplateRules.plan(template, selected)
+    fun templateEstimateMs(template: VideoTemplate, selected: Int): Int {
+        val plan = TemplateRules.plan(template, selected)
         val clips = listOfNotNull(template.intro, template.outro).size *
-            com.tetherlut.edit.video.template.TemplateRules.MAX_CLIP_MS
+            TemplateRules.MAX_CLIP_MS
         return (plan.photoMs + clips).coerceAtLeast(1000)
     }
 
