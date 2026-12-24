@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
@@ -36,12 +36,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.tetherlut.R
 import com.tetherlut.app.ui.sessions.NameDialog
+import com.tetherlut.edit.session.NextMode
+import com.tetherlut.edit.session.NextPhoto
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.store.Recipe
 
 /**
  * Hàng Combo ở màn sửa ảnh: chạm một combo là áp cho ảnh (một mục lịch sử, vẫn chỉnh tay tiếp được),
- * "Lưu combo" lưu chỉnh đang thấy, "Ảnh chụp tiếp" gắn chỉnh này vào các ảnh mới về. Giữ lâu một combo để xóa.
+ * "Lưu combo" lưu chỉnh đang thấy, "Ảnh sau như ảnh này" cho các ảnh mới về nhận chỉnh này ([NextPhoto]).
+ * Giữ lâu một combo để xóa.
  */
 @Composable
 fun ComboBar(vm: EditorViewModel, s: Session) {
@@ -55,12 +58,14 @@ fun ComboBar(vm: EditorViewModel, s: Session) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.combo_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        val next = s.nextCombo != null
+        val photoId by vm.photoId.collectAsState()
+        val next = NextPhoto.mode(s) == NextMode.LIKE_PHOTO && NextPhoto.sourceId(s) == photoId
         FilterChip(
             selected = next,
-            onClick = { if (next) vm.clearNextCombo() else vm.useForNext() },
-            label = { Text(stringResource(if (next) R.string.combo_next_on else R.string.combo_next_off)) },
-            leadingIcon = { Icon(if (next) Icons.Filled.Close else Icons.Filled.PhotoCamera, null, Modifier.size(18.dp)) },
+            enabled = !s.lutLocked,
+            onClick = { if (next) vm.nextOriginal() else vm.useForNext() },
+            label = { Text(stringResource(if (s.lutLocked) R.string.combo_next_locked else R.string.combo_next)) },
+            leadingIcon = { Icon(if (s.lutLocked) Icons.Filled.Lock else Icons.Filled.Repeat, null, Modifier.size(18.dp)) },
         )
         AssistChip(
             onClick = { naming = true },

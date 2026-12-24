@@ -21,16 +21,8 @@ Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Mạng: Wi-Fi, 4G, mạng yếu, mất mạng.
   - Drive: chờ tải, đang tải, dừng, lỗi, xong (ẩn khi chưa đăng nhập Drive).
   - Rút cáp giữa buổi: dòng đỏ "Mất kết nối máy ảnh" với nút Cách cắm và Thử lại; bấm "Đã rút có chủ ý" để ẩn.
-- **Mục 7 – khu Chụp** (đầu màn buổi, cuộn cùng lưới ảnh):
-  - Ảnh mới nhất hiện to; máy ảnh gửi ảnh mới về thì tự nhảy sang ảnh mới. Chạm ảnh to để sửa.
-  - Dải ảnh gần đây (40 ảnh), chạm để xem to; dấu tích xanh là ảnh đã Lưu.
-  - Dải LUT một chạm: Gốc + LUT trong thư viện (yêu thích trước). Từ mục 8, chạm là chọn màu cho ảnh tiếp theo.
-  - Nút LƯU to: LƯU / Đang lưu… / Đã Lưu / Lưu lại (khi đã sửa sau lần Lưu). Lưu giống hệt nút Lưu trong màn sửa.
-- **Mục 8 – màu cho ảnh tiếp theo**:
-  - Dòng "Màu ảnh tiếp theo: <tên LUT>" trên dải LUT.
-  - Chạm một LUT: ảnh đang xem đổi màu ngay, các ảnh chụp sau tự mang màu đó; ảnh cũ giữ màu cũ.
-  - "Áp cả buổi": mọi ảnh trong buổi dùng màu đang chọn (bỏ màu riêng của từng ảnh, từng cảnh).
-  - Nút ổ khóa: khóa màu cho cả buổi, dải LUT và "Áp cả buổi" không bấm được cho đến khi mở khóa.
+- **Mục 7 – khu Chụp**: thay bằng màn Chụp mới, xem Đợt 2.
+- **Mục 8 – màu cho ảnh tiếp theo**: gộp vào "Ảnh sau", xem Đợt 2.
 - **Mục 9 – lọc nhanh Giữ/Bỏ** (tab Ảnh):
   - Mỗi ô ảnh có hai nút tròn: dấu X (Bỏ) và ngón cái (Giữ). Bấm lại nút đang sáng để bỏ đánh dấu.
   - Ảnh đã Bỏ mờ đi, biến khỏi Tất cả / Đã Lưu / Chưa Lưu / Cần xem, nằm riêng ở mục "Đã bỏ".
@@ -71,7 +63,7 @@ Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
 - **Combo (bộ chỉnh lưu sẵn)**:
   - Màn sửa ảnh có hàng Combo trên các tab: chạm một combo là áp cho ảnh (LUT + mọi thanh chung), vẫn kéo thanh chỉnh tay tiếp được; hoàn tác được.
   - "Lưu combo" lưu đúng chỉnh đang thấy trên ảnh; giữ lâu một combo để xóa. Chỉnh riêng từng mặt, nét đẩy, vùng xóa không vào combo.
-  - "Ảnh chụp tiếp": các ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi. Ở khu Chụp có hàng "Chỉnh ảnh tiếp theo" để chọn combo đã lưu hoặc Bỏ.
+  - Nút "Ảnh sau như ảnh này" trong màn sửa: ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi (xem Đợt 2).
   - "Công thức" cũ đổi tên thành "Combo cả buổi" (áp cho mọi ảnh của buổi), dùng chung kho combo.
 - **Chấm mụn**: Làm đẹp → Công cụ → Chấm mụn. Chạm lên nốt mụn hoặc vết thâm, nhấc tay là vá ngay bằng bộ vá của Xóa vật thể (vùng nhỏ nên nhanh và tự nhiên). Vào công cụ là cọ tự nhỏ lại, thoát ra thì trả cỡ cọ cũ.
 - **Cắt và xoay thẳng**: tab Cắt ở màn sửa ảnh (chỉ khi sửa một ảnh). Chọn tỉ lệ (Tự do, Gốc, 1:1, 4:5, 3:2, 2:3, 16:9, 9:16), kéo trong khung để dời, kéo góc để đổi cỡ, thanh Xoay thẳng ±15°. Ảnh lưu, ảnh thu nhỏ, ghép, video và gửi khách đều theo khung đã cắt; khung cắt 4:5/9:16 lúc Lưu (Cài đặt logo) cắt tiếp từ ảnh đã cắt. Xem trước ở các tab khác vẫn hiện cả ảnh, có nhãn "Đã cắt".
@@ -89,11 +81,20 @@ Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Xóa vật: vùng vá lấy lại vân từ nền thật.
   - Ảnh to ở màn Chụp và khung xem to ở màn Ảnh dựng ở 1600 px, thấy trọn ảnh dọc.
 
+- **Đợt 2, màn Chụp mới** (24/12/2026, thiết kế: `docs/superpowers/specs/2026-12-24-man-chup-moi-design.md`):
+  - Mở buổi là vào màn Chụp, vừa một màn hình, không phải cuộn: ảnh to, dải ảnh, dải màu, "Ảnh sau", Sửa / LƯU / Gửi.
+  - Dải màu xem thử ngay trên ảnh đang xem. Giữ nút so sánh để xem ảnh gốc. Bỏ / Giữ ngay trên ảnh.
+  - "Ảnh sau": Như ảnh này (mặc định), Combo, Gốc, và ổ khóa. Không mang theo cắt, đẩy, xóa vật, vùng cục bộ, chỉnh riêng từng mặt.
+  - Nút ⋮: Cả buổi (cảnh, ảnh ghép, video, link đã gửi), Nhập ảnh, Màu này cho cả buổi, Ghép ảnh, Video, Màn khách.
+  - Xoay ngang (tablet hoặc điện thoại): dải ảnh bên trái, ảnh ở giữa, bảng màu và nút bên phải.
+  - Thanh trạng thái gọn lại: mạng và Drive chỉ hiện icon khi đang ổn, có vấn đề mới hiện chữ.
+  - Test dựng giao diện trên 8 cỡ màn hình (`ShootLayoutTest`), chạy cùng các test khác.
+
 ## Thanh dưới mở đâu
 
 | Nút | Mở |
 |---|---|
-| Chụp | Buổi đang mở (màn chụp hiện có) |
+| Chụp | Màn Chụp của buổi đang mở |
 | Ảnh | Lưới ảnh của buổi đang mở |
 | Khách | Danh sách buổi (mỗi buổi là một khách) |
 | Gửi | Chọn ảnh gửi khách → QR |
@@ -110,7 +111,7 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 ## Lấy APK
 
 1. Mở repo trên GitHub → tab **Actions** → workflow **Build APK**.
-2. Chọn lần chạy mới nhất của nhánh `claude/hoan-thien-giao-dien` (dấu tích xanh).
+2. Chọn lần chạy mới nhất của nhánh `claude/keen-tesla-omdj86` (dấu tích xanh).
 3. Kéo xuống **Artifacts** → tải `TetherLUT-apk` (file zip, trong có `TetherLUT-<mã>.apk`). Giữ 14 ngày.
 4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
 
@@ -128,17 +129,20 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Chưa cắm máy: ô máy ảnh ghi "Chưa cắm", không có dòng đỏ.
 - [ ] Cắm máy qua OTG: ô đổi thành tên máy, màu xanh lá; chụp thì hiện "Đang nhận %".
 - [ ] Rút cáp: hiện dòng đỏ "Mất kết nối máy ảnh"; Cách cắm mở hướng dẫn; cắm lại thì dòng đỏ tự mất.
-- [ ] Số "chờ" giảm khi bấm Lưu ảnh.
+- [ ] Số "chưa lưu" giảm khi bấm Lưu ảnh.
 - [ ] Tắt Wi-Fi để dùng 4G: ô mạng ghi "4G". Bật chế độ máy bay: "Mất mạng", ô Drive chuyển "Drive dừng".
 
-### Khu Chụp (mục 7)
-- [ ] Cắm máy, chụp 3 tấm: ảnh to tự đổi sang tấm mới nhất, dải ảnh có đủ 3 tấm.
-- [ ] Chạm ảnh cũ trong dải: ảnh to đổi theo; chụp thêm tấm mới thì tự quay về tấm mới.
-- [ ] Chạm một LUT: ảnh to đổi màu, dòng "Màu ảnh tiếp theo" đổi tên; chụp tấm mới thì tấm mới cũng mang màu đó, tấm cũ không đổi.
-- [ ] Bấm "Áp cả buổi": mọi ảnh đổi sang màu đang chọn.
-- [ ] Bấm ổ khóa: dải LUT mờ đi, chạm không đổi được; chụp tiếp vẫn đúng màu đã khóa. Bấm lại để mở.
-- [ ] Bấm LƯU: nút thành "Đang lưu…" rồi "Đã Lưu", ảnh có trong thư viện điện thoại.
-- [ ] Sửa ảnh đã Lưu rồi quay lại: nút ghi "Lưu lại".
+### Màn Chụp mới (Đợt 2)
+- [ ] Cắm máy, chụp 3 tấm: ảnh to tự đổi sang tấm mới nhất, dải ảnh đủ 3 tấm, tấm đầu tiên là "Ảnh 1".
+- [ ] Chạm một màu: chỉ ảnh đang xem đổi màu. Chụp tấm mới: tấm mới tự có màu đó, tấm cũ không đổi.
+- [ ] Sửa → mịn da và sáng lên, quay lại, chụp tấm mới: tấm mới hiện "Đang làm đẹp…" rồi có đúng chỉnh đó.
+- [ ] Sửa một ảnh có cắt khung, chụp tấm mới: tấm mới không bị cắt theo.
+- [ ] "Ảnh sau" → Combo → chọn combo → chụp: đúng combo. Chọn Gốc → chụp: ảnh không chỉnh gì.
+- [ ] Bấm ổ khóa, đổi màu ảnh đang xem, chụp tiếp: tấm mới vẫn theo chỉnh lúc khóa.
+- [ ] Giữ nút so sánh: hiện ảnh gốc; thả ra: về ảnh đã chỉnh.
+- [ ] Bấm LƯU: "Đang lưu…" rồi "Đã Lưu", ảnh có trong thư viện điện thoại. Sửa thêm: nút ghi "Lưu lại".
+- [ ] ⋮ → Cả buổi: thấy cảnh, ảnh ghép, video, link đã gửi; bấm quay lại thì về màn Chụp.
+- [ ] Tablet xoay ngang: dải ảnh trái, bảng màu phải, không nút nào bị che.
 
 ### Lọc nhanh Giữ/Bỏ (mục 9)
 - [ ] Tab Ảnh: bấm X ở một ảnh, ảnh mờ đi và chuyển sang mục "Đã bỏ"; bấm X lần nữa ảnh quay lại.
@@ -184,8 +188,7 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 
 ### Combo
 - [ ] Chỉnh một ảnh (LUT + sáng + tương phản) → Lưu combo "Phố cổ" → mở ảnh khác, chạm "Phố cổ": ảnh giống hệt, kéo thanh tiếp vẫn được.
-- [ ] Chạm "Ảnh chụp tiếp" → chụp thêm từ máy ảnh: ảnh mới hiện ngay ở khu Chụp với đúng chỉnh đó; ảnh cũ không đổi.
-- [ ] Khu Chụp → "Chọn combo" → chọn combo khác → chụp: ảnh mới theo combo mới; bấm "Bỏ" thì ảnh sau chỉ còn màu.
+- [ ] Trong màn sửa chạm "Ảnh sau như ảnh này" → chụp thêm: ảnh mới hiện ở màn Chụp với đúng chỉnh đó; ảnh cũ không đổi.
 
 ### Chấm mụn
 - [ ] Ảnh chân dung có mụn → Làm đẹp → Công cụ → Chấm mụn → phóng to, chạm từng nốt: nốt biến mất, da quanh đó vẫn có vân, không thành mảng phẳng.
@@ -194,7 +197,7 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 ### Cắt và xoay thẳng
 - [ ] Sửa ảnh → tab Cắt → chọn 4:5, kéo khung sang trái, kéo góc nhỏ lại: khung giữ đúng 4:5, không ra ngoài ảnh.
 - [ ] Kéo Xoay thẳng tới 3°: ảnh xoay, không lộ góc đen. Lưu ảnh: ảnh trong thư viện đúng khung và góc đó.
-- [ ] Hoàn tác: khung về lần trước. Đặt lại: về cả ảnh. Ảnh thu nhỏ ở khu Chụp theo khung đã cắt.
+- [ ] Hoàn tác: khung về lần trước. Đặt lại: về cả ảnh. Ảnh thu nhỏ ở màn Chụp theo khung đã cắt.
 
 ### Mẫu video
 - [ ] Video → chọn mẫu Cưới, chọn 10 ảnh: báo chỉ dùng 8 ảnh đầu. Xem trước chạy đủ 8 ô, có chữ "Our Wedding Day".

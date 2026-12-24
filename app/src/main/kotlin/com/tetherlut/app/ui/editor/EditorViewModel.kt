@@ -60,6 +60,7 @@ import com.tetherlut.edit.crop.PhotoCrop
 import com.tetherlut.edit.effects.LocalMask
 import com.tetherlut.edit.effects.LocalMath
 import com.tetherlut.edit.session.Combos
+import com.tetherlut.edit.session.NextPhoto
 import com.tetherlut.edit.store.Recipe
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Photo
@@ -991,12 +992,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         app.log("UI: dùng chỉnh của ảnh $pid cho ảnh chụp tiếp")
         viewModelScope.launch(safe) {
             flushed?.join()
-            repo.update(sessionId) { Combos.useForNext(it, null, Combos.capture(it, pid)) }
+            repo.update(sessionId) { NextPhoto.like(it, pid) }
             _messages.tryEmit(app.getString(R.string.combo_next_set))
         }
     }
 
-    fun clearNextCombo() = change("bỏ combo ảnh chụp tiếp", Combos::clearNext)
+    fun nextOriginal() = change("ảnh chụp tiếp không chỉnh gì", NextPhoto::original)
 
     // --- Dáng người, cọ và xóa vật thể (Task 8 dựng màn hình, gọi các hàm này); chỉ ở bậc Ảnh (spec 5.3) ---
 

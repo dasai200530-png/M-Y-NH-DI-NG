@@ -40,8 +40,11 @@
     <string name="recipe_edit">Sửa combo cả buổi</string>
     <string name="combo_label">Combo</string>
     <string name="combo_save">Lưu combo</string>
-    <string name="combo_next_off">Ảnh chụp tiếp</string>
-    <string name="combo_next_on">Đang gắn ảnh chụp tiếp</string>
+    <string name="combo_next">Ảnh sau như ảnh này</string>
+    <string name="combo_next_locked">Ảnh sau: đã khóa</string>
+    <string name="next_like">Ảnh chụp sau sẽ chỉnh giống ảnh %1$d (trừ cắt, xóa vật, cọ đẩy, chỉnh riêng từng người)</string>
+    <string name="next_combo">Ảnh chụp sau sẽ dùng combo \"%1$s\"</string>
+    <string name="next_original">Ảnh chụp sau giữ nguyên gốc</string>
     <string name="combo_next_set">Ảnh chụp tiếp theo sẽ tự có chỉnh như ảnh này</string>
     <string name="combo_delete_title">Xóa combo \"%1$s\"?</string>
     <string name="combo_delete_body">Ảnh đã áp combo này vẫn giữ nguyên chỉnh.</string>

@@ -102,6 +102,18 @@ val fetchModels by tasks.registering {
 
 tasks.named("preBuild") { dependsOn(fetchModels) }
 
+// Android cho Robolectric: để Gradle tải (có cache, đi đúng kho đã cấu hình) thay vì Robolectric tự tải lúc chạy test.
+// 14 để chạy test (15 đòi Java 21), 15 để đọc tài nguyên theo compileSdk. Mỗi bản một cấu hình riêng, không thì Gradle chỉ giữ bản cao.
+val robolectricSdks: List<Configuration> = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7").map {
+    configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$it"))
+        .apply { isTransitive = false }
+}
+val robolectricDir: Provider<Directory> = layout.buildDirectory.dir("robolectric")
+val robolectricAndroid by tasks.registering(Copy::class) {
+    from(robolectricSdks)
+    into(robolectricDir)
+}
+
 android {
     namespace = "com.tetherlut"
     compileSdk = 35
@@ -139,6 +151,19 @@ android {
 
     sourceSets["main"].assets.srcDir(mediapipeAssetsDir)
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // Thư mục ghi ảnh chụp giao diện khi chạy với -PshotDir=... (mặc định không ghi).
+            all {
+                it.dependsOn(robolectricAndroid)
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.path)
+                it.systemProperty("tetherlut.shotDir", providers.gradleProperty("shotDir").getOrElse(""))
+            }
+        }
+    }
+
     // MediaPipe đọc mô hình trực tiếp từ APK (memory-map): không được nén.
     androidResources {
         noCompress += listOf("task", "tflite")
@@ -168,4 +193,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Dựng thử giao diện Compose trên JVM (không có máy ảo cho APK arm64).
+    testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
