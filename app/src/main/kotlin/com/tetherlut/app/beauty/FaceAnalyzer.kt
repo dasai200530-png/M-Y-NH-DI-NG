@@ -1,6 +1,7 @@
 package com.tetherlut.app.beauty
 
 import android.content.Context
+import android.graphics.Bitmap
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.ByteBufferExtractor
 import com.google.mediapipe.framework.image.MPImage
@@ -14,6 +15,7 @@ import com.tetherlut.edit.beauty.BodyData
 import com.tetherlut.edit.beauty.CategoryMask
 import com.tetherlut.edit.beauty.FaceData
 import com.tetherlut.edit.beauty.FaceMesh
+import com.tetherlut.edit.beauty.MaskRefine
 import com.tetherlut.edit.beauty.PhotoAnalysis
 import com.tetherlut.edit.beauty.PoseMesh
 import com.tetherlut.edit.beauty.sortedLeftToRight
@@ -51,7 +53,7 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
                 val image = BitmapImageBuilder(bitmap).build()
                 try {
                     val faces = detectFaces(image)
-                    val mask = segment(image)
+                    val mask = refined(segment(image), bitmap)
                     val bodies = detectBodies(image)   // null = lỗi pose (không phải "0 người")
                     val analysis = PhotoAnalysis(
                         version = if (bodies == null) 1 else PhotoAnalysis.CURRENT_VERSION,   // I4: lỗi pose lưu v1 để lần sau thử lại
@@ -136,6 +138,19 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
         } finally {
             maskImage.close()
         }
+    }
+
+    /** Kéo viền người về đúng mép trong ảnh; lỗi (hết bộ nhớ…) thì dùng mặt nạ thô như trước. */
+    private fun refined(mask: CategoryMask, bitmap: Bitmap): CategoryMask = try {
+        val started = System.nanoTime()
+        val px = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(px, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        MaskRefine.refine(mask, px, bitmap.width, bitmap.height).also {
+            log("Chỉnh viền mặt nạ ${mask.w}x${mask.h} -> ${it.w}x${it.h}, ${(System.nanoTime() - started) / 1_000_000} ms")
+        }
+    } catch (t: Throwable) {
+        log("Không chỉnh được viền mặt nạ, dùng bản thô: ${t.javaClass.simpleName}")
+        mask
     }
 
     private fun createLandmarker(): FaceLandmarker {

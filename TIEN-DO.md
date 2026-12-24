@@ -1,6 +1,6 @@
 # Tiến độ TetherLUT
 
-Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `feat/video`)
+Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `claude/hoan-thien-giao-dien`)
 
 ## Đã xong
 
@@ -21,16 +21,8 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Mạng: Wi-Fi, 4G, mạng yếu, mất mạng.
   - Drive: chờ tải, đang tải, dừng, lỗi, xong (ẩn khi chưa đăng nhập Drive).
   - Rút cáp giữa buổi: dòng đỏ "Mất kết nối máy ảnh" với nút Cách cắm và Thử lại; bấm "Đã rút có chủ ý" để ẩn.
-- **Mục 7 – khu Chụp** (đầu màn buổi, cuộn cùng lưới ảnh):
-  - Ảnh mới nhất hiện to; máy ảnh gửi ảnh mới về thì tự nhảy sang ảnh mới. Chạm ảnh to để sửa.
-  - Dải ảnh gần đây (40 ảnh), chạm để xem to; dấu tích xanh là ảnh đã Lưu.
-  - Dải LUT một chạm: Gốc + LUT trong thư viện (yêu thích trước). Từ mục 8, chạm là chọn màu cho ảnh tiếp theo.
-  - Nút LƯU to: LƯU / Đang lưu… / Đã Lưu / Lưu lại (khi đã sửa sau lần Lưu). Lưu giống hệt nút Lưu trong màn sửa.
-- **Mục 8 – màu cho ảnh tiếp theo**:
-  - Dòng "Màu ảnh tiếp theo: <tên LUT>" trên dải LUT.
-  - Chạm một LUT: ảnh đang xem đổi màu ngay, các ảnh chụp sau tự mang màu đó; ảnh cũ giữ màu cũ.
-  - "Áp cả buổi": mọi ảnh trong buổi dùng màu đang chọn (bỏ màu riêng của từng ảnh, từng cảnh).
-  - Nút ổ khóa: khóa màu cho cả buổi, dải LUT và "Áp cả buổi" không bấm được cho đến khi mở khóa.
+- **Mục 7 – khu Chụp**: thay bằng màn Chụp mới, xem Đợt 2.
+- **Mục 8 – màu cho ảnh tiếp theo**: gộp vào "Ảnh sau", xem Đợt 2.
 - **Mục 9 – lọc nhanh Giữ/Bỏ** (tab Ảnh):
   - Mỗi ô ảnh có hai nút tròn: dấu X (Bỏ) và ngón cái (Giữ). Bấm lại nút đang sáng để bỏ đánh dấu.
   - Ảnh đã Bỏ mờ đi, biến khỏi Tất cả / Đã Lưu / Chưa Lưu / Cần xem, nằm riêng ở mục "Đã bỏ".
@@ -59,7 +51,7 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
   - Máy ảnh gồm tách cảnh và cách nối Sony / Canon / Nikon; Gửi ảnh là Drive và số ngày tự xóa; Logo thêm chọn khung cắt.
   - Nhật ký lỗi: nút gửi log đặt đầu, kiểm tra video, số phiên bản ở cuối trang.
 - **Icon cho các màn còn lại**:
-  - Chỉnh ảnh: tab Màu / Chỉnh / Làm đẹp / Hiệu ứng / AI có icon; nút hoàn tác, làm lại là icon; nút Lưu, Áp cho cả cảnh, Thư viện LUT, Lấy màu theo ảnh có icon.
+  - Chỉnh ảnh: màn Sửa mới, xem Đợt 3.
   - Ghép ảnh, Video ngắn, Tablet: các nút chính có icon đứng trước chữ ngắn.
 - **Làm đẹp tự nhiên (sửa theo phản hồi 13/12)**:
   - Da: làm mịn giữ lại vân da và lỗ chân lông (60 % chi tiết nhỏ), chỉ làm đều vết loang lớn; vẫn chỉ trên vùng da.
@@ -71,21 +63,55 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
 - **Combo (bộ chỉnh lưu sẵn)**:
   - Màn sửa ảnh có hàng Combo trên các tab: chạm một combo là áp cho ảnh (LUT + mọi thanh chung), vẫn kéo thanh chỉnh tay tiếp được; hoàn tác được.
   - "Lưu combo" lưu đúng chỉnh đang thấy trên ảnh; giữ lâu một combo để xóa. Chỉnh riêng từng mặt, nét đẩy, vùng xóa không vào combo.
-  - "Ảnh chụp tiếp": các ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi. Ở khu Chụp có hàng "Chỉnh ảnh tiếp theo" để chọn combo đã lưu hoặc Bỏ.
+  - Sửa → Combo → "Cho ảnh sau": ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi (xem Đợt 2).
   - "Công thức" cũ đổi tên thành "Combo cả buổi" (áp cho mọi ảnh của buổi), dùng chung kho combo.
 - **Chấm mụn**: Làm đẹp → Công cụ → Chấm mụn. Chạm lên nốt mụn hoặc vết thâm, nhấc tay là vá ngay bằng bộ vá của Xóa vật thể (vùng nhỏ nên nhanh và tự nhiên). Vào công cụ là cọ tự nhỏ lại, thoát ra thì trả cỡ cọ cũ.
 - **Cắt và xoay thẳng**: tab Cắt ở màn sửa ảnh (chỉ khi sửa một ảnh). Chọn tỉ lệ (Tự do, Gốc, 1:1, 4:5, 3:2, 2:3, 16:9, 9:16), kéo trong khung để dời, kéo góc để đổi cỡ, thanh Xoay thẳng ±15°. Ảnh lưu, ảnh thu nhỏ, ghép, video và gửi khách đều theo khung đã cắt; khung cắt 4:5/9:16 lúc Lưu (Cài đặt logo) cắt tiếp từ ảnh đã cắt. Xem trước ở các tab khác vẫn hiện cả ảnh, có nhãn "Đã cắt".
-- **Mẫu video**: ở màn Video chọn mẫu (Cưới, Du lịch, Kỷ yếu, Phố, Nhịp nhanh, hoặc mẫu tự tạo). Ảnh chọn tự lấp vào các ô theo thứ tự; nút Xem trước chạy thử ngay trên máy. "Quản lý mẫu" để tạo, sửa, sao chép, xoá, nhập và xuất gói mẫu (.zip). Trong màn sửa mẫu: mỗi ô có thời lượng, chuyển động (phóng, lùi, lia), chuyển cảnh riêng, chữ (vị trí, cỡ) và ảnh PNG phủ riêng; cả mẫu có chuyển cảnh chung, nhạc (MP3/M4A của bạn), khung PNG phủ cả video, đoạn mở đầu và kết thúc MP4 tối đa 5 giây. Sau khi dựng có nút "Mở trong CapCut" để gửi video sang CapCut chỉnh tiếp. Mẫu của CapCut không nhập được vào app.
-- **HSL chỉnh từng màu**: tab Chỉnh, dưới các thanh cơ bản có mục "HSL – chỉnh từng màu" với 8 chấm màu (Đỏ, Cam, Vàng, Xanh lá, Xanh ngọc, Xanh dương, Tím, Hồng). Mỗi màu có Sắc độ (xoay màu tối đa 30°), Bão hòa và Độ sáng. Các dải màu chuyển mềm sang nhau, màu xám và trắng không bị ảnh hưởng. Chấm có dấu trắng là màu đã chỉnh; "Đặt lại HSL" bỏ hết trong một bước hoàn tác. Lưu vào combo và áp cho cả cảnh như các thanh khác.
-- **Trắng răng, sáng mắt**: tab Làm đẹp → mục "Da, răng, mắt", chỉnh chung hoặc riêng từng mặt. Trắng răng chỉ tác động trong viền môi trong và chỉ lên điểm sáng không đỏ (răng), nên môi, lợi và khoảng tối trong miệng giữ nguyên: bớt vàng, bớt bão hòa, sáng nhẹ. Sáng mắt: lòng trắng sáng hơn, bớt tia đỏ; mống mắt đậm màu và trong hơn. Mặt nạ vẽ từ điểm mốc khuôn mặt, đi theo các phép bóp mặt.
-- **Rõ nét, Khử mờ**: tab Hiệu ứng → nhóm "Chi tiết". Rõ nét (−100..100) tăng hoặc giảm tương phản vùng so với độ sáng trung bình xung quanh, mạnh ở vùng trung tính, nhẹ ở vùng rất sáng và rất tối để không cháy. Khử mờ dương lấy đi lớp sương theo kênh tối (dark channel), nền trắng giữ trắng; âm phủ một lớp sương xám nhẹ. Hai thanh này không bị nhóm hiệu ứng sẵn xóa đi.
+- **Mẫu video**: 16 mẫu có sẵn và mẫu tự tạo (xem Đợt 4). "Quản lý mẫu" để tạo, sửa, sao chép, xoá, nhập và xuất gói mẫu (.zip). Mỗi ô có thời lượng, chuyển động, chuyển cảnh, chữ và ảnh PNG phủ riêng; cả mẫu có nhạc MP3/M4A, khung PNG, đoạn mở đầu và kết thúc MP4 tối đa 5 giây. Dựng xong có nút "Mở trong CapCut". Mẫu của CapCut không nhập được vào app.
+- **HSL chỉnh từng màu**: tab Chỉnh, mục "Từng màu" với 8 chấm màu (Đỏ, Cam, Vàng, Xanh lá, Xanh ngọc, Xanh dương, Tím, Hồng). Mỗi màu có Sắc độ (xoay màu tối đa 30°), Bão hòa và Độ sáng. Các dải màu chuyển mềm sang nhau, màu xám và trắng không bị ảnh hưởng. Chấm có dấu trắng là màu đã chỉnh; "Đặt lại HSL" bỏ hết trong một bước hoàn tác. Lưu vào combo và áp cho cả cảnh như các thanh khác.
+- **Trắng răng, sáng mắt**: thẻ Làm đẹp → mục Mặt, chỉnh chung hoặc riêng từng mặt. Trắng răng chỉ tác động trong viền môi trong và chỉ lên điểm sáng không đỏ (răng), nên môi, lợi và khoảng tối trong miệng giữ nguyên: bớt vàng, bớt bão hòa, sáng nhẹ. Sáng mắt: lòng trắng sáng hơn, bớt tia đỏ; mống mắt đậm màu và trong hơn. Mặt nạ vẽ từ điểm mốc khuôn mặt, đi theo các phép bóp mặt.
+- **Rõ nét, Khử mờ**: thẻ Thêm → "Chi tiết". Rõ nét (−100..100) tăng hoặc giảm tương phản vùng so với độ sáng trung bình xung quanh, mạnh ở vùng trung tính, nhẹ ở vùng rất sáng và rất tối để không cháy. Khử mờ dương lấy đi lớp sương theo kênh tối (dark channel), nền trắng giữ trắng; âm phủ một lớp sương xám nhẹ. Hai thanh này không bị nhóm hiệu ứng sẵn xóa đi.
 - **Chỉnh theo vùng**: tab Chỉnh → "Theo vùng". Thêm tối đa 4 vùng, mỗi vùng là vùng tròn (elip, có viền mềm) hoặc vùng dải (chuyển dần từ chấm A tới chấm B). Mỗi vùng có Phơi sáng, Tương phản, Bão hòa, Nhiệt độ và công tắc "Chỉnh phía ngoài". Kéo chấm giữa để dời, chấm viền hoặc hai chấm đầu dải để đổi cỡ; ảnh xem trước đổi ngay khi kéo, thả tay mới ghi lịch sử (hoàn tác được). Vùng là của riêng tấm ảnh, không bị "Áp cho cả cảnh" hay combo xóa; khung cắt cũng được giữ khi áp cho cả cảnh.
+
+- **Đợt 1, làm đẹp hết nhòe** (24/12/2026, thiết kế: `docs/superpowers/specs/2026-12-24-lam-dep-het-nhoe-design.md`):
+  - Bóp mặt, kéo dáng, cọ đẩy lấy mẫu ảnh bằng Catmull-Rom thay cho bilinear.
+  - Kéo gọn người: nền sát người giãn nhẹ trong dải 3 % cạnh ảnh, không còn vệt nhòe ở mép.
+  - Viền người bám theo mép thật trong ảnh; lưới mặt nạ 1024 thay cho 512.
+  - Mịn da, là áo làm đều vết loang nhưng giữ vân da, sợi vải.
+  - Xóa vật: vùng vá lấy lại vân từ nền thật.
+  - Ảnh to ở màn Chụp và khung xem to ở màn Ảnh dựng ở 1600 px, thấy trọn ảnh dọc.
+
+- **Đợt 2, màn Chụp mới** (24/12/2026, thiết kế: `docs/superpowers/specs/2026-12-24-man-chup-moi-design.md`):
+  - Mở buổi là vào màn Chụp, vừa một màn hình, không phải cuộn: ảnh to, dải ảnh, dải màu, "Ảnh sau", Sửa / LƯU / Gửi.
+  - Dải màu xem thử ngay trên ảnh đang xem. Giữ nút so sánh để xem ảnh gốc. Bỏ / Giữ ngay trên ảnh.
+  - "Ảnh sau": Như ảnh này (mặc định), Combo, Gốc, và ổ khóa. Không mang theo cắt, đẩy, xóa vật, vùng cục bộ, chỉnh riêng từng mặt.
+  - Nút ⋮: Cả buổi (cảnh, ảnh ghép, video, link đã gửi), Nhập ảnh, Màu này cho cả buổi, Ghép ảnh, Video, Màn khách.
+  - Xoay ngang (tablet hoặc điện thoại): dải ảnh bên trái, ảnh ở giữa, bảng màu và nút bên phải.
+  - Thanh trạng thái gọn lại: mạng và Drive chỉ hiện icon khi đang ổn, có vấn đề mới hiện chữ.
+  - Test dựng giao diện trên 8 cỡ màn hình (`ShootLayoutTest`), chạy cùng các test khác.
+
+- **Đợt 3, màn Sửa mới và AI xóa vật to** (24/12/2026, thiết kế: `docs/superpowers/specs/2026-12-24-man-sua-moi-va-lama-design.md`):
+  - Màn Sửa: ảnh to, mỗi lúc một thanh kéo, đổi mục bằng icon. Sáu thẻ dưới: Combo, Màu, Chỉnh, Làm đẹp, Cắt, Thêm.
+  - Nút "Trước / Sau" trên ảnh: giữ để xem ảnh gốc, chạm nhanh thì giữ ảnh gốc tới lần chạm sau. Ẩn cả chấm mụn và vật đã xóa.
+  - Chọn từng mặt hoặc từng người bằng viên ở góc trên trái ảnh. Chấm mụn nằm ngay trong mục Mặt.
+  - Hiệu ứng và AI (Gemini) gộp vào thẻ Thêm. Áp cho cả cảnh nằm trong thẻ Combo.
+  - Xoay ngang: ảnh bên trái, bảng chỉnh bên phải.
+  - Xóa vật to dùng AI (LaMa) chạy trên máy, không cần mạng, không gửi ảnh đi. Máy thiếu RAM thì tự dùng cách cũ và báo.
+  - APK nặng thêm khoảng 100 MB vì kèm mô hình.
+
+- **Đợt 4, mẫu video có khung và nhạc, hướng dẫn Drive và Gemini** (24/12/2026, thiết kế: `docs/superpowers/specs/2026-12-24-video-drive-gemini-design.md`):
+  - 16 mẫu, ba nhóm: Nhẹ nhàng, Sôi động, Dịp đặc biệt. Thẻ mẫu có hình vẽ bằng chính ảnh đang chọn.
+  - Khung vẽ sẵn: viền trắng, Polaroid, cuộn phim, điện ảnh, viền vàng, VHS, Tết, Giáng sinh, tiệc. Chữ có chuyển động, sửa được ngay ở màn Video.
+  - Tám bài nhạc do app tự tạo, không vướng bản quyền, ảnh đổi đúng phách. Nhạc của bạn: app dò nhịp rồi khớp ảnh theo.
+  - Xem trước có nhạc. Nút Xem trước và Tạo video luôn nằm ở đáy màn hình.
+  - Drive: sáu bước, mỗi bước có nút mở đúng trang; bấm Publish app thay cho Test users.
+  - Gemini: tách nút Thử gợi ý màu (miễn phí) và Thử sửa ảnh (phải bật thanh toán).
 
 ## Thanh dưới mở đâu
 
 | Nút | Mở |
 |---|---|
-| Chụp | Buổi đang mở (màn chụp hiện có) |
+| Chụp | Màn Chụp của buổi đang mở |
 | Ảnh | Lưới ảnh của buổi đang mở |
 | Khách | Danh sách buổi (mỗi buổi là một khách) |
 | Gửi | Chọn ảnh gửi khách → QR |
@@ -95,14 +121,14 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-Đã xong toàn bộ bản yêu cầu sắp xếp lại giao diện.
+Đã xong bốn đợt thiết kế lại. Còn chờ thử trên điện thoại thật (mục Cách thử bên dưới).
 
 Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất không hiện nếu video thứ hai bắt đầu ngay sau đó.
 
 ## Lấy APK
 
 1. Mở repo trên GitHub → tab **Actions** → workflow **Build APK**.
-2. Chọn lần chạy mới nhất của nhánh `claude/hoan-thien-giao-dien` (dấu tích xanh).
+2. Chọn lần chạy mới nhất của nhánh `claude/keen-tesla-omdj86` (dấu tích xanh).
 3. Kéo xuống **Artifacts** → tải `TetherLUT-apk` (file zip, trong có `TetherLUT-<mã>.apk`). Giữ 14 ngày.
 4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
 
@@ -120,17 +146,41 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Chưa cắm máy: ô máy ảnh ghi "Chưa cắm", không có dòng đỏ.
 - [ ] Cắm máy qua OTG: ô đổi thành tên máy, màu xanh lá; chụp thì hiện "Đang nhận %".
 - [ ] Rút cáp: hiện dòng đỏ "Mất kết nối máy ảnh"; Cách cắm mở hướng dẫn; cắm lại thì dòng đỏ tự mất.
-- [ ] Số "chờ" giảm khi bấm Lưu ảnh.
+- [ ] Số "chưa lưu" giảm khi bấm Lưu ảnh.
 - [ ] Tắt Wi-Fi để dùng 4G: ô mạng ghi "4G". Bật chế độ máy bay: "Mất mạng", ô Drive chuyển "Drive dừng".
 
-### Khu Chụp (mục 7)
-- [ ] Cắm máy, chụp 3 tấm: ảnh to tự đổi sang tấm mới nhất, dải ảnh có đủ 3 tấm.
-- [ ] Chạm ảnh cũ trong dải: ảnh to đổi theo; chụp thêm tấm mới thì tự quay về tấm mới.
-- [ ] Chạm một LUT: ảnh to đổi màu, dòng "Màu ảnh tiếp theo" đổi tên; chụp tấm mới thì tấm mới cũng mang màu đó, tấm cũ không đổi.
-- [ ] Bấm "Áp cả buổi": mọi ảnh đổi sang màu đang chọn.
-- [ ] Bấm ổ khóa: dải LUT mờ đi, chạm không đổi được; chụp tiếp vẫn đúng màu đã khóa. Bấm lại để mở.
-- [ ] Bấm LƯU: nút thành "Đang lưu…" rồi "Đã Lưu", ảnh có trong thư viện điện thoại.
-- [ ] Sửa ảnh đã Lưu rồi quay lại: nút ghi "Lưu lại".
+### Mẫu video, Drive và Gemini (Đợt 4)
+- [ ] Video → chọn 8 ảnh → mẫu Tết sum vầy: thẻ mẫu hiện ảnh của khách. Sửa chữ, bấm Xem trước: có nhạc, ảnh đổi đúng nhịp.
+- [ ] Bấm Tạo video: khung, chữ, nhạc giống bản xem trước. Ghi lại mất bao lâu.
+- [ ] Dựng thử một mẫu có chớp sáng (Chớp nhịp) và một mẫu VHS: không có vệt lạ, không sai màu.
+- [ ] Nghe thử cả tám bài. Ghi lại bài nào nghe chán để thay.
+- [ ] Nạp một bài MP3 có trống rõ: app báo số nhịp, ảnh đổi theo trống. Bài không có trống: app báo không thấy nhịp, video vẫn dựng được.
+- [ ] Đang nghe thử thì có cuộc gọi hoặc rời màn hình: nhạc dừng.
+- [ ] Gói mẫu .zip xuất từ bản cũ: nhập vào vẫn dùng được.
+- [ ] Cài đặt → Gửi ảnh: làm sáu bước, nút nào cũng mở đúng trang. Ghi lại nút Publish app bấm được hay bị xám.
+- [ ] Cài đặt → AI: Thử gợi ý màu báo được; Thử sửa ảnh báo rõ khi chưa bật thanh toán.
+
+### Màn Sửa mới và AI xóa vật to (Đợt 3)
+- [ ] Sửa một ảnh: đổi đủ sáu thẻ, thẻ nào cũng thấy ảnh to và chỉ một thanh kéo.
+- [ ] Làm đẹp → Mặt: chạm Thon mặt, kéo; chạm Mịn da: thanh đổi đúng mục, giá trị cũ còn nguyên. Chạm hai lần vào thanh: về mặc định.
+- [ ] Ảnh có hai người: chọn "Mặt 2" ở góc ảnh, kéo Mịn da: chỉ mặt đó đổi.
+- [ ] Giữ "Trước / Sau": hiện ảnh gốc; thả ra: về ảnh đang sửa. Chạm nhanh: giữ ảnh gốc, chạm lần nữa thì về.
+- [ ] Chấm một nốt mụn rồi bấm "Trước / Sau": nốt mụn hiện lại ở ảnh gốc.
+- [ ] Làm đẹp → Công cụ → Xóa vật: tô kín một người đi đường, bấm Xóa. Ghi lại: mất bao nhiêu giây, máy có báo thiếu RAM không, chỗ xóa có sót bóng người không.
+- [ ] Đang xóa thì bấm Hủy: dừng trong vài giây, ảnh không đổi.
+- [ ] Xoay ngang (tablet): ảnh bên trái, bảng bên phải, không nút nào bị che.
+
+### Màn Chụp mới (Đợt 2)
+- [ ] Cắm máy, chụp 3 tấm: ảnh to tự đổi sang tấm mới nhất, dải ảnh đủ 3 tấm, tấm đầu tiên là "Ảnh 1".
+- [ ] Chạm một màu: chỉ ảnh đang xem đổi màu. Chụp tấm mới: tấm mới tự có màu đó, tấm cũ không đổi.
+- [ ] Sửa → mịn da và sáng lên, quay lại, chụp tấm mới: tấm mới hiện "Đang làm đẹp…" rồi có đúng chỉnh đó.
+- [ ] Sửa một ảnh có cắt khung, chụp tấm mới: tấm mới không bị cắt theo.
+- [ ] "Ảnh sau" → Combo → chọn combo → chụp: đúng combo. Chọn Gốc → chụp: ảnh không chỉnh gì.
+- [ ] Bấm ổ khóa, đổi màu ảnh đang xem, chụp tiếp: tấm mới vẫn theo chỉnh lúc khóa.
+- [ ] Giữ nút so sánh: hiện ảnh gốc; thả ra: về ảnh đã chỉnh.
+- [ ] Bấm LƯU: "Đang lưu…" rồi "Đã Lưu", ảnh có trong thư viện điện thoại. Sửa thêm: nút ghi "Lưu lại".
+- [ ] ⋮ → Cả buổi: thấy cảnh, ảnh ghép, video, link đã gửi; bấm quay lại thì về màn Chụp.
+- [ ] Tablet xoay ngang: dải ảnh trái, bảng màu phải, không nút nào bị che.
 
 ### Lọc nhanh Giữ/Bỏ (mục 9)
 - [ ] Tab Ảnh: bấm X ở một ảnh, ảnh mờ đi và chuyển sang mục "Đã bỏ"; bấm X lần nữa ảnh quay lại.
@@ -176,24 +226,32 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 
 ### Combo
 - [ ] Chỉnh một ảnh (LUT + sáng + tương phản) → Lưu combo "Phố cổ" → mở ảnh khác, chạm "Phố cổ": ảnh giống hệt, kéo thanh tiếp vẫn được.
-- [ ] Chạm "Ảnh chụp tiếp" → chụp thêm từ máy ảnh: ảnh mới hiện ngay ở khu Chụp với đúng chỉnh đó; ảnh cũ không đổi.
-- [ ] Khu Chụp → "Chọn combo" → chọn combo khác → chụp: ảnh mới theo combo mới; bấm "Bỏ" thì ảnh sau chỉ còn màu.
+- [ ] Sửa → Combo → "Cho ảnh sau" → chụp thêm: ảnh mới hiện ở màn Chụp với đúng chỉnh đó; ảnh cũ không đổi.
 
 ### Chấm mụn
-- [ ] Ảnh chân dung có mụn → Làm đẹp → Công cụ → Chấm mụn → phóng to, chạm từng nốt: nốt biến mất, da quanh đó vẫn có vân, không thành mảng phẳng.
+- [ ] Ảnh chân dung có mụn → Làm đẹp → Mặt → Chấm mụn → phóng to, chạm từng nốt: nốt biến mất, da quanh đó vẫn có vân, không thành mảng phẳng.
 - [ ] Chạm liên tục nhiều nốt: nốt sau chỉ nhận chạm khi nốt trước vá xong (thanh tiến độ biến mất).
 
 ### Cắt và xoay thẳng
 - [ ] Sửa ảnh → tab Cắt → chọn 4:5, kéo khung sang trái, kéo góc nhỏ lại: khung giữ đúng 4:5, không ra ngoài ảnh.
 - [ ] Kéo Xoay thẳng tới 3°: ảnh xoay, không lộ góc đen. Lưu ảnh: ảnh trong thư viện đúng khung và góc đó.
-- [ ] Hoàn tác: khung về lần trước. Đặt lại: về cả ảnh. Ảnh thu nhỏ ở khu Chụp theo khung đã cắt.
+- [ ] Hoàn tác: khung về lần trước. Đặt lại: về cả ảnh. Ảnh thu nhỏ ở màn Chụp theo khung đã cắt.
 
 ### Mẫu video
-- [ ] Video → chọn mẫu Cưới, chọn 10 ảnh: báo chỉ dùng 8 ảnh đầu. Xem trước chạy đủ 8 ô, có chữ "Our Wedding Day".
+- [ ] Video → chọn mẫu Cưới nhẹ nhàng, chọn 10 ảnh: báo chỉ dùng 8 ảnh đầu. Xem trước chạy đủ 8 ô, có nhạc và chữ "Our Wedding Day".
 - [ ] Tạo video theo mẫu: video dài đúng như ước tính, chuyển cảnh mờ chồng, chữ ở đáy.
 - [ ] Quản lý mẫu → Tạo mẫu mới → gắn nhạc MP3, khung PNG 1080×1920, mở đầu MP4 ngắn, chữ ô 1 → Lưu → dựng video: có nhạc, khung, đoạn mở đầu.
 - [ ] Xuất gói mẫu ra .zip, xoá mẫu, nhập lại .zip: mẫu về đủ nhạc và ảnh phủ.
 - [ ] Sau khi dựng xong, bấm "Mở trong CapCut": máy có CapCut thì mở CapCut, không có thì hiện danh sách app để chia sẻ.
+
+### Làm đẹp hết nhòe (Đợt 1)
+- [ ] Cài đặt → kiểm tra GPU báo OK.
+- [ ] Ảnh chân dung mới: Gọn mặt 50, Mắt to 50: phóng to 100 %, vùng má và mắt nét như phần không chỉnh.
+- [ ] Ảnh toàn thân đứng cạnh cột hoặc cửa: Eo thon 100: mép người không có dải nhòe, cột không cong thấy rõ.
+- [ ] Mịn da 100: da đều màu, vẫn thấy lỗ chân lông.
+- [ ] Xóa một vật nhỏ trên nền cỏ hoặc gạch: chỗ vá có vân như xung quanh.
+- [ ] Màn Chụp: ảnh dọc hiện trọn, sau khoảng một giây thì nét; chạm LUT ảnh đổi màu mà không chớp mờ.
+- [ ] Ảnh cũ đã có làm đẹp hiện "Lưu lại": đúng, vì cách tính đã đổi.
 
 ### HSL
 - [ ] Ảnh có trời xanh: chọn chấm Xanh dương, kéo Độ sáng về -60: trời tối và đậm hơn, da người không đổi.
@@ -207,7 +265,7 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Bật "Chỉnh phía ngoài", Phơi sáng −40: nền tối đi, mặt giữ nguyên.
 - [ ] Vùng dải: trời phía trên, Nhiệt độ −40, Bão hòa 30: trời xanh hơn, phía dưới không đổi.
 - [ ] Hoàn tác: vùng về như trước lần kéo.
-- [ ] Lưu ảnh: ảnh lưu ra giống ảnh xem trước. Cắt ảnh rồi "Áp cho cả cảnh": khung cắt và vùng vẫn còn trên ảnh đó.
+- [ ] Lưu ảnh: ảnh lưu ra giống ảnh xem trước. Cắt ảnh rồi Combo → "Cả cảnh": khung cắt và vùng vẫn còn trên ảnh đó.
 
 ### Rõ nét, Khử mờ
 - [ ] Ảnh phong cảnh có mây: Rõ nét 60: chi tiết mây và đá nổi hơn, không có viền sáng dày quanh mép trời.

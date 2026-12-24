@@ -9,11 +9,15 @@ import kotlin.math.roundToInt
  * Vá vùng bị che bằng PatchMatch đa tầng (kế hoạch 4, mục 8): kim tự tháp đến khi cạnh ngắn ≤ 32,
  * mảnh 7×7, 5 vòng mỗi tầng (lan truyền + tìm ngẫu nhiên), bỏ phiếu bằng trung bình có trọng số.
  * Nguồn mảnh chỉ lấy từ cửa sổ 7×7 hoàn toàn không bị che. Chỉ điểm bị che được ghi đè.
+ * Bỏ phiếu là lấy trung bình nên làm nhạt vân nền; ở tầng mịn nhất, [LevelState.detail] trả lại vân từ mảnh khớp nhất.
  */
 object PatchMatch {
     private const val P = 7
     private const val ITERS = 5
     private const val MIN_SIDE = 32
+
+    /** Nhân nhị thức dài [P], tổng 1. */
+    private val SOFT = floatArrayOf(1f, 6f, 15f, 20f, 15f, 6f, 1f).map { it / 64f }.toFloatArray()
 
     /**
      * Trả về ảnh đã vá (bản sao mới của [src]; mặt nạ rỗng thì giống hệt [src]), hoặc **null** khi không có
@@ -76,6 +80,8 @@ object PatchMatch {
 
         var prev: Level? = null
         var prevNnf: IntArray? = null
+        val fin = levels.last()
+        var filled = fin.rgb
         for (lv in levels) {
             val state = LevelState(lv, rnd, ::check)
             if (state.sources.isEmpty()) {
@@ -93,15 +99,15 @@ object PatchMatch {
                 step++
                 report(0f)
             }
+            if (lv === fin) filled = state.detail(::check)
             prev = lv
             prevNnf = state.nnf // chỉ giữ NNF; phần còn lại của state được thu hồi.
         }
 
-        val fin = levels.last()
         for (i in 0 until w * h) if (hole0[i]) {
-            val r = fin.rgb[i * 3].roundToInt().coerceIn(0, 255)
-            val g = fin.rgb[i * 3 + 1].roundToInt().coerceIn(0, 255)
-            val b = fin.rgb[i * 3 + 2].roundToInt().coerceIn(0, 255)
+            val r = filled[i * 3].roundToInt().coerceIn(0, 255)
+            val g = filled[i * 3 + 1].roundToInt().coerceIn(0, 255)
+            val b = filled[i * 3 + 2].roundToInt().coerceIn(0, 255)
             out[i] = (src[i] and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or b
         }
         progress(1f)
@@ -334,6 +340,49 @@ object PatchMatch {
                     }
                 }
                 rowProgress((n + 1).toFloat() / gh)
+            }
+        }
+
+        /**
+         * Bản sao của ảnh, trong đó mỗi điểm che = phần mềm của ảnh đã bỏ phiếu + vân (điểm - phần mềm) của đúng một điểm
+         * nguồn, lấy theo mảnh khớp nhất có tâm tại điểm đó. Màu và đường nét lớn vẫn liền mạch nhờ bỏ phiếu, còn vân thì
+         * nguyên độ nét như nền thật.
+         */
+        fun detail(check: () -> Unit): FloatArray {
+            val out = cur.copyOf()
+            val low = FloatArray(3)
+            val srcLow = FloatArray(3)
+            for (y in 0 until h) {
+                check()
+                for (x in 0 until w) {
+                    val o = y * w + x
+                    if (!lv.hole[o]) continue
+                    val tx = (x - P / 2).coerceIn(0, gw - 1)
+                    val ty = (y - P / 2).coerceIn(0, gh - 1)
+                    val s = nnf[ty * gw + tx]
+                    val sx = s % gw + x - tx
+                    val sy = s / gw + y - ty
+                    soft(x, y, low)
+                    soft(sx, sy, srcLow)
+                    val q = (sy * w + sx) * 3
+                    for (c in 0 until 3) out[o * 3 + c] = low[c] + cur[q + c] - srcLow[c]
+                }
+            }
+            return out
+        }
+
+        /** Phần mềm của ảnh tại (x, y): nhân nhị thức 7 × 7, mép lặp lại. */
+        private fun soft(x: Int, y: Int, out: FloatArray) {
+            out.fill(0f)
+            for (j in SOFT.indices) {
+                val row = (y + j - P / 2).coerceIn(0, h - 1) * w
+                for (i in SOFT.indices) {
+                    val k = SOFT[i] * SOFT[j]
+                    val q = (row + (x + i - P / 2).coerceIn(0, w - 1)) * 3
+                    out[0] += k * cur[q]
+                    out[1] += k * cur[q + 1]
+                    out[2] += k * cur[q + 2]
+                }
             }
         }
 

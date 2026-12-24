@@ -9,6 +9,7 @@ enum class Transition(val labelVi: String) {
     SLIDE_UP("Trượt lên"),
     SLIDE_LEFT("Trượt ngang"),
     ZOOM("Phóng vào"),
+    FLASH("Chớp sáng"),
     CUT("Cắt nhanh"),
 }
 

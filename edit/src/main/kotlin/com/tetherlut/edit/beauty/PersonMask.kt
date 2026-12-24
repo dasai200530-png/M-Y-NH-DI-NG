@@ -12,7 +12,7 @@ class PersonMask(val w: Int, val h: Int, val values: ByteArray) {
     companion object {
         private const val BLUR_RADIUS = 2
 
-        /** Mọi lớp khác nền (0) là người: lấy mẫu gần nhất lên lưới 512, làm mềm box r2 một lượt. `SkinMask.build` dùng đúng hàm này. */
+        /** Mọi lớp khác nền (0) là người: lấy mẫu gần nhất lên lưới, làm mềm box r2 một lượt. `SkinMask.build` dùng đúng hàm này. */
         fun from(cat: CategoryMask, imageW: Int, imageH: Int): PersonMask {
             val (w, h) = SkinMask.gridSize(imageW, imageH)
             val pm = FloatArray(w * h)

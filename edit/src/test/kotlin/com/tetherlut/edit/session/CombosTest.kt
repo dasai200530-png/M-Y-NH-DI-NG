@@ -6,8 +6,6 @@ import com.tetherlut.edit.LutRef
 import com.tetherlut.edit.PushStroke
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class CombosTest {
@@ -45,37 +43,5 @@ class CombosTest {
         assertEquals(Adjust.SATURATION.default, r[Adjust.SATURATION])
         assertEquals(listOf(stroke), s.photos.getValue("b").layer.pushes)
         assertTrue(s.photos.getValue("b").history.canUndo)
-    }
-
-    @Test
-    fun `combo cho anh chup tiep khong doi anh cu va gan vao anh moi`() {
-        val combo = Combos.capture(base, "a")
-        val s = Combos.useForNext(base, "Phố cổ", combo)
-        assertEquals(LutRef.Use("am"), s.nextLut)
-        assertEquals("Phố cổ", s.nextComboName)
-        assertEquals(base.photos, s.photos)
-        val added = SceneRules.addPhoto(s, NextLut.forIncoming(s, p("c")), 60_000L) { "c2" }
-        val after = Combos.forIncoming(added, "c")
-        val r = SessionOps.resolvedParams(after, "c")
-        assertEquals("am", r.lutId)
-        assertEquals(0.3f, r[Adjust.EXPOSURE])
-        assertEquals(-20f, r[Adjust.SATURATION])
-    }
-
-    @Test
-    fun `khoa mau thi combo khong doi LUT anh tiep theo`() {
-        val s = Combos.useForNext(base.copy(lutLocked = true), null, EditLayer(lutId = LutRef.Use("x"), values = mapOf(Adjust.EXPOSURE to 1f)))
-        assertNull(s.nextLut)
-        assertEquals(mapOf(Adjust.EXPOSURE to 1f), s.nextCombo?.values)
-    }
-
-    @Test
-    fun `anh moi da co chinh rieng thi giu nguyen va bo combo thi thoi`() {
-        val s = Combos.useForNext(base, null, EditLayer(values = mapOf(Adjust.EXPOSURE to 1f)))
-        val own = base.copy(photos = base.photos).let { s.copy(photos = it.photos) }
-        assertSame(own, Combos.forIncoming(own, "a"))
-        val cleared = Combos.clearNext(s)
-        assertNull(cleared.nextCombo)
-        assertSame(cleared, Combos.forIncoming(cleared, "b"))
     }
 }

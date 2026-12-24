@@ -7,9 +7,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Mặt nạ cùng lưới (cạnh dài 512): [skin] 0..255 (da, trừ mắt/mày/môi); [faceId] 0 hoặc k+1 (k = chỉ số khuôn mặt,
+ * Mặt nạ cùng lưới (cạnh dài [SkinMask.LONG_EDGE]): [skin] 0..255 (da, trừ mắt/mày/môi); [faceId] 0 hoặc k+1 (k = chỉ số khuôn mặt,
  * trái→phải) = mặt có trọng số lớn nhất tại ô đó, [faceWeight] 0..255 = trọng số đó (viền mặt nới xuống cổ, làm
- * mềm); [person] 0..255 = người (mọi lớp khác nền, làm mềm nhẹ); [clothes] 0..255 = quần áo (lớp 4, box r2 một lượt).
+ * mềm); [person] 0..255 = người (mọi lớp khác nền, làm mềm nhẹ); [clothes] 0..255 = quần áo (lớp 4, làm mềm nhẹ).
  */
 class SkinMasks(
     val w: Int,
@@ -19,19 +19,31 @@ class SkinMasks(
     val faceWeight: ByteArray,
     val person: ByteArray,
     val clothes: ByteArray = ByteArray(w * h),
-    /** Trong viền môi (răng), làm mềm 1 ô. */
+    /** Trong viền môi (răng), làm mềm nhẹ. */
     val teeth: ByteArray = ByteArray(w * h),
-    /** Trong viền mắt (lòng trắng, mống mắt), làm mềm 1 ô. */
+    /** Trong viền mắt (lòng trắng, mống mắt), làm mềm nhẹ. */
     val eyes: ByteArray = ByteArray(w * h),
+    /**
+     * Hệ số dời của các phép bóp chỉ tác động lên người ([WarpOp.gated]): 255 trên người, giảm đều về 0 trong dải
+     * [WarpMask.FALLOFF] bên ngoài. Dùng thẳng [person] thì nền sát người bị ép trong vài điểm ảnh, thành vệt nhòe.
+     */
+    val warp: ByteArray = person,
 )
 
 object SkinMask {
-    const val LONG_EDGE = 512
+    const val LONG_EDGE = 1024
     private const val ENLARGE = 1.15f
-    private const val BLUR_RADIUS = 4
+
+    // Bán kính theo ô lưới 1024, bằng đúng bề rộng cũ (4, 2, 1 ô trên lưới 512): ranh giới da với tóc, áo vẫn là của model thô,
+    // làm mềm hẹp hơn sẽ lộ viền chỉnh.
+    private const val BLUR_RADIUS = 8
     private const val BLUR_PASSES = 2
-    private const val CLOTHES_BLUR_RADIUS = 2
+    private const val CLOTHES_BLUR_RADIUS = 4
+    private const val FEATURE_BLUR_RADIUS = 2
     private const val CLOTHES_CLASS = 4
+
+    /** Sai số cộng dồn của phép làm mờ: hai trọng số lệch ít hơn mức này coi như bằng nhau. */
+    private const val TIE = 1e-3f
 
     /** The face region reaches below the chin by this fraction of the nose-bridge (168) to chin (152) distance. */
     private const val NECK_EXTENSION = 0.6f
@@ -64,7 +76,6 @@ object SkinMask {
         val excl = FloatArray(w * h)
         val faceId = ByteArray(w * h)
         val best = FloatArray(w * h)
-        val region = FloatArray(w * h)
         val teethF = FloatArray(w * h)
         val eyesF = FloatArray(w * h)
         faces.forEachIndexed { k, face ->
@@ -72,12 +83,20 @@ object SkinMask {
             // Per-face weight: oval extended down over the neck, feathered like the skin; the largest weight wins
             // (a later face on ties). Weights that round to 0 of 255 (incl. the running-sum blur's float residue)
             // do not count.
-            region.fill(0f)
-            fillPolygon(neckExtended(face, w, h), w, h) { region[it] = 1f }
-            repeat(BLUR_PASSES) { boxBlur(region, w, h, BLUR_RADIUS) }
-            for (i in region.indices) {
-                if (region[i] * 255f >= 0.5f && region[i] >= best[i]) {
-                    best[i] = region[i]
+            // Only the polygon's box grown by the blur's reach is worked on: a face covers a small part of the grid.
+            val poly = neckExtended(face, w, h)
+            val pad = BLUR_PASSES * BLUR_RADIUS + 2
+            val x0 = (floor(poly.minOf { it.x }).toInt() - pad).coerceIn(0, w - 1)
+            val y0 = (floor(poly.minOf { it.y }).toInt() - pad).coerceIn(0, h - 1)
+            val rw = (ceil(poly.maxOf { it.x }).toInt() + pad).coerceIn(x0, w - 1) - x0 + 1
+            val rh = (ceil(poly.maxOf { it.y }).toInt() + pad).coerceIn(y0, h - 1) - y0 + 1
+            val region = FloatArray(rw * rh)
+            fillPolygon(poly, w, h) { region[(it / w - y0) * rw + it % w - x0] = 1f }
+            repeat(BLUR_PASSES) { boxBlur(region, rw, rh, BLUR_RADIUS) }
+            for (j in region.indices) {
+                val i = (y0 + j / rw) * w + x0 + j % rw
+                if (region[j] * 255f >= 0.5f && region[j] + TIE >= best[i]) {
+                    best[i] = region[j]
                     faceId[i] = (k + 1).toByte()
                 }
             }
@@ -95,17 +114,21 @@ object SkinMask {
         }
 
         repeat(BLUR_PASSES) { boxBlur(m, w, h, BLUR_RADIUS) }
-        boxBlur(excl, w, h, 1)
-        val skin = ByteArray(w * h) { ((m[it] * (1f - excl[it])).coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
-        val faceWeight = ByteArray(w * h) { (best[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
+        boxBlur(excl, w, h, FEATURE_BLUR_RADIUS)
         val person = PersonMask.from(cat, imageW, imageH).values
+        // Chặn theo mặt nạ người (mép đã bám ảnh): làm mịn, trắng da không loang ra nền sát mặt.
+        val skin = ByteArray(w * h) {
+            val v = ((m[it] * (1f - excl[it])).coerceIn(0f, 1f) * 255f).roundToInt()
+            min(v, person[it].toInt() and 0xFF).toByte()
+        }
+        val faceWeight = ByteArray(w * h) { (best[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
         boxBlur(cm, w, h, CLOTHES_BLUR_RADIUS)
         val clothes = ByteArray(w * h) { (cm[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
-        boxBlur(teethF, w, h, 1)
-        boxBlur(eyesF, w, h, 1)
+        boxBlur(teethF, w, h, FEATURE_BLUR_RADIUS)
+        boxBlur(eyesF, w, h, FEATURE_BLUR_RADIUS)
         val teeth = ByteArray(w * h) { (teethF[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
         val eyes = ByteArray(w * h) { (eyesF[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
-        return SkinMasks(w, h, skin, faceId, faceWeight, person, clothes, teeth, eyes)
+        return SkinMasks(w, h, skin, faceId, faceWeight, person, clothes, teeth, eyes, WarpMask.from(person, w, h))
     }
 
     /**
@@ -174,20 +197,33 @@ object SkinMask {
         }
     }
 
-    /** In-place separable box blur, edge pixels replicated. */
+    /**
+     * In-place separable box blur, edge pixels replicated. The vertical pass keeps one running sum per column and walks
+     * the rows, so memory is read in order (column by column was several times slower on the 1024 grid).
+     */
     internal fun boxBlur(a: FloatArray, w: Int, h: Int, r: Int) {
         val n = 2 * r + 1
-        val line = FloatArray(max(w, h))
-        val out = FloatArray(max(w, h))
+        val line = FloatArray(w)
+        val out = FloatArray(w)
+        val tmp = FloatArray(w * h)
         for (y in 0 until h) {
-            for (x in 0 until w) line[x] = a[y * w + x]
+            System.arraycopy(a, y * w, line, 0, w)
             blurLine(line, out, w, r, n)
-            for (x in 0 until w) a[y * w + x] = out[x]
+            System.arraycopy(out, 0, tmp, y * w, w)
         }
-        for (x in 0 until w) {
-            for (y in 0 until h) line[y] = a[y * w + x]
-            blurLine(line, out, h, r, n)
-            for (y in 0 until h) a[y * w + x] = out[y]
+        val sum = FloatArray(w)
+        for (i in -r..r) {
+            val o = i.coerceIn(0, h - 1) * w
+            for (x in 0 until w) sum[x] += tmp[o + x]
+        }
+        for (y in 0 until h) {
+            val o = y * w
+            val add = min(y + r + 1, h - 1) * w
+            val sub = max(y - r, 0) * w
+            for (x in 0 until w) {
+                a[o + x] = sum[x] / n
+                sum[x] += tmp[add + x] - tmp[sub + x]
+            }
         }
     }
 

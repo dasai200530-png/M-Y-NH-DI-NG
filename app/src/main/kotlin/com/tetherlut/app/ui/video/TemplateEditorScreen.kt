@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -69,11 +72,16 @@ import com.tetherlut.app.TetherApp
 import com.tetherlut.app.ui.common.ButtonIcon
 import com.tetherlut.app.video.ClipFrames
 import com.tetherlut.app.video.VideoError
+import com.tetherlut.edit.music.Song
+import com.tetherlut.edit.music.Songs
 import com.tetherlut.edit.video.Transition
 import com.tetherlut.edit.video.template.AssetKind
+import com.tetherlut.edit.video.template.FrameStyle
 import com.tetherlut.edit.video.template.SlotMotion
 import com.tetherlut.edit.video.template.TemplateRules
 import com.tetherlut.edit.video.template.TemplateSlot
+import com.tetherlut.edit.video.template.TextAnim
+import com.tetherlut.edit.video.template.TextFont
 import com.tetherlut.edit.video.template.TextPos
 import com.tetherlut.edit.video.template.TextSize
 import com.tetherlut.edit.video.template.VideoTemplate
@@ -135,6 +143,14 @@ class TemplateEditorViewModel(application: Application, savedState: SavedStateHa
     }
 
     fun setName(name: String) = change { it.copy(name = name.take(TemplateRules.MAX_NAME)) }
+
+    fun setFont(f: TextFont) = change { it.copy(font = f) }
+
+    fun setFrameStyle(f: FrameStyle) = change { it.copy(frameStyle = f) }
+
+    fun setTrack(id: String?) = change { it.copy(track = id) }
+
+    fun asset(t: VideoTemplate, name: String?) = store.asset(t, name)
 
     fun setTransition(t: Transition) = change { it.copy(transition = t) }
 
@@ -306,13 +322,25 @@ fun TemplateEditorScreen(onBack: () -> Unit, vm: TemplateEditorViewModel = viewM
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        value = t.name,
-                        onValueChange = vm::setName,
-                        label = { Text(stringResource(R.string.vt_name)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TemplateCover(
+                            t, null, vm::asset,
+                            Modifier.width(108.dp).aspectRatio(9f / 16f).clip(MaterialTheme.shapes.medium),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = t.name,
+                                onValueChange = vm::setName,
+                                label = { Text(stringResource(R.string.vt_name)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(stringResource(R.string.vt_font), style = MaterialTheme.typography.titleSmall)
+                            ChipRow(TextFont.entries, t.font, { it.labelVi }, vm::setFont)
+                        }
+                    }
+                    Text(stringResource(R.string.vt_frame_style), style = MaterialTheme.typography.titleSmall)
+                    ChipRow(FrameStyle.entries, t.frameStyle, { it.labelVi }, vm::setFrameStyle)
                     Text(stringResource(R.string.vt_transition), style = MaterialTheme.typography.titleSmall)
                     ChipRow(Transition.entries, t.transition, { it.labelVi }, vm::setTransition)
                     if (t.transition != Transition.CUT) {
@@ -325,6 +353,10 @@ fun TemplateEditorScreen(onBack: () -> Unit, vm: TemplateEditorViewModel = viewM
                             onValueChange = { vm.setTransitionMs((it / 50f).roundToInt() * 50) },
                             valueRange = 0f..TemplateRules.MAX_TRANSITION_MS.toFloat(),
                         )
+                    }
+                    if (t.music == null) {
+                        Text(stringResource(R.string.vt_track), style = MaterialTheme.typography.titleSmall)
+                        ChipRow(listOf<Song?>(null) + Songs.all, Songs.byId(t.track), { it?.nameVi ?: "Không nhạc" }) { vm.setTrack(it?.id) }
                     }
                     AssetRow(Icons.Filled.MusicNote, stringResource(R.string.vt_music), t.musicName, busy, { pick(AssetTarget.Music) }) {
                         vm.clearAsset(AssetTarget.Music)
@@ -484,6 +516,8 @@ private fun SlotCard(
             if (slot.text.isNotBlank()) {
                 ChipRow(TextPos.entries, slot.textPos, { it.labelVi }) { p -> onChange { it.copy(textPos = p) } }
                 ChipRow(TextSize.entries, slot.textSize, { it.labelVi }) { s -> onChange { it.copy(textSize = s) } }
+                Text(stringResource(R.string.vt_text_anim), style = MaterialTheme.typography.labelMedium)
+                ChipRow(TextAnim.entries, slot.textAnim, { it.labelVi }) { a -> onChange { it.copy(textAnim = a) } }
             }
             AssetRow(Icons.Filled.Image, stringResource(R.string.vt_slot_overlay), slot.overlay, busy, onPickOverlay, onClearOverlay)
         }

@@ -3,14 +3,18 @@ package com.tetherlut.app.video
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.tetherlut.edit.music.Song
 import com.tetherlut.edit.video.VideoSpec
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Thư mục tạm của video: `jobs/<uuid>` cho mỗi lần dựng, `music/` cho nhạc đã chọn. */
 class VideoCache(private val root: File) {
+    private val songLock = Mutex()
     private val jobsDir get() = File(root, "jobs")
     val musicDir: File get() = File(root, "music")
 
@@ -63,6 +67,22 @@ class VideoCache(private val root: File) {
         } finally {
             tmp.delete()
         }
+    }
+
+    /** File WAV của một bài có sẵn, đủ dài [ms], để nghe thử. Chỉ giữ một file. */
+    suspend fun song(song: Song, ms: Int): File = songLock.withLock {
+        val dir = File(root, "songs")
+        val file = File(dir, "${song.id}-$ms.wav")
+        if (file.isFile) return@withLock file
+        val wav = withContext(Dispatchers.Default) { song.wav(ms) }
+        withContext(Dispatchers.IO) {
+            dir.mkdirs()
+            dir.listFiles()?.forEach { it.delete() }
+            val tmp = File(dir, "song.part")
+            tmp.writeBytes(wav)
+            check(tmp.renameTo(file)) { "không ghi được nhạc" }
+        }
+        file
     }
 
     private fun displayName(resolver: ContentResolver, uri: Uri): String? = try {

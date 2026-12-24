@@ -28,8 +28,9 @@ data class PhotoAnalysis(
         /**
          * Phiên bản do bộ phân tích hiện tại ghi. Mặc định của [version] vẫn là 1 (và không được ghi ra JSON)
          * để tệp v1 cũ không có trường `version` vẫn đọc ra v1 và giữ nguyên [key].
+         * v2 thêm dáng người, v3 kéo viền mặt nạ về mép ảnh ([MaskRefine]).
          */
-        const val CURRENT_VERSION = 2
+        const val CURRENT_VERSION = 3
     }
 }
 

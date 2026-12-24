@@ -6,6 +6,12 @@ import com.tetherlut.edit.EditParams
 
 object RenderKey {
     /**
+     * Phiên bản thuật toán làm đẹp, tăng khi cùng thông số cho ra ảnh khác: ảnh đã Lưu bằng bản cũ hiện "Lưu lại", ảnh thu
+     * nhỏ được dựng lại. 2 = nội suy Catmull-Rom, mặt nạ kéo riêng, giữ vân da (12/2026).
+     */
+    const val BEAUTY_ALGORITHM = 2
+
+    /**
      * Stable key: entries sorted by [Adjust] name, entries equal to their default omitted.
      * Per-face overrides are appended sorted by face then name. [analysisKey] only counts when
      * at least one BEAUTY value (or BG_BLUR) is non-default, so color-only keys never change.
@@ -48,7 +54,7 @@ object RenderKey {
         if (p.patches.isNotEmpty()) {
             sb.append(";patch=").append(p.patches.joinToString("|") { "${it.id},${it.x},${it.y},${it.w},${it.h}" })
         }
-        if (beauty && analysisKey != null) sb.append(";analysis=").append(analysisKey)
+        if (beauty && analysisKey != null) sb.append(";algo=").append(BEAUTY_ALGORITHM).append(";analysis=").append(analysisKey)
         return sb.toString()
     }
 }

@@ -3,14 +3,13 @@ package com.tetherlut.app.ui
 import com.tetherlut.app.ui.session.ShootLogic
 import com.tetherlut.app.ui.session.ShootLogic.SaveLabel
 import com.tetherlut.edit.EditLayer
-import com.tetherlut.edit.LutRef
 import com.tetherlut.edit.lut.LutEntry
+import com.tetherlut.edit.session.NextPhoto
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.PhotoSource
 import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.Session
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ShootLogicTest {
@@ -31,11 +30,24 @@ class ShootLogicTest {
     }
 
     @Test
-    fun `lut cua buoi`() {
-        assertNull(ShootLogic.sessionLut(s))
-        val withLut = s.copy(recipeLayer = EditLayer(lutId = LutRef.Use("x")))
-        assertEquals("x", ShootLogic.sessionLut(withLut))
-        assertNull(ShootLogic.sessionLut(s.copy(recipeLayer = EditLayer(lutId = LutRef.None))))
+    fun `so thu tu khong doi khi co anh moi`() {
+        val order = ShootLogic.newestFirst(s)
+        assertEquals(3, ShootLogic.number(order, "c"))
+        assertEquals(1, ShootLogic.number(order, "a"))
+        assertEquals(1, ShootLogic.number(listOf("d") + order, "a"))
+        assertEquals(0, ShootLogic.number(order, "khong-co"))
+    }
+
+    @Test
+    fun `nhan anh sau`() {
+        val order = ShootLogic.newestFirst(s)
+        assertEquals("Như ảnh này", ShootLogic.likeLabel(s, "c", order))
+        assertEquals("Như ảnh 3", ShootLogic.likeLabel(s, "a", order))
+        assertEquals("Như ảnh này", ShootLogic.likeLabel(NextPhoto.like(s, "a"), "a", order))
+        assertEquals("Như ảnh này", ShootLogic.likeLabel(NextPhoto.original(s), "a", order))
+        assertEquals("Chỉnh đã khóa", ShootLogic.likeLabel(s.copy(lutLocked = true), "c", order))
+        assertEquals("Combo", ShootLogic.comboLabel(s))
+        assertEquals("Phố chiều", ShootLogic.comboLabel(NextPhoto.combo(s, "Phố chiều", EditLayer())))
     }
 
     @Test

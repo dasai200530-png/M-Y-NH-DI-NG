@@ -42,6 +42,10 @@ import java.util.Locale
 import com.tetherlut.app.beauty.AndroidImageCodecs
 import com.tetherlut.app.beauty.AnalysisRepository
 import com.tetherlut.app.beauty.BitmapInpaintOpener
+import com.tetherlut.app.beauty.LamaEngine
+import com.tetherlut.app.beauty.ObjectFiller
+import com.tetherlut.app.beauty.OnnxLama
+import com.tetherlut.app.beauty.RegionFiller
 import com.tetherlut.app.beauty.FaceAnalyzer
 import com.tetherlut.app.beauty.GeminiFiller
 import com.tetherlut.app.beauty.InpaintRunner
@@ -277,7 +281,12 @@ class TetherApp : Application() {
     /** Kho mảnh vá của một Buổi (`<buổi>/patches/<photoId>/<patchId>.tlp`). */
     fun patchStore(sessionId: String): PatchStore = PatchStore(store.sessionDir(sessionId), ::log)
 
-    /** Xóa vật thể (PatchMatch); chạy ở `Dispatchers.Default`, hủy được. */
+    private val lama: LamaEngine by lazy { OnnxLama(this) }
+
+    /** Bộ vá của Xóa vật thể / Chấm mụn: LaMa cho vật to, PatchMatch cho vùng nhỏ. [notice] nhận câu báo khi phải đổi cách. */
+    fun objectFiller(notice: (String) -> Unit, progress: (Float) -> Unit): RegionFiller = ObjectFiller(lama, ::log, notice, progress)
+
+    /** Xóa vật thể; chạy ở `Dispatchers.Default`, hủy được. */
     val inpaint: InpaintRunner by lazy { InpaintRunner(::patchStore, BitmapInpaintOpener, ::log) }
 
     /** Đổi nền / xóa nền trên máy, tùy chọn hòa ánh sáng nền bằng Gemini; mặt nạ người cùng nguồn với Xóa phông. */

@@ -12,6 +12,7 @@ import com.tetherlut.app.media.ExportGate
 import com.tetherlut.app.media.ExportNaming
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.media.MediaStoreWriter
+import com.tetherlut.edit.music.Songs
 import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.SessionOps
 import com.tetherlut.edit.session.VideoClip
@@ -27,6 +28,7 @@ import com.tetherlut.edit.video.template.TemplateRules
 import com.tetherlut.edit.video.template.VideoTemplate
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -40,7 +42,11 @@ class VideoJob(private val app: TetherApp) {
     suspend fun run(req: VideoRequest, jobDir: File, progress: (VideoProgress) -> Unit): VideoState.Done {
         val log = app::log
         val session = app.repository.observe(req.sessionId).value ?: throw VideoError("Không tìm thấy buổi này")
-        val template = req.templateId?.let { app.videoTemplates.get(it) ?: throw VideoError("Không tìm thấy mẫu video") }
+        val template = req.templateId?.let { id ->
+            val saved = app.videoTemplates.get(id) ?: throw VideoError("Không tìm thấy mẫu video")
+            val worded = TemplateRules.withTexts(saved, req.texts)
+            req.beat?.let { TemplateRules.onBeat(worded, it) } ?: worded
+        }
         val resolved = VideoPicks.resolve(session, req.keys)
         val sources = if (template != null) resolved.take(template.slots.size) else resolved
         if (template == null) {
@@ -53,14 +59,17 @@ class VideoJob(private val app: TetherApp) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(app, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
-            throw VideoError("Chưa được cấp quyền ghi vào bộ nhớ để lưu video")
+            throw VideoError(
+                "Chưa được cấp quyền ghi vào bộ nhớ để lưu video. Vào Cài đặt của điện thoại > Ứng dụng > TetherLUT > " +
+                    "Quyền > Bộ nhớ, chọn Cho phép, rồi tạo video lại.",
+            )
         }
         val size = VideoCodecSupport.chooseSize() ?: throw VideoError("Máy không hỗ trợ dựng video H.264 dọc")
         val kind = template?.let { "mẫu ${it.id}" } ?: "kiểu ${req.style.name}"
         log("Dựng video: bắt đầu, ${sources.size} mục, $kind, yêu cầu ${size.width}x${size.height}")
 
         // Kiểu tự động: nhạc trước, file hỏng thì dừng sớm. Mẫu: chỉ biết độ dài sau khi chuẩn bị xong.
-        val earlyAudio = if (template == null) req.music?.let { encodeMusic(it, req.totalMs) } else null
+        val earlyAudio = if (template == null) music(req, null, jobDir, 0, req.totalMs) else null
 
         // Chuẩn bị từng ảnh.
         val modes = ArrayList<FitMode>()
@@ -106,13 +115,9 @@ class VideoJob(private val app: TetherApp) {
             for ((k, slot) in plan.slots.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 val png = app.videoTemplates.asset(template, slot.overlay)
-                val ov = withContext(Dispatchers.IO) { TemplateOverlays.forSlot(slot, png) } ?: continue
-                try {
-                    withContext(Dispatchers.IO) {
-                        File(jobDir, "overlay_$k.png").outputStream().use { check(ov.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-                    }
-                } finally {
-                    ov.recycle()
+                withContext(Dispatchers.IO) {
+                    TemplateOverlays.forSlot(png)?.let { savePng(it, File(jobDir, "overlay_$k.png")) }
+                    TemplateOverlays.text(slot, template)?.let { savePng(it, File(jobDir, "text_$k.png")) }
                 }
             }
             log("Dựng video: mẫu ${plan.slots.size} ô, intro $introFrames khung, outro $outroFrames khung, ${timeline.totalMs} ms")
@@ -123,15 +128,15 @@ class VideoJob(private val app: TetherApp) {
         val audio = if (template == null) {
             earlyAudio
         } else {
-            val music = req.music ?: templateMusic(template)
-            music?.let { encodeMusic(it, totalMs) }
+            music(req, template, jobDir, introFrames * 1000 / VideoSpec.FPS, totalMs)
         }
 
         val logo = if (req.withLogo) buildLogoOverlay() else null
+        val hasLogo = logo != null
         val overlay = if (template != null) {
             try {
                 val framePng = app.videoTemplates.asset(template, template.frame)
-                withContext(Dispatchers.IO) { TemplateOverlays.frame(framePng, logo) }
+                withContext(Dispatchers.IO) { TemplateOverlays.frame(template.frameStyle, framePng, logo) }
             } finally {
                 logo?.recycle()
             }
@@ -153,14 +158,16 @@ class VideoJob(private val app: TetherApp) {
                         ?: throw VideoError("Không đọc được ảnh đã chuẩn bị")
                 }
             }
-            val overlays = if (template == null) null else OverlayLoader { index ->
+            fun layerOf(prefix: String) = OverlayLoader { index ->
                 val k = index - introFrames
-                if (k < 0 || k >= photoCount) return@OverlayLoader null
+                if (k !in 0 until photoCount) return@OverlayLoader null
                 withContext(Dispatchers.IO) {
-                    File(jobDir, "overlay_$k.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path, argbOptions()) }
+                    File(jobDir, "${prefix}_$k.png").takeIf { it.isFile }?.let { BitmapFactory.decodeFile(it.path, argbOptions()) }
                 }
             }
-            val used = VideoEncoder(log).encode(timeline, size, loader, overlay, audio, out, overlays) { done, total ->
+            val overlays = if (template != null) layerOf("overlay") else null
+            val texts = if (template != null) layerOf("text") else null
+            val used = VideoEncoder(log).encode(timeline, size, loader, overlay, audio, out, overlays, texts) { done, total ->
                 progress(VideoProgress.Encoding(if (total <= 0) 0f else done.toFloat() / total))
             }
             log("Dựng video: đã mã hóa ${used.width}x${used.height}")
@@ -188,7 +195,7 @@ class VideoJob(private val app: TetherApp) {
                 style = req.style,
                 itemKeys = req.keys.filter { k -> k in usedKeys },
                 withMusic = audio != null,
-                withLogo = req.withLogo && (template == null || overlay != null),
+                withLogo = req.withLogo && (template == null || hasLogo),
                 saved = SavedInfo(uri.toString(), "", now),
                 templateName = template?.name,
             )
@@ -196,6 +203,33 @@ class VideoJob(private val app: TetherApp) {
             log("Dựng video: đã lưu")
             VideoState.Done(req.sessionId, clip, (if (template != null) sources.size else req.keys.size) - modes.size)
         }
+    }
+
+    private fun savePng(bitmap: Bitmap, to: File) = try {
+        to.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    } finally {
+        bitmap.recycle()
+    }
+
+    /**
+     * Nhạc cho video dài [totalMs]: nhạc người dùng nạp, rồi bài có sẵn, rồi nhạc kèm mẫu. Có intro dài [introMs] thì
+     * dời chỗ bắt đầu của nhạc để ảnh đầu tiên vẫn vào đúng phách.
+     */
+    private suspend fun music(req: VideoRequest, template: VideoTemplate?, jobDir: File, introMs: Int, totalMs: Int): EncodedAudio? {
+        if (req.silent) return null
+        req.music?.let { m ->
+            val aligned = req.beat?.startFor(m.startUs / 1000.0, introMs.toDouble())?.let { (it * 1000).toLong().coerceAtLeast(0) }
+            return encodeMusic(if (aligned != null && aligned < m.durationUs - 1_000_000) m.copy(startUs = aligned) else m, totalMs)
+        }
+        Songs.byId(req.track)?.let { song ->
+            val startMs = song.barGrid.startFor(0.0, introMs.toDouble()).roundToInt().coerceAtLeast(0)
+            val file = File(jobDir, "song.wav")
+            // Video rất ngắn (một ô nửa giây) vẫn cần file nhạc trên một giây.
+            val lengthMs = startMs + totalMs.coerceAtLeast(1000) + 200
+            withContext(Dispatchers.Default) { song.wav(lengthMs) }.let { withContext(Dispatchers.IO) { file.writeBytes(it) } }
+            return encodeMusic(MusicChoice(file, song.nameVi, lengthMs * 1000L, startMs * 1000L), totalMs)
+        }
+        return template?.let { templateMusic(it) }?.let { encodeMusic(it, totalMs) }
     }
 
     private suspend fun encodeMusic(m: MusicChoice, totalMs: Int): EncodedAudio {

@@ -25,7 +25,6 @@ import com.tetherlut.app.beauty.InpaintResult
 import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.beauty.PatchLayers
-import com.tetherlut.app.beauty.PatchMatchFiller
 import com.tetherlut.app.beauty.RegionFiller
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.render.RenderKeys
@@ -60,6 +59,7 @@ import com.tetherlut.edit.crop.PhotoCrop
 import com.tetherlut.edit.effects.LocalMask
 import com.tetherlut.edit.effects.LocalMath
 import com.tetherlut.edit.session.Combos
+import com.tetherlut.edit.session.NextPhoto
 import com.tetherlut.edit.store.Recipe
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Photo
@@ -404,7 +404,8 @@ data class AiUi(
 
 data class LutSnapshot(val groups: List<LutGroup>, val entries: List<LutEntry>)
 
-class EditorViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
+class EditorViewModel(application: Application, private val savedState: SavedStateHandle) :
+    AndroidViewModel(application), EditSliders, LocalEdits {
     private val app = application as TetherApp
     private val repo = app.repository
     val sessionId: String = checkNotNull(savedState["sessionId"])
@@ -474,9 +475,18 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     /** Id mảnh vá AI đang bị ẩn khỏi xem trước trong lúc giữ "So sánh trước/sau" (null = hiện đủ). */
     private val _compareHide = MutableStateFlow<String?>(null)
 
+    /** "Trước / Sau" đang hiện ảnh gốc: ẩn mọi mảnh vá (chấm mụn, xóa vật, đổi nền), không chỉ màu và làm đẹp. */
+    private val _showOriginal = MutableStateFlow(false)
+
+    fun showOriginal(on: Boolean) {
+        _showOriginal.value = on
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val preview: StateFlow<PreviewImage?> = combine(_photoId, session, _compareHide) { pid, s, hide ->
-        s?.photos?.get(pid)?.file?.let { PreviewKey(pid, it, patchesOf(s, pid).filter { p -> p.id != hide }) }
+    val preview: StateFlow<PreviewImage?> = combine(_photoId, session, _compareHide, _showOriginal) { pid, s, hide, original ->
+        s?.photos?.get(pid)?.file?.let {
+            PreviewKey(pid, it, if (original) emptyList() else patchesOf(s, pid).filter { p -> p.id != hide })
+        }
     }
         .distinctUntilChanged()
         .mapLatest { key -> key?.let { loadPreview(it, File(app.store.sessionDir(sessionId), it.file)) } }
@@ -629,13 +639,13 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun lutEntry(id: String): LutEntry? = _luts.value?.entries?.firstOrNull { it.id == id }
 
     /** Ngón tay chạm xuống một thanh (detector, trước Slider). */
-    fun sliderPressed() = edits.pressed()
+    override fun sliderPressed() = edits.pressed()
 
     /** Nhả một lần chạm đứng yên trên thanh (detector, trước khi Slider báo giá trị). */
-    fun sliderTapped() = edits.tapReleased()
+    override fun sliderTapped() = edits.tapReleased()
 
     /** Kéo thanh: chỉ cập nhật xem trước. */
-    fun drag(a: Adjust, v: Float) {
+    override fun drag(a: Adjust, v: Float) {
         val face = subjectFor(a)
         if (!edits.change(a, v, face)) return
         val s = session.value ?: return
@@ -645,12 +655,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     /** Thả tay: ghi file và đẩy lịch sử một lần (R2); lần chạm đơn được ghi trễ để chạm 2 lần hủy được. */
-    fun commitDrag() {
+    override fun commitDrag() {
         persist(edits.finish())
     }
 
     /** Chạm 2 lần: bỏ mục ở bậc này (hoặc của khuôn mặt đang chọn); hủy lần ghi của lần chạm đầu. */
-    fun reset(a: Adjust) {
+    override fun reset(a: Adjust) {
         persist(edits.reset(a, subjectFor(a)))
     }
 
@@ -908,7 +918,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     // --- Chỉnh cục bộ (vùng tròn, vùng dải; chỉ ở bậc ảnh) ---
 
     /** Kéo tay cầm hoặc thanh của vùng [index]: chỉ xem trước (lớp tạm), chưa ghi lịch sử. */
-    fun dragLocal(index: Int, mask: LocalMask) {
+    override fun dragLocal(index: Int, mask: LocalMask) {
         if (target != EditTarget.PHOTO) return
         val s = session.value ?: return
         val pid = _photoId.value
@@ -918,16 +928,16 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     /** Thả tay: ghi vùng [index] một lần vào lịch sử. */
-    fun commitLocal(index: Int, mask: LocalMask) = commitLocals("sửa vùng ${index + 1}") { ls ->
+    override fun commitLocal(index: Int, mask: LocalMask) = commitLocals("sửa vùng ${index + 1}") { ls ->
         if (index in ls.indices) ls.toMutableList().also { it[index] = mask.clamped() } else ls
     }
 
     /** Thêm một vùng (bỏ qua khi đã đủ [LocalMath.MAX_LOCALS]). */
-    fun addLocal(mask: LocalMask) = commitLocals("thêm vùng ${mask.kind}") { ls ->
+    override fun addLocal(mask: LocalMask) = commitLocals("thêm vùng ${mask.kind}") { ls ->
         if (ls.size >= LocalMath.MAX_LOCALS) ls else ls + mask.clamped()
     }
 
-    fun removeLocal(index: Int) = commitLocals("bỏ vùng ${index + 1}") { ls -> ls.filterIndexed { i, _ -> i != index } }
+    override fun removeLocal(index: Int) = commitLocals("bỏ vùng ${index + 1}") { ls -> ls.filterIndexed { i, _ -> i != index } }
 
     private fun commitLocals(what: String, f: (List<LocalMask>) -> List<LocalMask>) {
         if (target != EditTarget.PHOTO) return
@@ -991,12 +1001,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         app.log("UI: dùng chỉnh của ảnh $pid cho ảnh chụp tiếp")
         viewModelScope.launch(safe) {
             flushed?.join()
-            repo.update(sessionId) { Combos.useForNext(it, null, Combos.capture(it, pid)) }
+            repo.update(sessionId) { NextPhoto.like(it, pid) }
             _messages.tryEmit(app.getString(R.string.combo_next_set))
         }
     }
 
-    fun clearNextCombo() = change("bỏ combo ảnh chụp tiếp", Combos::clearNext)
+    fun nextOriginal() = change("ảnh chụp tiếp không chỉnh gì", NextPhoto::original)
 
     // --- Dáng người, cọ và xóa vật thể (Task 8 dựng màn hình, gọi các hàm này); chỉ ở bậc Ảnh (spec 5.3) ---
 
@@ -1056,7 +1066,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     /**
-     * Luồng chung của xóa vật thể trên máy ([filler] null = PatchMatch) và sửa vùng bằng Gemini: chạy [InpaintRunner],
+     * Luồng chung của xóa vật thể trên máy ([filler] null = `objectFiller`: LaMa hoặc PatchMatch) và sửa vùng bằng Gemini: chạy [InpaintRunner],
      * thêm mảnh vá như MỘT mục lịch sử, báo [_patchAdded]. Trả mảnh đã thêm; thất bại/không có vùng nguồn → báo bằng
      * [report] và trả null. Mảnh luôn được `release` khi xong (dù hủy hay lỗi).
      */
@@ -1071,7 +1081,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     ): PatchRef? {
         var savedId: String? = null
         try {
-            when (val r = app.inpaint.runDetailed(sessionId, pid, original, existing, mask, progress, filler ?: PatchMatchFiller(progress))) {
+            when (val r = app.inpaint.runDetailed(sessionId, pid, original, existing, mask, progress, filler ?: app.objectFiller({ report(it) }, progress))) {
                 is InpaintResult.Done -> {
                     savedId = r.ref.id
                     repo.update(sessionId) { s -> if (pid in s.photos) SessionOps.addPatch(s, pid, r.ref) else s }

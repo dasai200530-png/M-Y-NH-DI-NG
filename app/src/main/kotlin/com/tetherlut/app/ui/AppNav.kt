@@ -102,7 +102,6 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
         composable(Routes.SESSION, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
             SessionScreen(
                 app = app,
-                onBack = { nav.popBackStack() },
                 onEdit = { sessionId, photoId, target -> nav.navigate(Routes.editor(sessionId, photoId, target)) },
                 onPickTemplate = { nav.navigate(Routes.templates(it)) },
                 onOpenCollage = { sessionId, collageId -> nav.navigate(Routes.collage(sessionId, collageId)) },

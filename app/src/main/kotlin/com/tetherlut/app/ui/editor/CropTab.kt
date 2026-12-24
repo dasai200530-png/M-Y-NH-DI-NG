@@ -5,18 +5,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -186,34 +179,13 @@ fun CropPanel(
     onAngleDone: () -> Unit,
     onReset: () -> Unit,
 ) {
-    Column(Modifier.padding(vertical = 4.dp)) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CropAspect.entries.forEach { a ->
-                FilterChip(selected = a == aspect, onClick = { onAspect(a) }, label = { Text(a.labelVi) })
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.crop_straighten), style = MaterialTheme.typography.bodyMedium)
-            Slider(
-                value = crop.angle,
-                onValueChange = onAngle,
-                onValueChangeFinished = onAngleDone,
-                valueRange = -PhotoCrop.MAX_ANGLE..PhotoCrop.MAX_ANGLE,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            Text(String.format(java.util.Locale.ROOT, "%.1f°", crop.angle), style = MaterialTheme.typography.bodyMedium)
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.crop_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(enabled = !crop.isIdentity, onClick = onReset) { Text(stringResource(R.string.crop_reset)) }
-        }
+    LabeledSlider(
+        stringResource(R.string.crop_straighten), crop.angle, -PhotoCrop.MAX_ANGLE..PhotoCrop.MAX_ANGLE,
+        String.format(java.util.Locale.ROOT, "%.1f°", crop.angle), onAngle, onAngleDone, origin = 0f,
+    )
+    PillRow { CropAspect.entries.forEach { a -> Pill(a.labelVi, selected = a == aspect) { onAspect(a) } } }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { NoteText(stringResource(R.string.crop_hint)) }
+        TextButton(enabled = !crop.isIdentity, onClick = onReset) { Text(stringResource(R.string.crop_reset)) }
     }
 }

@@ -41,8 +41,10 @@ precision mediump float;
 varying vec2 vUv;
 uniform sampler2D uTex;
 uniform float uAlpha;
+uniform float uGain;
 void main() {
-    gl_FragColor = texture2D(uTex, vUv) * uAlpha;
+    vec4 c = texture2D(uTex, vUv) * uAlpha;
+    gl_FragColor = vec4(min(c.rgb * uGain, vec3(c.a)), c.a);
 }
 """
 }
@@ -54,8 +56,10 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
     private var aUv = 0
     private var uTex = 0
     private var uAlpha = 0
+    private var uGain = 0
     private val textures = HashMap<Int, Int>()
     private val overlays = HashMap<Int, Int>()
+    private val texts = HashMap<Int, Int>()
     private var logoTexture = 0
     private val quad: FloatBuffer =
         ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -76,6 +80,7 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
         aUv = GLES20.glGetAttribLocation(program, "aUv")
         uTex = GLES20.glGetUniformLocation(program, "uTex")
         uAlpha = GLES20.glGetUniformLocation(program, "uAlpha")
+        uGain = GLES20.glGetUniformLocation(program, "uGain")
     }
 
     private fun compile(type: Int, src: String): Int {
@@ -116,12 +121,19 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
     fun drop(item: Int) {
         textures.remove(item)?.let { deleteTexture(it) }
         overlays.remove(item)?.let { deleteTexture(it) }
+        texts.remove(item)?.let { deleteTexture(it) }
     }
 
-    /** Lớp phủ (chữ/PNG của ô mẫu) đi cùng mục [item]: trượt và mờ theo ảnh. */
+    /** Hình phủ PNG của ô mẫu, đi cùng mục [item]: trượt và mờ theo ảnh. */
     fun uploadOverlay(item: Int, bitmap: Bitmap) {
         overlays.remove(item)?.let { deleteTexture(it) }
         overlays[item] = newTexture(bitmap)
+    }
+
+    /** Chữ của mục [item], chuyển động riêng, nằm trên cả khung viền. */
+    fun uploadText(item: Int, bitmap: Bitmap) {
+        texts.remove(item)?.let { deleteTexture(it) }
+        texts[item] = newTexture(bitmap)
     }
 
     fun setLogo(overlay: Bitmap?) {
@@ -129,13 +141,14 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
         logoTexture = if (overlay != null) newTexture(overlay) else 0
     }
 
-    private fun drawQuad(texture: Int, dest: NormRect, crop: NormRect, alpha: Float) {
+    private fun drawQuad(texture: Int, dest: NormRect, crop: NormRect, alpha: Float, gain: Float = 1f) {
         quad.position(0)
         quad.put(GlQuad.vertices(dest, crop))
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
         GLES20.glUniform1i(uTex, 0)
         GLES20.glUniform1f(uAlpha, alpha)
+        GLES20.glUniform1f(uGain, gain)
         quad.position(0)
         GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, quad)
         quad.position(2)
@@ -157,12 +170,13 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
         val full = NormRect(0f, 0f, 1f, 1f)
         for (layer in frame.layers) {
             val tex = textures[layer.item] ?: continue
-            drawQuad(tex, layer.dest, layer.crop, layer.alpha)
+            drawQuad(tex, layer.dest, layer.crop, layer.alpha, layer.gain)
             overlays[layer.item]?.let { drawQuad(it, layer.dest, full, layer.alpha) }
         }
         if (logoTexture != 0 && frame.logoAlpha > 0f) {
             drawQuad(logoTexture, full, full, frame.logoAlpha)
         }
+        for (t in frame.texts) texts[t.item]?.let { drawQuad(it, t.dest, t.crop, t.alpha) }
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
@@ -171,6 +185,8 @@ class GlFrameRenderer(private val width: Int, private val height: Int) {
         textures.clear()
         for (id in overlays.values) deleteTexture(id)
         overlays.clear()
+        for (id in texts.values) deleteTexture(id)
+        texts.clear()
         deleteTexture(logoTexture)
         logoTexture = 0
         if (program != 0) GLES20.glDeleteProgram(program)

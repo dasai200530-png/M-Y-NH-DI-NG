@@ -17,7 +17,7 @@ val gitSha: String = try {
     "unknown"
 }
 
-// Mô hình MediaPipe: tải lúc build (không commit), kiểm SHA-256, đóng gói vào assets/models/.
+// Mô hình MediaPipe và LaMa: tải lúc build (không commit), kiểm SHA-256, đóng gói vào assets/models/.
 val mediapipeAssetsDir: Provider<Directory> = layout.buildDirectory.dir("generated/mediapipe/assets")
 val mediapipeModels: List<Triple<String, String, String>> = listOf(
     // (tên file, URL, SHA-256)
@@ -36,11 +36,17 @@ val mediapipeModels: List<Triple<String, String, String>> = listOf(
         "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
         "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1",
     ),
+    // LaMa (xóa vật to), bản trọng số INT8 của OpenCV Zoo, giấy phép Apache-2.0. Ghim theo commit.
+    Triple(
+        "lama.onnx",
+        "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/inpainting_lama/inpainting_lama_2025jan.onnx",
+        "7df918ac3921d3daf0aae1d219776cf0dc4e4935f035af81841b40adcf74fdf2",
+    ),
 )
 
 val fetchModels by tasks.registering {
     group = "build setup"
-    description = "Tải mô hình MediaPipe vào build/generated/mediapipe/assets/models/ và kiểm SHA-256."
+    description = "Tải mô hình MediaPipe và LaMa vào build/generated/mediapipe/assets/models/ và kiểm SHA-256."
     val modelsDir = mediapipeAssetsDir.get().dir("models").asFile
     val models = mediapipeModels
     inputs.property("models", models.map { "${it.first} ${it.second} ${it.third}" })
@@ -102,6 +108,18 @@ val fetchModels by tasks.registering {
 
 tasks.named("preBuild") { dependsOn(fetchModels) }
 
+// Android cho Robolectric: để Gradle tải (có cache, đi đúng kho đã cấu hình) thay vì Robolectric tự tải lúc chạy test.
+// 14 để chạy test (15 đòi Java 21), 15 để đọc tài nguyên theo compileSdk. Mỗi bản một cấu hình riêng, không thì Gradle chỉ giữ bản cao.
+val robolectricSdks: List<Configuration> = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7").map {
+    configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$it"))
+        .apply { isTransitive = false }
+}
+val robolectricDir: Provider<Directory> = layout.buildDirectory.dir("robolectric")
+val robolectricAndroid by tasks.registering(Copy::class) {
+    from(robolectricSdks)
+    into(robolectricDir)
+}
+
 android {
     namespace = "com.tetherlut"
     compileSdk = 35
@@ -139,9 +157,22 @@ android {
 
     sourceSets["main"].assets.srcDir(mediapipeAssetsDir)
 
-    // MediaPipe đọc mô hình trực tiếp từ APK (memory-map): không được nén.
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // Thư mục ghi ảnh chụp giao diện khi chạy với -PshotDir=... (mặc định không ghi).
+            all {
+                it.dependsOn(robolectricAndroid)
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.path)
+                it.systemProperty("tetherlut.shotDir", providers.gradleProperty("shotDir").getOrElse(""))
+            }
+        }
+    }
+
+    // Mô hình được đọc trực tiếp từ APK (memory-map): không được nén.
     androidResources {
-        noCompress += listOf("task", "tflite")
+        noCompress += listOf("task", "tflite", "onnx")
     }
 }
 
@@ -164,8 +195,14 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.mediapipe:tasks-vision:0.10.26.1")
+    // Chạy LaMa trên máy. Giữ 1.22: các bản mới hơn kèm bộ gửi thống kê (provider + quyền INTERNET) và to gấp đôi.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Dựng thử giao diện Compose trên JVM (không có máy ảo cho APK arm64).
+    testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

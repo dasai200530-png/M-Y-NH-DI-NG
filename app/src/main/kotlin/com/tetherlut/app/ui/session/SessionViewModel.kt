@@ -11,13 +11,14 @@ import com.tetherlut.app.media.PhotoImporter
 import com.tetherlut.app.media.RawListExporter
 import com.tetherlut.app.quality.QualityProgress
 import com.tetherlut.app.render.RenderKeys
+import com.tetherlut.app.ui.photos.PhotosLogic
 import com.tetherlut.edit.quality.QualityFlag
 import kotlinx.coroutines.flow.map
 import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditLayer
-import com.tetherlut.edit.session.Combos
-import com.tetherlut.edit.session.NextLut
+import com.tetherlut.edit.session.Cull
+import com.tetherlut.edit.session.NextPhoto
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import com.tetherlut.edit.store.Recipe
@@ -121,7 +122,7 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
 
     private val _luts = MutableStateFlow<List<LutEntry>>(emptyList())
 
-    /** LUT trong thư viện, cho dải LUT một chạm ở khu Chụp. */
+    /** LUT trong thư viện, cho dải màu một chạm ở màn Chụp. */
     val luts: StateFlow<List<LutEntry>> = _luts.asStateFlow()
 
     init {
@@ -134,15 +135,34 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
         viewModelScope.launch(safe) { _luts.value = app.withLuts { it.entries.toList() } }
     }
 
-    /** Chọn màu cho ảnh tiếp theo (null = Gốc), áp luôn cho ảnh đang xem [currentPhotoId]. */
-    fun chooseNextLut(id: String?, currentPhotoId: String?) = change { s ->
-        NextLut.choose(s, id?.let { LutRef.Use(it) } ?: LutRef.None, currentPhotoId)
+    /** Đổi màu của ảnh đang xem (null = Gốc). */
+    fun chooseLut(photoId: String, id: String?) = change { s ->
+        NextPhoto.chooseLut(s, photoId, id?.let { LutRef.Use(it) } ?: LutRef.None)
     }
 
-    /** Áp màu đang chọn cho mọi ảnh của buổi. */
-    fun applyLutToAll() = change(NextLut::applyToAll)
+    /** Màu của ảnh đang xem cho mọi ảnh của buổi. */
+    fun lutForAll(photoId: String) = change { NextPhoto.lutForAll(it, photoId) }
 
-    fun toggleLutLock() = change(NextLut::toggleLock)
+    fun toggleCull(photoId: String, c: Cull) = change { PhotosLogic.toggleCull(it, photoId, c) }
+
+    // --- Ảnh sau: ảnh mới về nhận chỉnh gì (ảnh đã chụp không đổi) ---
+
+    fun nextLike(photoId: String, number: Int) {
+        change { NextPhoto.like(it, photoId) }
+        _messages.tryEmit(app.getString(R.string.next_like, number))
+    }
+
+    fun nextCombo(combo: Recipe) {
+        change { NextPhoto.combo(it, combo.name, combo.layer) }
+        _messages.tryEmit(app.getString(R.string.next_combo, combo.name))
+    }
+
+    fun nextOriginal() {
+        change(NextPhoto::original)
+        _messages.tryEmit(app.getString(R.string.next_original))
+    }
+
+    fun toggleNextLock() = change(NextPhoto::toggleLock)
 
     fun refreshRecipes() {
         viewModelScope.launch(safe + Dispatchers.IO) { _recipes.value = app.recipes.list() }
@@ -150,11 +170,6 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
 
     /** `null` = "Không dùng công thức". */
     fun applyRecipe(recipe: Recipe?) = change { SessionOps.applyRecipe(it, recipe?.name, recipe?.layer ?: EditLayer()) }
-
-    /** Gắn combo đã lưu vào các ảnh chụp tiếp theo (ảnh đã chụp không đổi). */
-    fun useComboForNext(combo: Recipe) = change { Combos.useForNext(it, combo.name, combo.layer) }
-
-    fun clearNextCombo() = change(Combos::clearNext)
 
     fun saveCurrentRecipe(name: String) {
         val s = session.value ?: return

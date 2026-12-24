@@ -48,12 +48,13 @@ class VideoEncoder(private val log: (String) -> Unit) {
         audio: EncodedAudio?,
         out: File,
         overlays: OverlayLoader? = null,
+        texts: OverlayLoader? = null,
         onProgress: (framesDone: Int, frameCount: Int) -> Unit,
     ): VideoSize { // kích thước thực dùng (có thể là 720×1280 nếu 1080×1920 bị từ chối)
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         try {
             return withContext(dispatcher) {
-                run(timeline, size, loader, logoOverlay, audio, out, overlays, onProgress)
+                run(timeline, size, loader, logoOverlay, audio, out, overlays, texts, onProgress)
             }
         } catch (e: CancellationException) {
             throw e
@@ -75,6 +76,7 @@ class VideoEncoder(private val log: (String) -> Unit) {
         audio: EncodedAudio?,
         out: File,
         overlays: OverlayLoader?,
+        texts: OverlayLoader?,
         onProgress: (Int, Int) -> Unit,
     ) = coroutineScope {
         val s = Session(audio, out)
@@ -121,11 +123,12 @@ class VideoEncoder(private val log: (String) -> Unit) {
                     } finally {
                         bmp.recycle()
                     }
-                    overlays?.load(i)?.let { ov ->
+                    for ((source, isText) in listOf(overlays to false, texts to true)) {
+                        val layer = source?.load(i) ?: continue
                         try {
-                            renderer.uploadOverlay(i, ov)
+                            if (isText) renderer.uploadText(i, layer) else renderer.uploadOverlay(i, layer)
                         } finally {
-                            ov.recycle()
+                            layer.recycle()
                         }
                     }
                     resident.add(i)

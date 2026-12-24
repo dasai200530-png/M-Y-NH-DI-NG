@@ -30,7 +30,7 @@ object SessionOps {
                 val h = p.history
                 val base = if (h.states.isEmpty() || h.states.getOrNull(h.index) != p.layer) h.push(p.layer) else h
                 val updated = change(p.layer)
-                s.withPhoto(p.copy(layer = updated, history = base.push(updated)))
+                NextPhoto.touched(s, s.withPhoto(p.copy(layer = updated, history = base.push(updated))), photoId)
             }
         }
 
@@ -91,13 +91,13 @@ object SessionOps {
     fun undo(s: Session, photoId: String): Session {
         val p = s.photos[photoId] ?: return s
         val (history, layer) = p.history.undo() ?: return s
-        return s.withPhoto(p.copy(layer = layer, history = history))
+        return NextPhoto.touched(s, s.withPhoto(p.copy(layer = layer, history = history)), photoId)
     }
 
     fun redo(s: Session, photoId: String): Session {
         val p = s.photos[photoId] ?: return s
         val (history, layer) = p.history.redo() ?: return s
-        return s.withPhoto(p.copy(layer = layer, history = history))
+        return NextPhoto.touched(s, s.withPhoto(p.copy(layer = layer, history = history)), photoId)
     }
 
     /**
@@ -191,6 +191,7 @@ object SessionOps {
         fun EditLayer.clear(): EditLayer = if (this.lutId == LutRef.Use(lutId)) withLut(null) else this
         return s.copy(
             recipeLayer = s.recipeLayer.clear(),
+            nextLut = s.nextLut.takeIf { it != LutRef.Use(lutId) },
             scenes = s.scenes.map { it.copy(layer = it.layer.clear()) },
             photos = s.photos.mapValues { (_, p) ->
                 p.copy(
