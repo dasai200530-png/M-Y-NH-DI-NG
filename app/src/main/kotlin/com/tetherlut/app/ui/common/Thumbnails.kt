@@ -6,6 +6,9 @@ import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,6 +16,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.MaterialTheme
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.beauty.AnalysisStatus
@@ -47,11 +51,14 @@ import kotlinx.coroutines.withContext
  * `<buổi>/thumbs/<photoId>_<hash renderKey>.jpg`. Làm đẹp chỉ dùng kết quả phân tích đã có
  * (`AnalysisRepository.cached`), không tự phân tích hàng loạt. Chạy ngoài main thread; mọi lỗi (kể cả hết bộ nhớ)
  * chỉ ghi log.
+ *
+ * Ảnh xem to ([getLarge], cạnh dài 1600 px) đi cùng đường dựng nhưng chỉ giữ vài ảnh gần nhất trong bộ nhớ, không ghi đĩa.
  */
 class Thumbnails(private val app: TetherApp) {
     private val memory = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
+    private val large = LruCache<String, Bitmap>(LARGE_KEPT)
     private val gate = Semaphore(2)
     private val upgradeTried = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
@@ -60,9 +67,14 @@ class Thumbnails(private val app: TetherApp) {
     /** Trạng thái phân tích theo ảnh: ảnh thu nhỏ có làm đẹp dựng lại khi phân tích xong. */
     val analysisStatus: StateFlow<Map<String, AnalysisStatus>> get() = app.analysis.status
 
-    suspend fun get(session: Session, photoId: String): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun get(session: Session, photoId: String): Bitmap? = get(session, photoId, SIZE)
+
+    /** Bản xem to, đủ nét cho cả chiều ngang máy tính bảng. Lỗi → null (người gọi giữ ảnh nhỏ). */
+    suspend fun getLarge(session: Session, photoId: String): Bitmap? = get(session, photoId, LARGE)
+
+    private suspend fun get(session: Session, photoId: String, size: Int): Bitmap? = withContext(Dispatchers.IO) {
         try {
-            load(session, photoId)
+            load(session, photoId, size)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -71,7 +83,7 @@ class Thumbnails(private val app: TetherApp) {
         }
     }
 
-    private suspend fun load(session: Session, photoId: String): Bitmap? {
+    private suspend fun load(session: Session, photoId: String, size: Int): Bitmap? {
         val photo = session.photos[photoId] ?: return null
         val params = SessionOps.resolvedParams(session, photoId)
         val hasBeauty = RenderKeys.hasBeauty(params)
@@ -87,10 +99,12 @@ class Thumbnails(private val app: TetherApp) {
         val (key, lut) = app.withLuts { l -> RenderKeys.of(params, l.entries) { analysisKey } to params.lutId?.let { l.get(it) } }
         val dir = File(app.store.sessionDir(session.id), "thumbs")
         val file = File(dir, "${photoId}_${sha16(key)}.jpg")
+        val small = size == SIZE
+        val memory = if (small) memory else large
         memory.get(file.path)?.let { return it }
         return gate.withPermit {
             memory.get(file.path)?.let { return@withPermit it }
-            val cached = if (file.isFile) BitmapFactory.decodeFile(file.path) else null
+            val cached = if (small && file.isFile) BitmapFactory.decodeFile(file.path) else null
             if (cached != null) {
                 memory.put(file.path, cached)
                 return@withPermit cached
@@ -102,7 +116,8 @@ class Thumbnails(private val app: TetherApp) {
             // Khóa có làm đẹp / xóa phông mà không dựng được kế hoạch / mặt nạ: chỉ hiện bản thiếu phần đó, không cache
             // dưới khóa có phân tích (cả đĩa lẫn bộ nhớ), để lần sau thử lại.
             val cacheable = analysisKey == null || ((!hasBeauty || beauty != null) && (!wantsBg || analysis != null))
-            val bmp = render(session.id, photoId, File(app.store.sessionDir(session.id), photo.file), params, lut, beauty, person, file.takeIf { cacheable })
+            val original = File(app.store.sessionDir(session.id), photo.file)
+            val bmp = render(session.id, photoId, original, size, params, lut, beauty, person, file.takeIf { cacheable && small })
             if (bmp != null && cacheable) memory.put(file.path, bmp)
             bmp
         }
@@ -122,6 +137,7 @@ class Thumbnails(private val app: TetherApp) {
         sessionId: String,
         photoId: String,
         original: File,
+        size: Int,
         params: EditParams,
         lut: CubeLut?,
         beauty: BeautyPlan?,
@@ -130,7 +146,7 @@ class Thumbnails(private val app: TetherApp) {
     ): Bitmap? {
         // Mảnh vá dán lên ảnh đã xoay và thu nhỏ, trước lượt dựng.
         val src = PatchApplier.apply(
-            scaled(ImageLoader.decodeSampled(original, SIZE, params.patches.isNotEmpty())),
+            scaled(ImageLoader.decodeSampled(original, size, params.patches.isNotEmpty()), size),
             photoId, params.patches, app.patchStore(sessionId), app::log,
         ).bitmap
         val out = try {
@@ -160,10 +176,10 @@ class Thumbnails(private val app: TetherApp) {
         src
     }
 
-    private fun scaled(bmp: Bitmap): Bitmap {
+    private fun scaled(bmp: Bitmap, size: Int): Bitmap {
         val long = maxOf(bmp.width, bmp.height)
-        if (long <= SIZE) return bmp
-        val f = SIZE.toFloat() / long
+        if (long <= size) return bmp
+        val f = size.toFloat() / long
         val out = Bitmap.createScaledBitmap(bmp, (bmp.width * f).toInt().coerceAtLeast(1), (bmp.height * f).toInt().coerceAtLeast(1), true)
         if (out !== bmp) bmp.recycle()
         return out
@@ -204,6 +220,10 @@ class Thumbnails(private val app: TetherApp) {
 
     companion object {
         const val SIZE = 320
+        const val LARGE = 1600
+
+        /** Số ảnh xem to giữ trong bộ nhớ (khoảng 7 MB mỗi ảnh). */
+        private const val LARGE_KEPT = 3
     }
 }
 
@@ -225,5 +245,45 @@ fun PhotoThumbnail(thumbnails: Thumbnails, session: Session, photoId: String, mo
                 modifier = Modifier.matchParentSize(),
             )
         }
+    }
+}
+
+/**
+ * Ảnh xem to của [photoId]. Chuyển sang ảnh khác: hiện ngay bản nhỏ rồi thay bằng bản nét. Cùng ảnh mà đổi màu: giữ bản nét cũ
+ * tới khi bản nét mới dựng xong, để ảnh không chớp mờ. Null khi chưa có gì để hiện.
+ */
+@Composable
+fun rememberLargePhoto(thumbnails: Thumbnails, session: Session, photoId: String): Bitmap? {
+    val params = runCatching { SessionOps.resolvedParams(session, photoId) }.getOrNull()
+    val status by thumbnails.analysisStatus.collectAsState()
+    val analyzed = status[photoId] == AnalysisStatus.DONE
+    val shown by produceState<Pair<String, Bitmap?>>(photoId to null, session.id, photoId, params, analyzed) {
+        if (value.first != photoId || value.second == null) value = photoId to thumbnails.get(session, photoId)
+        val sharp = thumbnails.getLarge(session, photoId) ?: thumbnails.get(session, photoId)
+        if (sharp != null) value = photoId to sharp
+    }
+    return shown.second
+}
+
+/** Hiện trọn [bitmap] (không cắt), khung ôm theo tỉ lệ ảnh và cao tối đa [maxHeight]. */
+@Composable
+fun LargePhoto(
+    bitmap: Bitmap?,
+    description: String?,
+    maxHeight: Dp,
+    modifier: Modifier = Modifier,
+    overlay: @Composable BoxScope.() -> Unit = {},
+) {
+    val ratio = bitmap?.let { it.width.toFloat() / it.height } ?: 1.5f
+    Box(modifier.heightIn(max = maxHeight).aspectRatio(ratio).background(MaterialTheme.colorScheme.surfaceVariant)) {
+        bitmap?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = description,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        overlay()
     }
 }

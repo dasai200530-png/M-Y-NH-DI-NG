@@ -1,6 +1,6 @@
 # Tiến độ TetherLUT
 
-Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `feat/video`)
+Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `claude/hoan-thien-giao-dien`)
 
 ## Đã xong
 
@@ -80,6 +80,14 @@ Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `f
 - **Trắng răng, sáng mắt**: tab Làm đẹp → mục "Da, răng, mắt", chỉnh chung hoặc riêng từng mặt. Trắng răng chỉ tác động trong viền môi trong và chỉ lên điểm sáng không đỏ (răng), nên môi, lợi và khoảng tối trong miệng giữ nguyên: bớt vàng, bớt bão hòa, sáng nhẹ. Sáng mắt: lòng trắng sáng hơn, bớt tia đỏ; mống mắt đậm màu và trong hơn. Mặt nạ vẽ từ điểm mốc khuôn mặt, đi theo các phép bóp mặt.
 - **Rõ nét, Khử mờ**: tab Hiệu ứng → nhóm "Chi tiết". Rõ nét (−100..100) tăng hoặc giảm tương phản vùng so với độ sáng trung bình xung quanh, mạnh ở vùng trung tính, nhẹ ở vùng rất sáng và rất tối để không cháy. Khử mờ dương lấy đi lớp sương theo kênh tối (dark channel), nền trắng giữ trắng; âm phủ một lớp sương xám nhẹ. Hai thanh này không bị nhóm hiệu ứng sẵn xóa đi.
 - **Chỉnh theo vùng**: tab Chỉnh → "Theo vùng". Thêm tối đa 4 vùng, mỗi vùng là vùng tròn (elip, có viền mềm) hoặc vùng dải (chuyển dần từ chấm A tới chấm B). Mỗi vùng có Phơi sáng, Tương phản, Bão hòa, Nhiệt độ và công tắc "Chỉnh phía ngoài". Kéo chấm giữa để dời, chấm viền hoặc hai chấm đầu dải để đổi cỡ; ảnh xem trước đổi ngay khi kéo, thả tay mới ghi lịch sử (hoàn tác được). Vùng là của riêng tấm ảnh, không bị "Áp cho cả cảnh" hay combo xóa; khung cắt cũng được giữ khi áp cho cả cảnh.
+
+- **Đợt 1, làm đẹp hết nhòe** (24/12/2026, thiết kế: `docs/superpowers/specs/2026-12-24-lam-dep-het-nhoe-design.md`):
+  - Bóp mặt, kéo dáng, cọ đẩy lấy mẫu ảnh bằng Catmull-Rom thay cho bilinear.
+  - Kéo gọn người: nền sát người giãn nhẹ trong dải 3 % cạnh ảnh, không còn vệt nhòe ở mép.
+  - Viền người bám theo mép thật trong ảnh; lưới mặt nạ 1024 thay cho 512.
+  - Mịn da, là áo làm đều vết loang nhưng giữ vân da, sợi vải.
+  - Xóa vật: vùng vá lấy lại vân từ nền thật.
+  - Ảnh to ở màn Chụp và khung xem to ở màn Ảnh dựng ở 1600 px, thấy trọn ảnh dọc.
 
 ## Thanh dưới mở đâu
 
@@ -194,6 +202,15 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Quản lý mẫu → Tạo mẫu mới → gắn nhạc MP3, khung PNG 1080×1920, mở đầu MP4 ngắn, chữ ô 1 → Lưu → dựng video: có nhạc, khung, đoạn mở đầu.
 - [ ] Xuất gói mẫu ra .zip, xoá mẫu, nhập lại .zip: mẫu về đủ nhạc và ảnh phủ.
 - [ ] Sau khi dựng xong, bấm "Mở trong CapCut": máy có CapCut thì mở CapCut, không có thì hiện danh sách app để chia sẻ.
+
+### Làm đẹp hết nhòe (Đợt 1)
+- [ ] Cài đặt → kiểm tra GPU báo OK.
+- [ ] Ảnh chân dung mới: Gọn mặt 50, Mắt to 50: phóng to 100 %, vùng má và mắt nét như phần không chỉnh.
+- [ ] Ảnh toàn thân đứng cạnh cột hoặc cửa: Eo thon 100: mép người không có dải nhòe, cột không cong thấy rõ.
+- [ ] Mịn da 100: da đều màu, vẫn thấy lỗ chân lông.
+- [ ] Xóa một vật nhỏ trên nền cỏ hoặc gạch: chỗ vá có vân như xung quanh.
+- [ ] Màn Chụp: ảnh dọc hiện trọn, sau khoảng một giây thì nét; chạm LUT ảnh đổi màu mà không chớp mờ.
+- [ ] Ảnh cũ đã có làm đẹp hiện "Lưu lại": đúng, vì cách tính đã đổi.
 
 ### HSL
 - [ ] Ảnh có trời xanh: chọn chấm Xanh dương, kéo Độ sáng về -60: trời tối và đậm hơn, da người không đổi.

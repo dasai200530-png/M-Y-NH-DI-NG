@@ -42,11 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -54,7 +56,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.launch
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.ui.common.LargePhoto
 import com.tetherlut.app.ui.common.PhotoThumbnail
+import com.tetherlut.app.ui.common.rememberLargePhoto
 import com.tetherlut.edit.quality.QualityFlag
 import com.tetherlut.edit.session.Cull
 import com.tetherlut.edit.session.EditTarget
@@ -225,16 +229,22 @@ fun PhotosScreen(
     val previewId = preview
     val previewSession = session
     if (previewId != null && previewSession != null && previewId in previewSession.photos) {
-        Dialog(onDismissRequest = { preview = null }) {
+        Dialog(onDismissRequest = { preview = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(
                 Modifier
+                    .padding(12.dp)
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.large)
                     .background(Color.Black)
                     .combinedClickable(onClick = { preview = null }),
             ) {
                 Column {
-                    PhotoThumbnail(app.thumbnails, previewSession, previewId, Modifier.fillMaxWidth().aspectRatio(1f))
+                    LargePhoto(
+                        rememberLargePhoto(app.thumbnails, previewSession, previewId),
+                        previewSession.photos[previewId]?.displayName,
+                        maxHeight = (LocalConfiguration.current.screenHeightDp * 0.7f).dp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
                     val mark = previewSession.photos[previewId]?.cull
                     Row(
                         Modifier.fillMaxWidth().padding(8.dp),

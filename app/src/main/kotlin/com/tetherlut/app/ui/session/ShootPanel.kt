@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,12 +41,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.ui.common.LargePhoto
 import com.tetherlut.app.ui.common.PhotoThumbnail
+import com.tetherlut.app.ui.common.rememberLargePhoto
 import com.tetherlut.app.ui.editor.PhotoSaving
 import com.tetherlut.edit.LutRef
 import com.tetherlut.edit.lut.LutEntry
@@ -117,14 +119,16 @@ fun ShootPanel(
     LaunchedEffect(newest) { film.scrollToItem(0) }
 
     Column(modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(3f / 2f)
+        LargePhoto(
+            rememberLargePhoto(app.thumbnails, session, hero),
+            session.photos[hero]?.displayName,
+            // Chừa chỗ cho dải ảnh và nút LƯU; ảnh dọc và máy tính bảng nằm ngang không đẩy chúng ra khỏi màn hình.
+            maxHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).dp,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
                 .clip(MaterialTheme.shapes.large)
                 .clickable { onEdit(hero) },
         ) {
-            PhotoThumbnail(app.thumbnails, session, hero, Modifier.fillMaxSize())
             if (session.photos[hero]?.saved != null) {
                 Icon(
                     Icons.Filled.CheckCircle,

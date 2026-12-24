@@ -217,8 +217,8 @@ class AnalysisRepositoryTest {
         val got = repo(fake).get("s1", "p1", original, needBodies = true)
 
         assertEquals(1, fake.calls.get())
-        assertEquals(2, got!!.first.version)
-        assertEquals(2, storeFor("s1").load("p1")!!.first.version)
+        assertEquals(PhotoAnalysis.CURRENT_VERSION, got!!.first.version)
+        assertEquals(PhotoAnalysis.CURRENT_VERSION, storeFor("s1").load("p1")!!.first.version)
     }
 
     @Test fun `v2 voi bodies rong khong phan tich lai khi can dang nguoi`() = runBlocking {
@@ -247,7 +247,7 @@ class AnalysisRepositoryTest {
         // Tiến trình mới (repository mới): thử lại đúng một lần.
         val again = FakeAnalyzer({ v2() })
         val r2 = repo(again)
-        assertEquals(2, r2.get("s1", "p1", original, needBodies = true)!!.first.version)
+        assertEquals(PhotoAnalysis.CURRENT_VERSION, r2.get("s1", "p1", original, needBodies = true)!!.first.version)
         r2.get("s1", "p1", original, needBodies = true)
         assertEquals(1, again.calls.get())
     }

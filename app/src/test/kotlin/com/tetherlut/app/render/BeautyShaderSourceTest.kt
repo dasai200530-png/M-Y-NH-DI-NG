@@ -136,7 +136,7 @@ class BeautyShaderSourceTest {
 
     @Test
     fun `co hang so cong thuc lam dep`() {
-        for (c in listOf("0.85", "0.18", "0.04", "0.08", "0.05", "0.6")) {
+        for (c in listOf("0.95", "0.35", "0.85", "0.18", "0.04", "0.08", "0.05", "0.6")) {
             assertTrue("Thiếu hằng $c", Regex("""(?<![\d.])${Regex.escape(c)}(?!\d)""").containsMatchIn(skin))
         }
     }
@@ -219,7 +219,7 @@ class BeautyShaderSourceTest {
     @Test
     fun `chi nguoi bi bop luoi`() {
         val main = functions(code(warp)).getValue("main")
-        assertTrue(Regex("""bilinearSrc\s*\(\s*p\s*\+\s*sourceDisplacement\s*\(\s*p\s*\)""").containsMatchIn(main))
+        assertTrue(Regex("""cubicSrc\s*\(\s*p\s*\+\s*sourceDisplacement\s*\(\s*p\s*\)""").containsMatchIn(main))
         assertTrue(Regex("""texture\s*\(\s*uPerson""").containsMatchIn(functions(code(warp)).getValue("sourceDisplacement")))
     }
 

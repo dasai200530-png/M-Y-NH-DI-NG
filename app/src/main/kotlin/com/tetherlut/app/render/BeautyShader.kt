@@ -18,7 +18,7 @@ import kotlin.math.sin
  * programs (controller ruling R7), plus the pure-Kotlin uniform packing. Plain strings only: no GL class is
  * touched, so JVM unit tests can read it.
  *
- * - [WARP_FRAGMENT] (sub-pass A): the warped image, one inverse mapping (formula 5) + a manual 4-texel bilinear
+ * - [WARP_FRAGMENT] (sub-pass A): the warped image, one inverse mapping (formula 5) + a manual 16-texel Catmull-Rom
  *   source sample per pixel, written to an intermediate texture (RGBA16F when renderable, else RGBA8).
  * - [SKIN_FRAGMENT] (sub-pass B): smoothing + whitening, then clothes smoothing, reading the warped image with manual
  *   `texelFetch` bilinear (or the source itself when there is no warp); it recomputes A's displacement to read M, F,
@@ -184,19 +184,34 @@ $MAPPING_UNIFORMS
             return texelFetch(uSrc, t, 0).rgb;
         }
 
-        // Bilinear source sample at full-image index coordinates f, clamped to [0,W-1] x [0,H-1].
-        vec3 bilinearSrc(vec2 f) {
+        // Catmull-Rom weights of the taps at -1, 0, 1, 2 for fraction t (BeautyMath.cubicWeight).
+        vec4 cubicWeights(float t) {
+            return vec4(
+                ((-0.5 * t + 1.0) * t - 0.5) * t,
+                (1.5 * t - 2.5) * t * t + 1.0,
+                ((-1.5 * t + 2.0) * t + 0.5) * t,
+                (0.5 * t - 0.5) * t * t
+            );
+        }
+
+        // Catmull-Rom source sample at full-image index coordinates f, position and taps clamped to the image, result to
+        // 0..1. Bilinear here softened every moved area. A whole-pixel position (nothing moved) is one exact fetch.
+        vec3 cubicSrc(vec2 f) {
             ivec2 maxI = uImageSize - 1;
             vec2 c = clamp(f, vec2(0.0), vec2(maxI));
             vec2 c0 = floor(c);
             ivec2 i0 = ivec2(c0);
-            ivec2 i1 = min(i0 + 1, maxI);
             vec2 t = c - c0;
-            vec3 a = srcTexel(i0);
-            vec3 b = srcTexel(ivec2(i1.x, i0.y));
-            vec3 cc = srcTexel(ivec2(i0.x, i1.y));
-            vec3 d = srcTexel(i1);
-            return (a + (b - a) * t.x) * (1.0 - t.y) + (cc + (d - cc) * t.x) * t.y;
+            if (t == vec2(0.0)) return srcTexel(i0);
+            vec4 wx = cubicWeights(t.x);
+            vec4 wy = cubicWeights(t.y);
+            vec3 s = vec3(0.0);
+            for (int j = 0; j < 4; j++) {
+                for (int i = 0; i < 4; i++) {
+                    s += srcTexel(clamp(i0 + ivec2(i - 1, j - 1), ivec2(0), maxI)) * (wx[i] * wy[j]);
+                }
+            }
+            return clamp(s, 0.0, 1.0);
         }
 
 $MAPPING_GLSL
@@ -205,7 +220,7 @@ $MAPPING_GLSL
             ivec2 g = clamp(ivec2(floor(vTex)), ivec2(0), uImageSize - 1);
             vec2 p = vec2(g);
             // Source sampled at p + d(p), d evaluated at the pixel centre (formula 5).
-            fragColor = vec4(bilinearSrc(p + sourceDisplacement(p)), 1.0);
+            fragColor = vec4(cubicSrc(p + sourceDisplacement(p)), 1.0);
         }
     """.trimIndent() + "\n"
 
@@ -241,7 +256,7 @@ $MAPPING_UNIFORMS
         uniform float uTeethFace[$MAX_FACES];
         uniform float uEyesFace[$MAX_FACES];
 
-        const float SMOOTH_MAX = 0.85;
+        const float SMOOTH_MAX = 0.95;
         const float FINE = ${com.tetherlut.edit.beauty.BeautyMath.FINE};
         const float FINE_SIGMA = 0.1;
         const float TEXTURE_KEEP = ${com.tetherlut.edit.beauty.BeautyMath.TEXTURE_KEEP};
@@ -491,7 +506,7 @@ class BeautyUniforms(plan: BeautyPlan, val imageW: Int, val imageH: Int) {
 }
 
 /**
- * [SkinMasks] uploaded as R8 textures: skin, face weight, person and clothes (GL_LINEAR) and face id (GL_NEAREST).
+ * [SkinMasks] uploaded as R8 textures: skin, face weight, `warp` (uPerson: the person factor of the warp) and clothes (GL_LINEAR) and face id (GL_NEAREST).
  * GL thread only.
  */
 class GlSkinMasks private constructor(
@@ -514,7 +529,7 @@ class GlSkinMasks private constructor(
             val n = m.w * m.h
             require(
                 m.w > 0 && m.h > 0 && m.skin.size == n && m.faceId.size == n && m.faceWeight.size == n &&
-                    m.person.size == n && m.clothes.size == n && m.teeth.size == n && m.eyes.size == n,
+                    m.warp.size == n && m.clothes.size == n && m.teeth.size == n && m.eyes.size == n,
             ) { "mặt nạ da sai kích thước" }
             drainGlErrors() // drop stale errors so the check below is ours
             val ids = IntArray(7)
@@ -523,7 +538,7 @@ class GlSkinMasks private constructor(
             uploadR8(ids[0], m.w, m.h, m.skin, GLES30.GL_LINEAR)
             uploadR8(ids[1], m.w, m.h, m.faceId, GLES30.GL_NEAREST)
             uploadR8(ids[2], m.w, m.h, m.faceWeight, GLES30.GL_LINEAR)
-            uploadR8(ids[3], m.w, m.h, m.person, GLES30.GL_LINEAR)
+            uploadR8(ids[3], m.w, m.h, m.warp, GLES30.GL_LINEAR)
             uploadR8(ids[4], m.w, m.h, m.clothes, GLES30.GL_LINEAR)
             uploadR8(ids[5], m.w, m.h, m.teeth, GLES30.GL_LINEAR)
             uploadR8(ids[6], m.w, m.h, m.eyes, GLES30.GL_LINEAR)

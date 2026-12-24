@@ -108,23 +108,24 @@ class BeautyMathTest {
     }
 
     @Test
-    fun smoothReducesNoiseAndMaskZeroLeavesUnchanged() {
+    fun smoothEvensColourPatchesAndMaskZeroLeavesUnchanged() {
         val n = 64
-        val src = noisy(n)
-        val out = BeautyMath.render(src, n, n, plan(m = masks(255), sAll = 100f))
-        assertTrue(std(out) <= 0.5 * std(src), "${std(out)} vs ${std(src)}")
+        // Đốm màu 4 px trên vòng làm mịn 6,4 px. (Nhiễu từng điểm ảnh là vân da, cố ý giữ lại.)
+        val src = IntArray(n * n) { val v = 128 + if ((it % n / 4 + it / n / 4) % 2 == 0) 5 else -5; rgb(v, v, v) }
+        val out = BeautyMath.render(src, n, n, plan(m = masks(255), sAll = 100f, rho = 0.1f))
+        assertTrue(std(out) <= 0.75 * std(src), "${std(out)} vs ${std(src)}")
         assertContentEquals(src, BeautyMath.render(src, n, n, plan(m = masks(0), sAll = 100f, wAll = 100f)))
     }
 
     @Test
     fun smoothEvensBlotchesButKeepsFineSkinTexture() {
         val n = 128
-        // Một lỗ chân lông (1 px, +20) trên nền da phẳng: phần lớn phải còn (bản cũ chỉ còn khoảng 20 %).
+        // Một lỗ chân lông (1 px, +20) trên nền da phẳng: phần lớn phải còn (bản đầu chỉ còn khoảng 20 %).
         val flat = IntArray(n * n) { rgb(128, 128, 128) }
         flat[64 * n + 64] = rgb(148, 148, 148)
         val p = plan(m = masks(255), sAll = 100f, rho = 0.25f)
         val pore = ch(BeautyMath.render(flat, n, n, p)[64 * n + 64], 8) - 128
-        assertTrue(pore in 9..18, "lỗ chân lông còn $pore / 20")
+        assertTrue(pore in 15..21, "lỗ chân lông còn $pore / 20")
         // Vết loang lớn (chu kỳ 64 px, biên độ 12): phải được làm đều đi.
         val blotchy = IntArray(n * n) { val v = (128 + 12.0 * sin(2 * PI * (it % n) / 64.0)).roundToInt(); rgb(v, v, v) }
         val out = BeautyMath.render(blotchy, n, n, p)
@@ -388,7 +389,8 @@ class BeautyMathTest {
         )
         val out = BeautyMath.render(src, n, n, BeautyPlanner.plan(a, cat, p))
         // Captured on the plan-3 code (commit 730fc59) before the plan-4 edits; re-captured when skin smoothing
-        // started keeping fine skin texture (TEXTURE_KEEP) and the face warps got lighter (WarpPlanner.EYE_A ...).
+        // started keeping fine skin texture (TEXTURE_KEEP) and the face warps got lighter (WarpPlanner.EYE_A ...), and
+        // when the warp moved to Catmull-Rom sampling with its own mask plane (RenderKey.BEAUTY_ALGORITHM 2).
         assertEquals(PLAN3_CHECKSUM, out.contentHashCode())
     }
 
@@ -599,10 +601,10 @@ class BeautyMathTest {
     }
 
     @Test
-    fun clothesSmoothingDenoisesInsideTheMaskAndLeavesTheRestUntouched() {
+    fun clothesSmoothingEvensWrinklesInsideTheMaskAndLeavesTheRestUntouched() {
         val n = 200
-        val rnd = Random(5)
-        val src = IntArray(n * n) { val g = 128 + rnd.nextInt(-12, 13); rgb(g, g, g) }
+        // Nếp nhăn mờ: sọc dọc chu kỳ 5 px (vòng là áo 2,4 px). Sợi vải nhỏ hơn thì cố ý giữ lại.
+        val src = IntArray(n * n) { val g = (128 + 6 * sin(2 * PI * (it % n) / 5.0)).roundToInt(); rgb(g, g, g) }
         val mw = 32
         val clothes = ByteArray(mw * mw) { if (it % mw < mw / 2) 255.toByte() else 0 }
         val m = SkinMasks(
@@ -665,6 +667,6 @@ class BeautyMathTest {
     }
 
     private companion object {
-        const val PLAN3_CHECKSUM = 819476942
+        const val PLAN3_CHECKSUM = -100022660
     }
 }
