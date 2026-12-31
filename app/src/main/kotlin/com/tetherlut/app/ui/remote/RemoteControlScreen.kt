@@ -169,7 +169,7 @@ fun PairLayout(
                 scanner(Modifier.fillMaxSize())
             }
             Text(
-                "Máy kia: mở TetherLUT › Hai điện thoại › Máy quay hoặc Máy ảnh Sony, rồi đưa mã QR vào khung.",
+                "Máy kia: mở TetherLUT › Hai điện thoại › Máy quay hoặc Máy ảnh rời, rồi đưa mã QR vào khung.",
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),

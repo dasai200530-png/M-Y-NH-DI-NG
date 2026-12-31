@@ -141,13 +141,13 @@ class TetherRig(
     private fun tell() {
         val s = hub.state.value
         val note = when {
-            unsupported != null -> "Mới điều khiển được máy Sony. Máy $unsupported vẫn nhận ảnh bình thường ở màn Chụp."
+            unsupported != null -> "Chưa điều khiển được máy $unsupported từ xa. Máy vẫn nhận ảnh bình thường ở màn Chụp."
             // Màn này không có nút Thử lại như màn Chụp.
             s is CameraState.Error -> if ("cắm lại" in s.messageVi) s.messageVi else "${s.messageVi}\nRút cáp rồi cắm lại."
             s is CameraState.Connecting -> "Đang kết nối máy ảnh…"
             s is CameraState.Disconnected -> hub.problem.value ?: "Chưa thấy máy ảnh. Bật máy ảnh và cắm cáp OTG nối nó với điện thoại đi kèm."
             look == null -> "Đang mở khung hình máy ảnh…"
-            System.nanoTime() - maxOf(frameAt, readyAt) > NO_FRAME_NS -> "Máy ảnh chưa gửi khung hình. Vẫn chụp và quay được."
+            System.nanoTime() - maxOf(frameAt, readyAt) > NO_FRAME_NS -> look?.problemVi ?: "Máy ảnh chưa gửi khung hình. Vẫn chụp và quay được."
             else -> null
         }
         events.onStatus { if (it.note == note) it else it.copy(note = note) }
@@ -188,7 +188,7 @@ class TetherRig(
         }
         val cardOnly = look?.cardOnly == true
         // Đặt giờ chờ trước khi gửi lệnh: lệnh bị từ chối ngay thì photoFailed còn hủy được nó.
-        if (!cardOnly) awaitPhoto(PHOTO_WAIT_MS, "Chưa thấy ảnh từ máy ảnh. Kiểm tra thẻ nhớ và mục Still Img. Save Dest. = PC+Camera.")
+        if (!cardOnly) awaitPhoto(PHOTO_WAIT_MS, noPhotoVi())
         command({ photoFailed("Máy ảnh không nhận lệnh chụp") }) { control ->
             val focused = control.shoot()
             scope.launch {
@@ -200,6 +200,11 @@ class TetherRig(
                 }
             }
         }
+    }
+
+    private fun noPhotoVi(): String = "Chưa thấy ảnh từ máy ảnh. " + when ((hub.state.value as? CameraState.Connected)?.brand) {
+        "Canon", "Nikon" -> "Kiểm tra thẻ nhớ, chất lượng ảnh phải có JPEG và bánh xe không ở chế độ quay phim."
+        else -> "Kiểm tra thẻ nhớ và mục Still Img. Save Dest. = PC+Camera."
     }
 
     private fun awaitPhoto(ms: Long, failVi: String) {
@@ -232,13 +237,16 @@ class TetherRig(
     override fun stopRecording() = setRecording(false)
 
     private fun setRecording(on: Boolean) {
+        var why: String? = null
         val refused = {
-            events.onProblem(if (on) "Máy ảnh không quay được. Kiểm tra thẻ nhớ và nút MOVIE có đang bị khóa trong menu không." else "Máy ảnh chưa dừng quay, bấm lại hoặc dừng trên máy ảnh")
+            events.onProblem(if (on) why ?: "Máy ảnh không quay được. Kiểm tra thẻ nhớ và nút MOVIE có đang bị khóa trong menu không." else "Máy ảnh chưa dừng quay, bấm lại hoặc dừng trên máy ảnh")
             if (on && clip == null) events.onRecorded(null, "", 0, 0)
         }
         command(refused) { control ->
             val ok = control.record(on)
+            val problem = control.look.problemVi
             scope.launch {
+                why = problem
                 when {
                     !ok -> refused()
                     on -> clipRunning()

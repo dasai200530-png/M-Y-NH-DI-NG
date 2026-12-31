@@ -315,7 +315,7 @@ class RemoteLayoutTest {
         show { RemoteHomeScreen({ calls += "back" }, { calls += "camera" }, { calls += "sony" }, { calls += "control" }) }
         shot("chon-vai")
         compose.onNodeWithText("Máy quay").performClick()
-        compose.onNodeWithText("Máy ảnh Sony").performClick()
+        compose.onNodeWithText("Máy ảnh rời").performClick()
         compose.onNodeWithText("Máy điều khiển").performClick()
         assertEquals(listOf("camera", "sony", "control"), calls)
     }

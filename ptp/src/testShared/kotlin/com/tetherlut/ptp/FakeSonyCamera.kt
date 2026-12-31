@@ -1,6 +1,5 @@
 package com.tetherlut.ptp
 
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -11,7 +10,7 @@ enum class MovieButton { HOLD, TOGGLE }
  * Máy Sony giả ở chế độ PC Remote: hiểu lệnh PTP thật và giữ trạng thái (nút đang nhấn, đang quay, ảnh chờ tải), dùng cho
  * cả bài thử của `:ptp` lẫn `:app`. Nó làm theo libgphoto2, chưa được so với máy thật.
  */
-class FakeSonyCamera(private val photo: ByteArray, private val live: ByteArray) : PtpTransport {
+class FakeSonyCamera(private val photo: ByteArray, private val live: ByteArray) : FakePtpCamera() {
     var movieButton = MovieButton.HOLD
     var reportsMovieState = true
     var program = 0x0001
@@ -32,14 +31,9 @@ class FakeSonyCamera(private val photo: ByteArray, private val live: ByteArray) 
         private set
     var liveServed = 0
         private set
-    var closed = false
-        private set
     val held = mutableSetOf<Int>()
 
     private val pressed = mutableListOf<String>()
-    private val out = ArrayDeque<ByteArray>()
-    private val events = ArrayDeque<ByteArray>()
-    private var command: PtpContainer? = null
     private var waiting = 0
     private var shots = 0
     private var liveAsked = 0
@@ -56,19 +50,10 @@ class FakeSonyCamera(private val photo: ByteArray, private val live: ByteArray) 
         recording = !recording
     }
 
-    @Synchronized
-    override fun write(bytes: ByteArray) {
-        if (closed) throw TransportException("đã đóng")
-        val c = decodeContainer(bytes)
-        if (c.type == ContainerType.COMMAND) {
-            command = c
-            if (c.code != PtpCodes.SONY_SET_CONTROL_A && c.code != PtpCodes.SONY_SET_CONTROL_B) answer(c)
-        } else {
-            val cmd = command!!
-            val value = c.payload.fold(0 to 0) { (v, shift), b -> (v or ((b.toInt() and 0xFF) shl shift)) to shift + 8 }.first
-            reply(cmd, control(cmd.code, cmd.params[0], value))
-        }
-    }
+    override fun carriesData(code: Int) = code == PtpCodes.SONY_SET_CONTROL_A || code == PtpCodes.SONY_SET_CONTROL_B
+
+    override fun handle(c: PtpContainer, sent: ByteArray): Int =
+        if (carriesData(c.code)) control(c.code, c.params[0], sent.le(0, sent.size)) else answer(c)
 
     private fun control(code: Int, prop: Int, value: Int): Int {
         if (code == PtpCodes.SONY_SET_CONTROL_A) {
@@ -98,27 +83,19 @@ class FakeSonyCamera(private val photo: ByteArray, private val live: ByteArray) 
         return PtpCodes.RESPONSE_OK
     }
 
-    private fun answer(c: PtpContainer) {
+    private fun answer(c: PtpContainer): Int {
         val live = c.params.firstOrNull() == PtpCodes.SONY_LIVE_VIEW_HANDLE
         when (c.code) {
             PtpCodes.SONY_SDIO_GET_ALL_EXT_DEVICE_PROP_INFO -> data(c, props())
             PtpCodes.GET_OBJECT_INFO -> data(c, if (live) objectInfo("live.jpg", 0) else objectInfo("DSC%05d.JPG".format(shots), photo.size))
             PtpCodes.GET_OBJECT -> {
-                if (live && refusesHalfOfLive && liveAsked++ % 2 == 0) return reply(c, PtpCodes.RESPONSE_ACCESS_DENIED)
+                if (live && refusesHalfOfLive && liveAsked++ % 2 == 0) return PtpCodes.RESPONSE_ACCESS_DENIED
                 if (live) liveServed++ else waiting--
                 data(c, if (live) livePacket() else photo)
             }
             PtpCodes.GET_DEVICE_INFO -> data(c, ByteArray(2))
         }
-        reply(c, PtpCodes.RESPONSE_OK)
-    }
-
-    private fun data(c: PtpContainer, bytes: ByteArray) {
-        out += PtpContainer(ContainerType.DATA, c.code, c.transactionId, payload = bytes).encode()
-    }
-
-    private fun reply(c: PtpContainer, code: Int) {
-        out += PtpContainer(ContainerType.RESPONSE, code, c.transactionId).encode()
+        return PtpCodes.RESPONSE_OK
     }
 
     /** Phần đầu 128 byte rồi tới JPEG rồi tới phần đuôi, trong phần đầu cố ý có FF D8 giả. */
@@ -155,44 +132,5 @@ class FakeSonyCamera(private val photo: ByteArray, private val live: ByteArray) 
             o.u8(0)
         }
         return o.bytes()
-    }
-
-    private fun objectInfo(name: String, size: Int) = Le()
-        .u32(0x10001).u16(PtpCodes.FORMAT_JPEG).u16(0).u32(size)
-        .u16(PtpCodes.FORMAT_JPEG).u32(0).u32(0).u32(0)
-        .u32(6000).u32(4000).u32(24).u32(0).u16(0).u32(0).u32(1)
-        .str(name).str("20261231T101500").str("").str("")
-        .bytes()
-
-    private class Le {
-        private val out = ByteArrayOutputStream()
-        fun u8(v: Int) = apply { out.write(v) }
-        fun u16(v: Int) = u8(v).u8(v shr 8)
-        fun u32(v: Int) = u16(v).u16(v shr 16)
-        fun u64(v: Long) = u32(v.toInt()).u32((v shr 32).toInt())
-        fun str(s: String) = apply {
-            if (s.isEmpty()) return u8(0)
-            u8(s.length + 1)
-            out.write(s.toByteArray(Charsets.UTF_16LE))
-            u16(0)
-        }
-        fun bytes(): ByteArray = out.toByteArray()
-    }
-
-    @Synchronized
-    override fun read(maxBytes: Int, timeoutMs: Int): ByteArray {
-        if (closed) throw TransportException("đã đóng")
-        val chunk = out.removeFirstOrNull() ?: throw TransportException("máy ảnh giả không có gì để trả lời")
-        if (chunk.size <= maxBytes) return chunk
-        out.addFirst(chunk.copyOfRange(maxBytes, chunk.size))
-        return chunk.copyOf(maxBytes)
-    }
-
-    @Synchronized
-    override fun readEvent(timeoutMs: Int): ByteArray? = events.removeFirstOrNull()
-
-    @Synchronized
-    override fun close() {
-        closed = true
     }
 }

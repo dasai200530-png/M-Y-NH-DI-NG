@@ -10,6 +10,8 @@ data class CameraLook(
     val cardOnly: Boolean = false,
     /** Pin máy ảnh, phần trăm. */
     val battery: Int? = null,
+    /** Lý do máy ảnh báo là không mở được khung hình hay không quay được, tiếng Việt. */
+    val problemVi: String? = null,
 )
 
 /**

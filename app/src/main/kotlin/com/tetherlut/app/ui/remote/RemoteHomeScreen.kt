@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 /** Chọn vai cho điện thoại này: đặt trên tripod để chụp, hay cầm tay để điều khiển. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RemoteHomeScreen(onBack: () -> Unit, onCamera: () -> Unit, onSony: () -> Unit, onControl: () -> Unit) {
+fun RemoteHomeScreen(onBack: () -> Unit, onCamera: () -> Unit, onTether: () -> Unit, onControl: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -58,11 +58,12 @@ fun RemoteHomeScreen(onBack: () -> Unit, onCamera: () -> Unit, onSony: () -> Uni
         ) {
             Text("Điện thoại này sẽ là:", style = MaterialTheme.typography.titleMedium)
             RoleCard(Icons.Filled.PhotoCamera, "Máy quay", "Đặt trên tripod, chụp và quay", onCamera)
-            RoleCard(Icons.Filled.Cable, "Máy ảnh Sony", "Cắm cáp vào máy ảnh, chuyển hình cho máy cầm tay", onSony)
+            RoleCard(Icons.Filled.Cable, "Máy ảnh rời", "Sony, Canon, Nikon: cắm cáp, chuyển hình cho máy cầm tay", onTether)
             RoleCard(Icons.Filled.SettingsRemote, "Máy điều khiển", "Cầm tay, xem khung hình và bấm máy", onControl)
             Hint(Icons.Filled.Wifi, "Hai máy phải chung một Wi-Fi. Không cần Internet.")
             Hint(Icons.Filled.WifiTethering, "Ở ngoài trời: bật Điểm phát sóng trên một máy, máy kia nối vào. Wi-Fi quán, khách sạn hay chặn hai máy thấy nhau.")
-            Hint(Icons.Filled.Settings, "Menu máy ảnh Sony: USB Connection = PC Remote, Still Img. Save Dest. = PC+Camera.")
+            Hint(Icons.Filled.Settings, "Sony (a6400, a6600): USB Connection = PC Remote, Still Img. Save Dest. = PC+Camera.")
+            Hint(Icons.Filled.PhotoCamera, "Canon EOS, Nikon: tắt Wi-Fi và Bluetooth trên máy ảnh. Hai hãng này chưa thử trên máy thật, thử trước ở nhà.")
         }
     }
 }

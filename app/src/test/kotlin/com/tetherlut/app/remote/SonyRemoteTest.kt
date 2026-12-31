@@ -11,10 +11,16 @@ import com.tetherlut.app.ui.remote.RemoteControlViewModel
 import com.tetherlut.app.ui.remote.SaveState
 import com.tetherlut.edit.remote.RemoteMsg
 import com.tetherlut.edit.remote.ShotKind
+import com.tetherlut.ptp.FakeCanonCamera
+import com.tetherlut.ptp.FakeNikonCamera
 import com.tetherlut.ptp.FakeSonyCamera
 import com.tetherlut.ptp.MovieButton
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -208,5 +214,44 @@ class SonyRemoteTest {
         Thread.sleep(300)
         assertEquals("rời màn thì thôi lấy khung hình", served, sony.liveServed)
         assertNull(app.camera.lastError.value)
+    }
+
+    @Test
+    fun `Canon va Nikon cung xem, chup va quay duoc tu may cam tay`() {
+        val canon = FakeCanonCamera(photo, jpeg(960, 640, 0xFF22AA44.toInt()))
+        val nikon = FakeNikonCamera(photo, jpeg(640, 424, 0xFF22AA44.toInt()))
+        pairUp()
+        for ((cam, vendor, width) in listOf(Triple(canon, 0x04A9, 960), Triple(nikon, 0x04B0, 640))) {
+            val before = phone.shots.value.size
+            app.camera.controller.start(cam, vendor)
+            until("khung hình $width") { phone.status.value.ready && phone.frame.value?.width == width }
+            phone.send(RemoteMsg.SetMode(ShotKind.PHOTO))
+            until("chế độ ảnh $width") { phone.status.value.mode == ShotKind.PHOTO }
+            until("hết câu hướng dẫn") { phone.status.value.note == null }
+            phone.send(RemoteMsg.Shutter())
+            until("ảnh $width") { phone.shots.value.size == before + 1 && !phone.status.value.busy }
+            phone.send(RemoteMsg.SetMode(ShotKind.VIDEO))
+            phone.send(RemoteMsg.Shutter())
+            until("đang quay $width") { phone.status.value.recording && (canon.recording || nikon.recording) }
+            phone.send(RemoteMsg.Stop)
+            until("đã dừng $width") { !phone.status.value.recording && !canon.recording && !nikon.recording }
+            until("clip $width") { phone.shots.value.size == before + 2 }
+        }
+        assertEquals(2, photosInSession().size)
+    }
+
+    @Test
+    fun `Canon tu choi quay thi may cam tay thay ly do`() {
+        val canon = FakeCanonCamera(photo, jpeg(960, 640, 0)).apply { refusesMovie = true }
+        pairUp()
+        app.camera.controller.start(canon, 0x04A9)
+        until("sẵn sàng") { phone.status.value.ready }
+        phone.send(RemoteMsg.SetMode(ShotKind.VIDEO))
+        phone.send(RemoteMsg.Shutter())
+        val said = CopyOnWriteArrayList<String>()
+        val listening = CoroutineScope(Dispatchers.Default).launch { app.messages.collect { said += it } }
+        until("lý do") { said.any { "bánh xe" in it } }
+        listening.cancel()
+        assertFalse(phone.status.value.recording)
     }
 }

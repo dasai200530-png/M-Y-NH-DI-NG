@@ -132,7 +132,7 @@
     <string name="share_log_failed">Không chia sẻ được log</string>
     <string name="version">Phiên bản %1$s (%2$s)</string>
     <string name="guide_title">Hướng dẫn cài đặt máy ảnh</string>
-    <string name="guide_sony_title">Sony (a6400)</string>
+    <string name="guide_sony_title">Sony (a6400, a6600)</string>
     <string name="guide_sony_body">• USB Connection = PC Remote\n• Still Img. Save Dest. = PC+Camera\n• RAW+J PC Save Img = JPEG Only\n• File Format = RAW &amp; JPEG</string>
     <string name="guide_canon_title">Canon</string>
     <string name="guide_canon_body">• Tắt Wi-Fi và Bluetooth (khi bật, cổng USB bị khóa)\n• Tắt Auto power off\n• Chất lượng ảnh: RAW+JPEG</string>

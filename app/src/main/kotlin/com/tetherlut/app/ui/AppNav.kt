@@ -204,7 +204,7 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
             RemoteHomeScreen(
                 onBack = { nav.popBackStack() },
                 onCamera = { nav.navigate(Routes.REMOTE_CAMERA) },
-                onSony = { nav.navigate(Routes.REMOTE_SONY) },
+                onTether = { nav.navigate(Routes.REMOTE_SONY) },
                 onControl = { nav.navigate(Routes.REMOTE_CONTROL) },
             )
         }
