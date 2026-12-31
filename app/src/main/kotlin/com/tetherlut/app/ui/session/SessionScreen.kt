@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -62,10 +64,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.drive.DriveLine
+import com.tetherlut.app.drive.DriveLineLogic
+import com.tetherlut.app.drive.ItemUpload
 import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.sessions.NameDialog
 import com.tetherlut.app.ui.settings.shareFiles
+import com.tetherlut.app.ui.share.ClientPickLogic
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.tetherlut.edit.quality.QualityFlag
 import com.tetherlut.edit.session.Collage
 import com.tetherlut.edit.session.EditTarget
@@ -85,6 +94,8 @@ fun SessionScreen(
     onEdit: (sessionId: String, photoId: String, target: EditTarget) -> Unit,
     onPickTemplate: (sessionId: String) -> Unit,
     onOpenCollage: (sessionId: String, collageId: String) -> Unit,
+    onPickClient: (sessionId: String) -> Unit,
+    onOpenQr: (sessionId: String, shareId: String) -> Unit,
     vm: SessionViewModel = viewModel(),
 ) {
     val session by vm.session.collectAsState()
@@ -102,6 +113,12 @@ fun SessionScreen(
     var menu by remember { mutableStateOf(false) }
     var renamingScene by remember { mutableStateOf<Scene?>(null) }
     var namingRecipe by remember { mutableStateOf(false) }
+    val drive by app.driveSync.status.collectAsState()
+    val driveSignedIn by app.driveAuth.signedIn.collectAsState()
+    val driveNeedsReauth by app.driveAuth.needsReauth.collectAsState()
+    val driveOnline by app.network.online.collectAsState()
+    val driveSettings by app.driveSettings.flow.collectAsState()
+    var driveFailure by remember { mutableStateOf<Triple<String, String, String>?>(null) }
 
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
 
@@ -176,9 +193,14 @@ fun SessionScreen(
                     // Tên công thức dài bị cắt bớt, nút "Ghép mẫu" luôn hiện.
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }, modifier = Modifier.padding(end = 8.dp)) {
+                TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }) {
                     Text(stringResource(R.string.btn_collage))
                 }
+                TextButton(
+                    enabled = ClientPickLogic.pickable(s).isNotEmpty(),
+                    onClick = { onPickClient(s.id) },
+                    modifier = Modifier.padding(end = 8.dp),
+                ) { Text(stringResource(R.string.share_button)) }
             }
             qualityProgress?.let { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -194,6 +216,26 @@ fun SessionScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 )
             }
+            val driveLine = when (
+                val line = DriveLineLogic.of(
+                    signedIn = driveSignedIn,
+                    needsReauth = driveNeedsReauth,
+                    online = driveOnline,
+                    uploadOnSave = driveSettings.uploadOnSave,
+                    pending = drive.pending,
+                    pausedReason = drive.pausedReason,
+                )
+            ) {
+                DriveLine.None -> null
+                DriveLine.Reauth -> stringResource(R.string.drive_line_reauth)
+                is DriveLine.Paused -> line.reasonVi
+                DriveLine.WaitingNetwork -> stringResource(R.string.drive_line_waiting_network)
+                DriveLine.AutoOff -> stringResource(R.string.drive_line_auto_off)
+                is DriveLine.Uploading -> stringResource(R.string.drive_uploading, line.n)
+            }
+            driveLine?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            }
             if (flaggedIds.isNotEmpty() || onlyFlagged) {
                 FilterChip(
                     selected = onlyFlagged,
@@ -201,6 +243,12 @@ fun SessionScreen(
                     label = { Text(stringResource(R.string.quality_chip, flaggedIds.size)) },
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
+            }
+            // Đọc revision để vẽ lại khi share đổi; share hết hạn không hiện.
+            val activeShares = if (drive.revision >= 0) {
+                ClientPickLogic.activeShares(app.driveSync.shares(s.id), System.currentTimeMillis(), driveSettings.retentionDays)
+            } else {
+                emptyList()
             }
             if (s.scenes.isEmpty() && s.collages.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -214,6 +262,24 @@ fun SessionScreen(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 88.dp),
                 ) {
+                    if (activeShares.isNotEmpty()) {
+                        item(key = "qr-h") {
+                            Text(
+                                stringResource(R.string.share_qr_list_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                            )
+                        }
+                        items(activeShares, key = { "qr-${it.id}" }) { share ->
+                            val time = remember(share.createdAtMs) {
+                                SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()).format(Date(share.createdAtMs))
+                            }
+                            Text(
+                                stringResource(R.string.share_qr_row, time, share.itemKeys.distinct().size),
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenQr(s.id, share.id) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
                     if (s.collages.isNotEmpty()) {
                         item(key = "collages-h") {
                             Text(
@@ -231,6 +297,8 @@ fun SessionScreen(
                                         collage = c,
                                         keyKnown = c.id in collageKeys,
                                         currentKey = collageKeys[c.id],
+                                        upload = if (drive.revision >= 0) app.driveSync.itemStatus(s.id, "c:${c.id}") else ItemUpload.NotQueued,
+                                        onDriveFailed = { r -> driveFailure = Triple(s.id, "c:${c.id}", r) },
                                         onClick = { onOpenCollage(s.id, c.id) },
                                         onLongClick = { deletingCollage = c },
                                         modifier = Modifier.weight(1f),
@@ -263,6 +331,8 @@ fun SessionScreen(
                                         selected = photoId == selected,
                                         unsaved = photoId in unsaved,
                                         flags = flags[photoId].orEmpty(),
+                                        upload = if (drive.revision >= 0) app.driveSync.itemStatus(s.id, "p:$photoId") else ItemUpload.NotQueued,
+                                        onDriveFailed = { r -> driveFailure = Triple(s.id, "p:$photoId", r) },
                                         onDismissFlag = { vm.dismissFlag(photoId) },
                                         onClick = { onEdit(s.id, photoId, EditTarget.PHOTO) },
                                         onLongClick = { vm.toggleSelect(photoId) },
@@ -290,6 +360,24 @@ fun SessionScreen(
                 }) { Text(stringResource(R.string.menu_delete)) }
             },
             dismissButton = { TextButton(onClick = { deletingCollage = null }) { Text(stringResource(R.string.dialog_cancel)) } },
+        )
+    }
+    driveFailure?.let { (sid, key, reason) ->
+        AlertDialog(
+            onDismissRequest = { driveFailure = null },
+            title = { Text(stringResource(R.string.drive_failed_title)) },
+            text = { Text(reason) },
+            confirmButton = {
+                TextButton(onClick = {
+                    driveFailure = null
+                    uiScope.launch {
+                        if (!app.driveSync.retry(sid, key)) {
+                            Toast.makeText(context, R.string.drive_retry_failed, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text(stringResource(R.string.drive_retry)) }
+            },
+            dismissButton = { TextButton(onClick = { driveFailure = null }) { Text(stringResource(R.string.dialog_cancel)) } },
         )
     }
     renamingScene?.let { scene ->
@@ -427,6 +515,8 @@ private fun PhotoCell(
     selected: Boolean,
     unsaved: Boolean,
     flags: Set<QualityFlag>,
+    upload: ItemUpload,
+    onDriveFailed: (String) -> Unit,
     onDismissFlag: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -486,6 +576,7 @@ private fun PhotoCell(
             ) {
                 Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
+            DriveBadge(upload, onDriveFailed)
         }
     }
 }

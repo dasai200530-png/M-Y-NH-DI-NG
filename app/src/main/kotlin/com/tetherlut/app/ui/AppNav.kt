@@ -15,6 +15,8 @@ import com.tetherlut.app.ui.luts.LutLibraryScreen
 import com.tetherlut.app.ui.session.SessionScreen
 import com.tetherlut.app.ui.sessions.SessionsScreen
 import com.tetherlut.app.ui.settings.SettingsScreen
+import com.tetherlut.app.ui.share.ClientPickScreen
+import com.tetherlut.app.ui.share.QrScreen
 import com.tetherlut.edit.session.EditTarget
 
 object Routes {
@@ -26,6 +28,11 @@ object Routes {
     const val TEMPLATES = "templates/{sessionId}"
     const val COLLAGE = "collage/{sessionId}/{collageId}"
     const val TEMPLATE_LIBRARY = "template-library"
+    const val PICK = "pick/{sessionId}"
+    const val QR = "qr/{sessionId}/{shareId}"
+
+    fun pick(sessionId: String) = "pick/$sessionId"
+    fun qr(sessionId: String, shareId: String) = "qr/$sessionId/$shareId"
 
     fun templates(sessionId: String) = "templates/$sessionId"
     fun collage(sessionId: String, collageId: String) = "collage/$sessionId/$collageId"
@@ -52,6 +59,32 @@ fun AppNav(app: TetherApp) {
                 onEdit = { sessionId, photoId, target -> nav.navigate(Routes.editor(sessionId, photoId, target)) },
                 onPickTemplate = { nav.navigate(Routes.templates(it)) },
                 onOpenCollage = { sessionId, collageId -> nav.navigate(Routes.collage(sessionId, collageId)) },
+                onPickClient = { nav.navigate(Routes.pick(it)) },
+                onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
+            )
+        }
+        composable(Routes.PICK, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
+            ClientPickScreen(
+                app = app,
+                onBack = { nav.popBackStack() },
+                // Thay màn chọn bằng màn QR: Xong/Back về thẳng màn Buổi.
+                onCreated = { sessionId, shareId ->
+                    nav.navigate(Routes.qr(sessionId, shareId)) { popUpTo(Routes.PICK) { inclusive = true } }
+                },
+            )
+        }
+        composable(
+            Routes.QR,
+            arguments = listOf(
+                navArgument("sessionId") { type = NavType.StringType },
+                navArgument("shareId") { type = NavType.StringType },
+            ),
+        ) { entry ->
+            QrScreen(
+                app = app,
+                sessionId = checkNotNull(entry.arguments?.getString("sessionId")),
+                shareId = checkNotNull(entry.arguments?.getString("shareId")),
+                onDone = { nav.popBackStack() },
             )
         }
         composable(Routes.TEMPLATES, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) { entry ->

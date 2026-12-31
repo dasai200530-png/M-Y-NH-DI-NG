@@ -156,6 +156,9 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
             AiSection(app)
             HorizontalDivider()
 
+            DriveSection(app)
+            HorizontalDivider()
+
             Text(gpu ?: stringResource(R.string.gpu_checking))
             Button(onClick = {
                 app.log("UI: chia sẻ log")

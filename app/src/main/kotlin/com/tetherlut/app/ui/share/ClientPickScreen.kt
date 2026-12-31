@@ -1,0 +1,182 @@
+package com.tetherlut.app.ui.share
+
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tetherlut.R
+import com.tetherlut.app.TetherApp
+import com.tetherlut.app.ui.common.PhotoThumbnail
+import com.tetherlut.edit.session.Session
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClientPickScreen(
+    app: TetherApp,
+    onBack: () -> Unit,
+    onCreated: (sessionId: String, shareId: String) -> Unit,
+    vm: ClientPickViewModel = viewModel(),
+) {
+    val session by vm.session.collectAsState()
+    val selected by vm.selected.collectAsState()
+    val creating by vm.creating.collectAsState()
+    val online by vm.online.collectAsState()
+    val signedIn by vm.signedIn.collectAsState()
+    val collageKeys by vm.collageKeys.collectAsState()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(Unit) { vm.created.collect { onCreated(vm.sessionId, it) } }
+
+    val s = session
+    val keys = s?.let { ClientPickLogic.pickable(it) }.orEmpty()
+    val chosen = keys.count { it in selected }
+    val reason = ClientPickLogic.createDisabledReason(online, signedIn, chosen)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.share_pick_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    TextButton(enabled = keys.isNotEmpty() && !creating, onClick = { vm.selectAll(keys) }) {
+                        Text(stringResource(R.string.share_select_all))
+                    }
+                    TextButton(enabled = chosen > 0 && !creating, onClick = vm::clear) {
+                        Text(stringResource(R.string.share_select_none))
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                reason?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                Button(
+                    onClick = { vm.create(keys) },
+                    enabled = reason == null && !creating,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (creating) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.share_creating), modifier = Modifier.padding(start = 8.dp))
+                    } else {
+                        Text(stringResource(R.string.share_create, chosen))
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        if (s == null || keys.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.share_pick_empty))
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(104.dp),
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(keys, key = { it }) { key ->
+                    PickCell(
+                        app = app,
+                        session = s,
+                        itemKey = key,
+                        collageKey = if (key.startsWith("c:")) collageKeys[key.substring(2)] else null,
+                        checked = key in selected,
+                        enabled = !creating,
+                        onClick = { vm.toggle(key) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickCell(
+    app: TetherApp,
+    session: Session,
+    itemKey: String,
+    collageKey: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .aspectRatio(1f)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .alpha(if (checked) 1f else 0.85f)
+            .clickable(enabled = enabled, onClick = onClick),
+    ) {
+        if (itemKey.startsWith("p:")) {
+            PhotoThumbnail(app.thumbnails, session, itemKey.substring(2), Modifier.fillMaxSize())
+        } else {
+            val collage = session.collages.firstOrNull { it.id == itemKey.substring(2) }
+            val thumb by produceState<Bitmap?>(null, itemKey, collageKey) {
+                value = if (collage != null && collageKey != null) app.collageThumbnails.forCollage(session, collage, collageKey) else null
+            }
+            thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        }
+        if (checked) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+            Box(
+                Modifier.align(Alignment.Center).size(44.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("✓", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}

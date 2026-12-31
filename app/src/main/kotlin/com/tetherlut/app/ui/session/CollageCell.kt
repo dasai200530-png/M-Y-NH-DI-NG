@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.drive.ItemUpload
 import com.tetherlut.app.ui.collage.CollageViewModelLogic
 import com.tetherlut.edit.session.Collage
 import com.tetherlut.edit.session.Session
@@ -44,6 +45,8 @@ internal fun CollageCell(
     collage: Collage,
     keyKnown: Boolean,
     currentKey: String?,
+    upload: ItemUpload,
+    onDriveFailed: (String) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier,
@@ -74,6 +77,7 @@ internal fun CollageCell(
             ) {
                 Text(if (collage.saved != null) "✓" else "•", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
+            DriveBadge(upload, onDriveFailed)
         }
     }
 }

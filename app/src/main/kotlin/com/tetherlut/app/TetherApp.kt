@@ -15,6 +15,14 @@ import com.tetherlut.app.ai.KeystoreSecretStore
 import com.tetherlut.app.ai.NetworkMonitor
 import com.tetherlut.app.ai.SecretStore
 import com.tetherlut.app.ai.UrlConnectionTransport
+import com.tetherlut.app.drive.DriveAuth
+import com.tetherlut.app.drive.DriveSettingsStore
+import com.tetherlut.app.drive.DriveSync
+import com.tetherlut.app.drive.DriveSyncWorker
+import com.tetherlut.app.drive.MediaStoreBody
+import com.tetherlut.edit.drive.DriveStateStore
+import com.tetherlut.app.drive.UrlConnectionDriveTransport
+import com.tetherlut.edit.drive.DriveApi
 import com.tetherlut.edit.ai.GeminiClient
 import com.tetherlut.edit.ai.GenerativeMode
 import java.text.SimpleDateFormat
@@ -170,6 +178,41 @@ class TetherApp : Application() {
         AndroidImageCodecs::encodePng, AndroidImageCodecs::encodeMaskPng, AndroidImageCodecs::decode,
     )
 
+    /** Đăng nhập Google Drive (scope drive.file); trạng thái bền ở `files/drive/auth.json`. */
+    val driveAuth: DriveAuth by lazy { DriveAuth(this, File(filesDir, "drive/auth.json"), ::log) }
+
+    /** Cài đặt Drive (`files/drive/settings.json`). */
+    val driveSettings: DriveSettingsStore by lazy { DriveSettingsStore(File(filesDir, "drive/settings.json"), ::log) }
+
+    /** Drive REST v3 qua HttpURLConnection; token lấy từ [driveAuth]. */
+    val driveApi: DriveApi by lazy { DriveApi(UrlConnectionDriveTransport(), driveAuth) }
+
+    /** Đồng bộ ảnh đã Lưu lên Drive (trạng thái bền ở `files/drive/state/`). */
+    val driveSync: DriveSync by lazy {
+        DriveSync(
+            scope = scope,
+            api = driveApi,
+            store = DriveStateStore(File(filesDir, "drive/state")),
+            sessions = { repository.sessions.value },
+            bodyFor = { uri -> MediaStoreBody.of(contentResolver, uri) },
+            online = network.online,
+            signedIn = driveAuth.signedIn,
+            settings = { driveSettings.flow.value },
+            now = System::currentTimeMillis,
+            log = ::log,
+            sessionsFlow = repository.sessions,
+            scheduleBackground = { DriveSyncWorker.enqueueSync(this) },
+            needsReauth = driveAuth.needsReauth,
+            markNeedsReauth = { driveAuth.markNeedsReauth() },
+            awaitReady = {
+                // Khởi động nguội: auth.json và settings.json nạp trên IO; quyết định đăng nhập phải chờ chúng.
+                driveAuth.awaitLoaded()
+                withContext(Dispatchers.IO) { driveSettings.ensureLoaded() }
+            },
+            settingsFlow = driveSettings.flow,
+        )
+    }
+
     /** Ngày địa phương "yyyy-MM-dd". */
     fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -247,6 +290,20 @@ class TetherApp : Application() {
         }
         scope.launch { lutsJob.await() }
         scope.launch { runGpuSelfCheck() }
+        scope.launch(Dispatchers.IO) {
+            try {
+                repository.load()
+                driveSettings.ensureLoaded()
+                driveSync.start()
+                DriveSyncWorker.schedulePeriodicCleanup(this@TetherApp)
+                val n = driveSync.cleanup()
+                if (n > 0) log("Drive: dọn $n thư mục quá hạn")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Drive: khởi động đồng bộ lỗi: ${e.javaClass.simpleName}")
+            }
+        }
     }
 
     fun log(line: String) = logger.log(line)
