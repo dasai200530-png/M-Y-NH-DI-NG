@@ -144,6 +144,7 @@ object GpuSelfCheck {
             Case(name, SIZE, RenderInput(p, lut, null), tile, TOLERANCE)
         // Sharpening reads the 3x3 neighborhood of the beauty output, so the tiled case also tests that seam.
         val beauty = RenderInput(params(Adjust.SHARPNESS to 40f, Adjust.EXPOSURE to 10f), null, beautyPlan())
+        val even = RenderInput(params(Adjust.SHARPNESS to 40f), null, evenPlan())
         val body = RenderInput(params(Adjust.SHARPNESS to 40f, Adjust.EXPOSURE to 10f), null, bodyPlan())
         val effects = effectInput()
         return listOf(
@@ -154,6 +155,8 @@ object GpuSelfCheck {
             color("nét+giảm nhiễu+LUT Ấm áp 70, khối $SMALL_TILE", detail, warm, SMALL_TILE),
             Case("làm đẹp (phóng+dời, mịn 80, trắng 60)", BEAUTY_SIZE, beauty, null, BEAUTY_TOLERANCE),
             Case("làm đẹp, khối $BEAUTY_TILE", BEAUTY_SIZE, beauty, BEAUTY_TILE, BEAUTY_TOLERANCE),
+            Case("đều màu da", BEAUTY_SIZE, even, null, BEAUTY_TOLERANCE, true),
+            Case("đều màu da, khối $BEAUTY_TILE", BEAUTY_SIZE, even, BEAUTY_TILE, BEAUTY_TOLERANCE, true),
             Case("dáng (thân+kéo chân+khôi phục+là áo)", BEAUTY_SIZE, body, null, BEAUTY_TOLERANCE, true),
             Case("dáng, khối $BEAUTY_TILE", BEAUTY_SIZE, body, BEAUTY_TILE, BEAUTY_TOLERANCE, true),
             Case("hiệu ứng", EFFECT_W, effects, null, BEAUTY_TOLERANCE, height = EFFECT_H, effectImage = true),
@@ -323,6 +326,15 @@ object GpuSelfCheck {
             smoothAll = 80f, whitenAll = 60f,
             smoothFace = floatArrayOf(40f), whitenFace = floatArrayOf(20f),
             radiusNorm = 1.5f / s,
+        )
+    }
+
+    /** [beautyPlan]'s warp and masks with only the even-tone step: colour radius 3 px, so `marginPx` is 9 (24-pixel tiles). */
+    internal fun evenPlan(): BeautyPlan {
+        val b = beautyPlan()
+        return BeautyPlan(
+            b.ops, b.masks, 0f, 0f, FloatArray(0), FloatArray(0), radiusNorm = 3f / BeautyMath.EVEN_RADIUS / BEAUTY_SIZE,
+            evenAll = 90f, evenFace = floatArrayOf(40f),
         )
     }
 

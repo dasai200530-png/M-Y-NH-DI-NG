@@ -253,9 +253,9 @@ object BeautyLogic {
         }
     }
 
-    /** Thanh tác động lên khuôn mặt bị khóa khi ảnh không có mặt nào; Mịn da/Trắng da luôn mở (da cơ thể). */
+    /** Thanh tác động lên khuôn mặt bị khóa khi ảnh không có mặt nào; Mịn da/Đều màu/Trắng da luôn mở (da cơ thể). */
     fun faceEnabled(a: Adjust, faceCount: Int): Boolean =
-        a == Adjust.SKIN_SMOOTH || a == Adjust.SKIN_WHITEN || faceCount > 0
+        a == Adjust.SKIN_SMOOTH || a == Adjust.SKIN_EVEN || a == Adjust.SKIN_WHITEN || faceCount > 0
 
     /**
      * Đặt ([v] khác null) hoặc bỏ ([v] null) mục [a]: chung khi `subject == null`, ngược lại cho riêng mặt (mục FACE)

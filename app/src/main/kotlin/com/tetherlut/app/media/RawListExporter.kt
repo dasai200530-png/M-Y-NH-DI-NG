@@ -7,7 +7,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 object RawListExporter {
-    private const val BOM = "﻿"
+    private const val BOM = "\uFEFF"
     private const val EOL = "\r\n"
     private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 

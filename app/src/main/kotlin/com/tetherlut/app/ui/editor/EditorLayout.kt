@@ -228,7 +228,7 @@ private fun SubjectPill(pick: SubjectPick, onPick: (Int?) -> Unit, modifier: Mod
             Modifier
                 .height(48.dp)
                 .clip(CircleShape)
-                .background(Color(0x99000000))
+                .background(Color(0xCC2A2A2E))
                 .clickable(role = Role.DropdownList) { open = true }
                 .padding(start = 16.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

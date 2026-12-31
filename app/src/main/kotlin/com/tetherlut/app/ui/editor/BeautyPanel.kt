@@ -32,17 +32,17 @@ fun faceStatusText(scan: FaceScan?): String? = when {
     else -> null
 }
 
-/** Bốn mục con của thẻ Làm đẹp. Mịn da và Trắng da có ở cả Mặt lẫn Da & áo (cùng một giá trị, vì áp cho cả da người). */
+/** Bốn mục con của thẻ Làm đẹp. Mịn da, Đều màu và Trắng da có ở cả Mặt lẫn Da & áo (cùng một giá trị, vì áp cho cả da người). */
 enum class BeautySection(val labelRes: Int, val items: List<Adjust>) {
     FACE(
         R.string.section_face,
         listOf(
-            Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE, Adjust.NOSE_SLIM,
-            Adjust.EYE_BRIGHTEN, Adjust.TEETH_WHITEN,
+            Adjust.SKIN_SMOOTH, Adjust.SKIN_EVEN, Adjust.SKIN_WHITEN, Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE,
+            Adjust.NOSE_SLIM, Adjust.EYE_BRIGHTEN, Adjust.TEETH_WHITEN,
         ),
     ),
     BODY(R.string.section_body, listOf(Adjust.BODY_SLIM, Adjust.WAIST_SLIM, Adjust.ARM_SLIM, Adjust.LEG_LENGTHEN)),
-    SKIN(R.string.section_skin, listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.CLOTHES_SMOOTH)),
+    SKIN(R.string.section_skin, listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_EVEN, Adjust.SKIN_WHITEN, Adjust.CLOTHES_SMOOTH)),
     TOOLS(R.string.section_tools, emptyList()),
     ;
 

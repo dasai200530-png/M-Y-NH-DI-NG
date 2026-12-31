@@ -339,6 +339,7 @@ class TetherApp : Application() {
             cache = videoCache,
             onRunning = { running -> if (running) VideoService.start(this) },
             log = ::log,
+            onResult = { VideoService.notifyResult(this, it) },
         )
     }
 

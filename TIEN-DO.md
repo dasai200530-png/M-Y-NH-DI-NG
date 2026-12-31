@@ -1,6 +1,6 @@
 # Tiến độ TetherLUT
 
-Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `claude/hoan-thien-giao-dien`)
+Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `claude/hoan-thien-giao-dien`)
 
 ## Đã xong
 
@@ -107,6 +107,10 @@ Cập nhật: 24/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Drive: sáu bước, mỗi bước có nút mở đúng trang; bấm Publish app thay cho Test users.
   - Gemini: tách nút Thử gợi ý màu (miễn phí) và Thử sửa ảnh (phải bật thanh toán).
 
+- **Sau Đợt 4** (31/12/2026):
+  - Làm đẹp → Mặt và Da & áo có thêm "Đều màu": má ửng đỏ, vết thâm đỏ, chỗ vàng được đưa về màu da xung quanh; vân da giữ nguyên, môi, mắt và nền không đổi. Chỉnh chung hoặc riêng từng mặt.
+  - Thông báo "xong" của video thứ nhất luôn hiện, kể cả khi video thứ hai bắt đầu ngay sau đó.
+
 ## Thanh dưới mở đâu
 
 | Nút | Mở |
@@ -122,8 +126,6 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 ## Còn lại (theo thứ tự)
 
 Đã xong bốn đợt thiết kế lại. Còn chờ thử trên điện thoại thật (mục Cách thử bên dưới).
-
-Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất không hiện nếu video thứ hai bắt đầu ngay sau đó.
 
 ## Lấy APK
 
@@ -148,6 +150,11 @@ Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất kh�
 - [ ] Rút cáp: hiện dòng đỏ "Mất kết nối máy ảnh"; Cách cắm mở hướng dẫn; cắm lại thì dòng đỏ tự mất.
 - [ ] Số "chưa lưu" giảm khi bấm Lưu ảnh.
 - [ ] Tắt Wi-Fi để dùng 4G: ô mạng ghi "4G". Bật chế độ máy bay: "Mất mạng", ô Drive chuyển "Drive dừng".
+
+### Đều màu da và thông báo video (sau Đợt 4)
+- [ ] Ảnh có má ửng đỏ hoặc vết thâm: Làm đẹp → Mặt → Đều màu, kéo 50 rồi 100. Vết đỏ nhạt đi, lỗ chân lông còn, môi không nhạt theo.
+- [ ] Người trang điểm má hồng: ghi lại kéo tới mức nào thì mất má hồng.
+- [ ] Dựng một video, xong thì dựng ngay video thứ hai: thông báo "xong" của video đầu vẫn hiện.
 
 ### Mẫu video, Drive và Gemini (Đợt 4)
 - [ ] Video → chọn 8 ảnh → mẫu Tết sum vầy: thẻ mẫu hiện ảnh của khách. Sửa chữ, bấm Xem trước: có nhạc, ảnh đổi đúng nhịp.

@@ -94,6 +94,26 @@ class VideoControllerTest {
         assertEquals(VideoState.Done("s", clip, 0), c.await { it is VideoState.Done || it is VideoState.Cancelled })
     }
 
+    /** Video sau bắt đầu ngay khi video trước xong: người theo dõi state có thể lỡ, onResult thì không. */
+    @Test fun everyResultIsReportedOnce() = runBlocking {
+        val seen = java.util.Collections.synchronizedList(ArrayList<VideoState>())
+        var k = 0
+        val c = VideoController(
+            scope,
+            { _, _, _ -> if (++k == 2) throw VideoError("X") else VideoState.Done("s$k", clip, 0) },
+            VideoCache(File(tmp.root, "video")),
+            {},
+            {},
+            onResult = { seen.add(it) },
+        )
+        for (i in 1..3) {
+            withTimeout(5000) { while (!c.start(req)) delay(1) }
+        }
+        withTimeout(5000) { while (seen.size < 3) delay(1) }
+        delay(50)
+        assertEquals(listOf(VideoState.Done("s1", clip, 0), VideoState.Failed("X"), VideoState.Done("s3", clip, 0)), seen.toList())
+    }
+
     @Test fun videoErrorMessage() = runBlocking {
         outcome = { throw VideoError("X") }
         val c = controller()

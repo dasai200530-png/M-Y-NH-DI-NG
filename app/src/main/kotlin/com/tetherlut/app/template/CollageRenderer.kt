@@ -345,7 +345,12 @@ object CollageRenderer {
     }
 
     private fun typefaceFor(font: String, bold: Boolean, italic: Boolean): Typeface {
-        val style = (if (bold) Typeface.BOLD else 0) or (if (italic) Typeface.ITALIC else 0)
+        val style = when {
+            bold && italic -> Typeface.BOLD_ITALIC
+            bold -> Typeface.BOLD
+            italic -> Typeface.ITALIC
+            else -> Typeface.NORMAL
+        }
         return when (font) {
             "serif" -> Typeface.create(Typeface.SERIF, style)
             "mono" -> Typeface.create(Typeface.MONOSPACE, style)
@@ -353,7 +358,7 @@ object CollageRenderer {
                 val cursive = Typeface.create("cursive", style)
                 // Máy không có phông chữ viết tay thì Android trả phông mặc định: dùng serif nghiêng.
                 if (cursive == Typeface.create(Typeface.DEFAULT, style)) {
-                    Typeface.create(Typeface.SERIF, style or Typeface.ITALIC)
+                    Typeface.create(Typeface.SERIF, if (bold) Typeface.BOLD_ITALIC else Typeface.ITALIC)
                 } else {
                     cursive
                 }

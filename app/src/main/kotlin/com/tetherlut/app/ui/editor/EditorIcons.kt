@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SentimentVerySatisfied
+import androidx.compose.material.icons.filled.Texture
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Tonality
 import androidx.compose.material.icons.filled.Vignette
@@ -60,6 +61,7 @@ val Adjust.icon: ImageVector
         Adjust.SHARPNESS -> Icons.Filled.ChangeHistory
         Adjust.NOISE_REDUCTION -> Icons.Filled.BlurLinear
         Adjust.SKIN_SMOOTH -> Icons.Filled.BlurOn
+        Adjust.SKIN_EVEN -> Icons.Filled.Texture
         Adjust.SKIN_WHITEN -> Icons.Filled.WbSunny
         Adjust.FACE_SLIM -> Icons.Filled.Face
         Adjust.CHIN_V -> Icons.Filled.Details

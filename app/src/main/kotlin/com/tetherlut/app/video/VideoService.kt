@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Foreground service giữ tiến trình sống khi đang dựng video (tắt màn hình / app ở nền). Hiện tiến độ có nút "Hủy"
- * và thông báo kết quả khi xong. Thông báo bị từ chối không làm sập: việc dựng vẫn chạy.
+ * (kết quả báo bằng [notifyResult]). Thông báo bị từ chối không làm sập: việc dựng vẫn chạy.
  */
 class VideoService : Service() {
     private var job: Job? = null
@@ -52,7 +52,7 @@ class VideoService : Service() {
         }
         lastPct = -1
         lastPostAt = 0L
-        ensureChannel()
+        ensureChannel(this)
         try {
             ServiceCompat.startForeground(
                 this,
@@ -111,40 +111,18 @@ class VideoService : Service() {
             if (lastPct < 0 || VideoNotifLogic.shouldPost(lastPostAt, now, lastPct, pct)) {
                 lastPostAt = now
                 lastPct = pct
-                notifySafe(app, NOTIFICATION_ID, progressNotification(VideoNotifLogic.text(st.progress), pct))
+                notifySafe(this, NOTIFICATION_ID, progressNotification(VideoNotifLogic.text(st.progress), pct))
             }
             return true
-        }
-        val text = when (st) {
-            is VideoState.Done -> getString(R.string.video_notif_done)
-            is VideoState.Failed -> getString(R.string.video_notif_failed)
-            else -> null
         }
         // Một việc mới đã nhận ca: đừng gỡ foreground / dừng dịch vụ của nó, cứ theo dõi tiếp.
         if (app.video.state.value is VideoState.Running) return true
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        text?.let {
-            val n = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle(it)
-                .setAutoCancel(true)
-                .setContentIntent(openIntent())
-                .build()
-            notifySafe(app, DONE_NOTIFICATION_ID, n)
-        }
         // Bỏ tham chiếu trước khi dừng: coroutine còn đang kết thúc thì job vẫn isActive, một onStartCommand tới sau
         // sẽ tưởng đã có bộ theo dõi và không chạy lại (việc mới mất thông báo tiến độ, dịch vụ không tự dừng).
         job = null
         stopSelfResult(latestStartId)
         return false
-    }
-
-    private fun notifySafe(app: TetherApp, id: Int, n: Notification) {
-        try {
-            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(id, n)
-        } catch (e: Exception) {
-            app.log("Dựng video: không đăng được thông báo: ${e.javaClass.simpleName}")
-        }
     }
 
     private fun acquireWakeLock(app: TetherApp) {
@@ -158,17 +136,6 @@ class VideoService : Service() {
         } catch (e: Exception) {
             app.log("Dựng video: không giữ được wake lock: ${e.javaClass.simpleName}")
         }
-    }
-
-    private fun ensureChannel() {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, getString(R.string.video_channel_name), NotificationManager.IMPORTANCE_LOW),
-        )
-    }
-
-    private fun openIntent(): PendingIntent? = packageManager.getLaunchIntentForPackage(packageName)?.let {
-        PendingIntent.getActivity(this, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun progressNotification(text: String, pct: Int): Notification {
@@ -186,7 +153,7 @@ class VideoService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setContentIntent(openIntent())
+            .setContentIntent(openIntent(this))
             .addAction(0, getString(R.string.video_notif_cancel), cancel)
             .build()
     }
@@ -195,8 +162,48 @@ class VideoService : Service() {
         private const val ACTION_CANCEL = "com.tetherlut.app.video.CANCEL"
         private const val CHANNEL_ID = "video"
         private const val NOTIFICATION_ID = 9
-        private const val DONE_NOTIFICATION_ID = 10
+        internal const val DONE_NOTIFICATION_ID = 10
         private const val WAKE_LOCK_TIMEOUT_MS = 30 * 60 * 1000L
+
+        /**
+         * Báo video đã xong hoặc bị lỗi (hủy thì không báo). Không đi qua bộ theo dõi của dịch vụ: video sau bắt đầu ngay thì
+         * dịch vụ chỉ còn thấy "đang dựng", và khi dịch vụ không vào được foreground vẫn phải báo.
+         */
+        fun notifyResult(context: Context, st: VideoState) {
+            val title = when (st) {
+                is VideoState.Done -> R.string.video_notif_done
+                is VideoState.Failed -> R.string.video_notif_failed
+                else -> return
+            }
+            ensureChannel(context)
+            val n = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle(context.getString(title))
+                .setAutoCancel(true)
+                .setContentIntent(openIntent(context))
+                .build()
+            notifySafe(context, DONE_NOTIFICATION_ID, n)
+        }
+
+        private fun notifySafe(context: Context, id: Int, n: Notification) {
+            try {
+                (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(id, n)
+            } catch (e: Exception) {
+                (context.applicationContext as? TetherApp)?.log("Dựng video: không đăng được thông báo: ${e.javaClass.simpleName}")
+            }
+        }
+
+        private fun ensureChannel(context: Context) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, context.getString(R.string.video_channel_name), NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+
+        private fun openIntent(context: Context): PendingIntent? =
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                PendingIntent.getActivity(context, 1, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            }
 
         /** Bật dịch vụ; không ném (không được phép chạy nền → ghi log, việc dựng vẫn chạy khi app hiện). */
         fun start(context: Context) {

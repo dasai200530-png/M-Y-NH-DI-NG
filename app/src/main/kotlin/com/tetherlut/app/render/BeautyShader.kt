@@ -245,6 +245,9 @@ $MAPPING_UNIFORMS
         uniform float uWhitenAll;
         uniform float uSmoothFace[$MAX_FACES];
         uniform float uWhitenFace[$MAX_FACES];
+        uniform float uEvenAll;
+        uniform float uEvenFace[$MAX_FACES];
+        uniform float uEvenRadius;    // bán kính lấy màu da xung quanh, điểm ảnh
         uniform float uRadius;
         uniform float uClothes;       // s = CLOTHES_SMOOTH / 100, 0 = off
         uniform float uClothesRadius; // rho_c in pixels
@@ -260,6 +263,8 @@ $MAPPING_UNIFORMS
         const float FINE = ${com.tetherlut.edit.beauty.BeautyMath.FINE};
         const float FINE_SIGMA = 0.1;
         const float TEXTURE_KEEP = ${com.tetherlut.edit.beauty.BeautyMath.TEXTURE_KEEP};
+        const float EVEN_SIGMA = ${com.tetherlut.edit.beauty.BeautyMath.EVEN_SIGMA};
+        const float EVEN_MAX = ${com.tetherlut.edit.beauty.BeautyMath.EVEN_MAX};
         const float WHITEN_GAIN = 0.18;
         const float WHITEN_BLUE = 0.04;
         const float SIGMA = 0.08;
@@ -327,6 +332,26 @@ $MAPPING_GLSL
 
         float luma3(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
 
+        // Đều màu da (BeautyMath.skinTone): lục và lam theo màu da xung quanh, đỏ giữ nguyên.
+        vec3 evenSkin(ivec2 g, vec2 uv, vec3 c, float amount, float m) {
+            vec2 p = vec2(g);
+            vec3 s = c;
+            float sw = 1.0;
+            for (int n = 0; n < 16; n++) {
+                vec2 o = TAPS[n] * uEvenRadius;
+                float tm = textureLod(uSkin, uv + o / vec2(uImageSize), 0.0).r;
+                vec3 tc = bilinearWarp(p + o);
+                vec3 dc = tc - c;
+                float wt = tm * tm * exp(-dot(dc, dc) / (2.0 * EVEN_SIGMA * EVEN_SIGMA));
+                s += wt * tc;
+                sw += wt;
+            }
+            s /= sw;
+            if (s.r <= ${com.tetherlut.edit.beauty.BeautyMath.EVEN_MIN_RED}) return c;
+            c.gb += (s.gb * (c.r / s.r) - c.gb) * (EVEN_MAX * amount / 100.0 * m);
+            return c;
+        }
+
         // Trắng răng (FeatureMath.teeth).
         vec3 teethFix(vec3 c, float amount, float m) {
             float t = amount / 100.0 * m;
@@ -371,12 +396,15 @@ $MAPPING_GLSL
                 int id = int(texelFetch(uFaceId, cell, 0).r * 255.0 + 0.5);
                 float smoothAmt = uSmoothAll;
                 float whitenAmt = uWhitenAll;
+                float evenAmt = uEvenAll;
                 if (id >= 1 && id <= $MAX_FACES) {
                     // Feathered per-face value: all + (face - all) * weight.
                     smoothAmt = uSmoothAll + (uSmoothFace[id - 1] - uSmoothAll) * fw;
                     whitenAmt = uWhitenAll + (uWhitenFace[id - 1] - uWhitenAll) * fw;
+                    evenAmt = uEvenAll + (uEvenFace[id - 1] - uEvenAll) * fw;
                 }
                 if (smoothAmt != 0.0) c = smoothSkin(g, c, smoothAmt, m);
+                if (evenAmt != 0.0) c = evenSkin(g, uv, c, evenAmt, m);
                 if (whitenAmt != 0.0) c = whitenSkin(c, whitenAmt, m);
             }
             float tm = 0.0;
@@ -481,7 +509,7 @@ class BeautyUniforms(plan: BeautyPlan, val imageW: Int, val imageH: Int) {
     val eyesFace: FloatArray = BeautyShaderSource.faceValues(plan.eyesFace, plan.eyesAll)
     val hasSkin: Boolean = plan.masks != null && (
         plan.smoothAll != 0f || plan.whitenAll != 0f ||
-            plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f }
+            plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f } || plan.hasEven
         ) || hasFeatures
 
     /** Clothes smoothing (formula 7) is active (needs the clothes plane of the masks). */
@@ -494,15 +522,21 @@ class BeautyUniforms(plan: BeautyPlan, val imageW: Int, val imageH: Int) {
     val whitenFace: FloatArray = BeautyShaderSource.faceValues(plan.whitenFace, plan.whitenAll)
     val radius: Float = plan.radiusPx(imageW, imageH)
 
+    /** Đều màu da: giá trị chung, theo mặt và bán kính lấy màu (điểm ảnh). */
+    val hasEven: Boolean = plan.hasEven
+    val evenAll: Float = plan.evenAll
+    val evenFace: FloatArray = BeautyShaderSource.faceValues(plan.evenFace, plan.evenAll)
+    val evenRadius: Float = plan.evenRadiusPx(imageW, imageH)
+
     /** Pass B (skin and/or clothes) has something to do. */
     val hasPassB: Boolean = hasMasks && (hasSkin || hasClothes)
 
     /**
      * Pixels the warped image must extend past sub-pass B's output on each side: B's bilinear taps reach
-     * floor(p - rho) .. floor(p + rho) + 1, i.e. ceil(rho) + 1, rho the larger of the skin and (when active) clothes
-     * radius. Within `BeautyPlan.marginPx` by construction.
+     * floor(p - rho) .. floor(p + rho) + 1, i.e. ceil(rho) + 1, rho the largest of the skin and (when active) clothes and
+     * even-tone radius. Within `BeautyPlan.marginPx` by construction.
      */
-    val warpPad: Int = ceil(if (hasClothes) max(radius, clothesRadius) else radius).toInt() + 1
+    val warpPad: Int = ceil(max(radius, max(if (hasClothes) clothesRadius else 0f, if (hasEven) evenRadius else 0f))).toInt() + 1
 }
 
 /**
@@ -673,6 +707,9 @@ class BeautyShader {
     private val sWhitenAll = GLES30.glGetUniformLocation(skinProgram, "uWhitenAll")
     private val sSmoothFace = GLES30.glGetUniformLocation(skinProgram, "uSmoothFace")
     private val sWhitenFace = GLES30.glGetUniformLocation(skinProgram, "uWhitenFace")
+    private val sEvenAll = GLES30.glGetUniformLocation(skinProgram, "uEvenAll")
+    private val sEvenFace = GLES30.glGetUniformLocation(skinProgram, "uEvenFace")
+    private val sEvenRadius = GLES30.glGetUniformLocation(skinProgram, "uEvenRadius")
     private val sRadius = GLES30.glGetUniformLocation(skinProgram, "uRadius")
     private val sClothes = GLES30.glGetUniformLocation(skinProgram, "uClothes")
     private val sClothesRadius = GLES30.glGetUniformLocation(skinProgram, "uClothesRadius")
@@ -752,6 +789,9 @@ class BeautyShader {
         GLES30.glUniform1f(sWhitenAll, u.whitenAll)
         GLES30.glUniform1fv(sSmoothFace, BeautyShaderSource.MAX_FACES, u.smoothFace, 0)
         GLES30.glUniform1fv(sWhitenFace, BeautyShaderSource.MAX_FACES, u.whitenFace, 0)
+        GLES30.glUniform1f(sEvenAll, u.evenAll)
+        GLES30.glUniform1fv(sEvenFace, BeautyShaderSource.MAX_FACES, u.evenFace, 0)
+        GLES30.glUniform1f(sEvenRadius, u.evenRadius)
         GLES30.glUniform1f(sRadius, u.radius)
         GLES30.glUniform1f(sClothes, u.clothes)
         GLES30.glUniform1f(sClothesRadius, u.clothesRadius)

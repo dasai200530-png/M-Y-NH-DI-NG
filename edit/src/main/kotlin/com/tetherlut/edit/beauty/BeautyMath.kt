@@ -46,6 +46,19 @@ object BeautyMath {
     const val FINE = 0.35f
     private const val FINE_SIGMA2 = 2f * 0.1f * 0.1f
     const val TEXTURE_KEEP = 0.85f
+
+    /**
+     * Đều màu da: tỉ lệ R:G:B của điểm ảnh kéo về màu trung bình của da xung quanh trong vòng rho * [EVEN_RADIUS] (khoảng
+     * 0,2 bề rộng mặt), kênh đỏ giữ nguyên. Chỗ ửng đỏ là do máu hút bớt lục và lam, kênh đỏ gần như không đổi: giữ đỏ, trả
+     * lại lục và lam thì vết đỏ biến mất; giữ độ sáng thì vết đỏ thành chấm xám. Vân da, khối mặt còn trong kênh đỏ.
+     * Môi, mắt, tóc, nền không góp màu (trọng số = mặt nạ da ở đúng điểm lấy mẫu), điểm quá khác (nốt ruồi, bóng đổ)
+     * góp ít.
+     */
+    const val EVEN_RADIUS = 13f
+    const val EVEN_SIGMA = 0.15f
+    const val EVEN_MAX = 0.85f
+    const val EVEN_MIN_RED = 0.001f
+    private const val EVEN_SIGMA2 = 2f * EVEN_SIGMA * EVEN_SIGMA
     private const val WHITEN_GAIN = 0.18f
     private const val WHITEN_BLUE = 0.04f
 
@@ -94,13 +107,15 @@ object BeautyMath {
             }
         }
         val doSkin = masks != null &&
-            (plan.smoothAll != 0f || plan.whitenAll != 0f || plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f })
+            (plan.smoothAll != 0f || plan.whitenAll != 0f || plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f } ||
+                plan.hasEven)
         val doClothes = plan.hasClothes
         val doFeatures = plan.hasFeatures
         val fc = FloatArray(3)
         val out = IntArray(n)
         val rho = plan.radiusPx(w, h)
         val rhoC = plan.clothesRadiusPx(w, h)
+        val rhoE = plan.evenRadiusPx(w, h)
         val tap = FloatArray(3)
         val mean = FloatArray(3)
         val fine = FloatArray(3)
@@ -121,6 +136,7 @@ object BeautyMath {
                         val id = sampleFaceId(masks, u, v)
                         var smooth = plan.smoothAll
                         var whiten = plan.whitenAll
+                        var even = plan.evenAll
                         if (id >= 1) {
                             // Feathered per-face value: all + (face - all) * weight (a face without a value: all).
                             val fw = samplePlane(masks, masks.faceWeight, u, v)
@@ -130,6 +146,7 @@ object BeautyMath {
                             if (id - 1 < plan.whitenFace.size) {
                                 whiten = plan.whitenAll + (plan.whitenFace[id - 1] - plan.whitenAll) * fw
                             }
+                            if (id - 1 < plan.evenFace.size) even = plan.evenAll + (plan.evenFace[id - 1] - plan.evenAll) * fw
                         }
                         if (smooth != 0f) {
                             bilateral(buf, w, h, x, y, rho, SIGMA2, r, g, b, tap, mean)
@@ -139,6 +156,16 @@ object BeautyMath {
                             r += (mean[0] + (r - fine[0]) * TEXTURE_KEEP - r) * k
                             g += (mean[1] + (g - fine[1]) * TEXTURE_KEEP - g) * k
                             b += (mean[2] + (b - fine[2]) * TEXTURE_KEEP - b) * k
+                        }
+                        if (even != 0f) {
+                            skinTone(buf, w, h, x, y, u, v, rhoE, masks, r, g, b, tap, mean)
+                            if (mean[0] > EVEN_MIN_RED) {
+                                // Màu da xung quanh, đưa về đúng mức đỏ của điểm này.
+                                val gain = r / mean[0]
+                                val k = EVEN_MAX * even / 100f * m
+                                g += (mean[1] * gain - g) * k
+                                b += (mean[2] * gain - b) * k
+                            }
                         }
                         if (whiten != 0f) {
                             val t = whiten / 100f * m
@@ -255,6 +282,36 @@ object BeautyMath {
             val dg = tap[1] - cg
             val db = tap[2] - cb
             val wt = exp(-(dr * dr + dg * dg + db * db) / sigma2)
+            sr += wt * tap[0]; sg += wt * tap[1]; sb += wt * tap[2]
+            sw += wt
+        }
+        out[0] = sr / sw
+        out[1] = sg / sw
+        out[2] = sb / sw
+    }
+
+    /**
+     * Màu da trung bình quanh điểm (x, y): 16 điểm của [TAPS] ở [rho] điểm ảnh, trọng số = bình phương mặt nạ da tại điểm đó
+     * (nguồn ở (u, v) + độ lệch; mép mặt nạ lẫn tóc, áo nên góp rất ít) * exp(-|tap - c|^2 / sigma2); điểm giữa có trọng số 1. Kết quả ở out[0..2].
+     */
+    private fun skinTone(
+        buf: FloatArray, w: Int, h: Int, x: Int, y: Int, u: Float, v: Float, rho: Float, masks: SkinMasks,
+        cr: Float, cg: Float, cb: Float, tap: FloatArray, out: FloatArray,
+    ) {
+        var sr = cr
+        var sg = cg
+        var sb = cb
+        var sw = 1f
+        for (t in TAPS) {
+            val ox = t[0] * rho
+            val oy = t[1] * rho
+            val m = samplePlane(masks, masks.skin, u + ox / w, v + oy / h)
+            if (m <= 0f) continue
+            sample(buf, w, h, x + ox, y + oy, tap)
+            val dr = tap[0] - cr
+            val dg = tap[1] - cg
+            val db = tap[2] - cb
+            val wt = m * m * exp(-(dr * dr + dg * dg + db * db) / EVEN_SIGMA2)
             sr += wt * tap[0]; sg += wt * tap[1]; sb += wt * tap[2]
             sw += wt
         }

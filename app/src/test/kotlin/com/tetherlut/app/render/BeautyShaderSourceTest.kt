@@ -96,6 +96,7 @@ class BeautyShaderSourceTest {
             "uniform vec4 uLeg;", "uniform int uHasLeg;", "uniform int uHasPerson;", "uniform sampler2D uClothesMask;",
             "uniform float uClothes;", "uniform float uClothesRadius;",
             "uniform sampler2D uPerson;", "uniform sampler2D uFaceWeight;",
+            "uniform float uEvenAll;", "uniform float uEvenFace[6];", "uniform float uEvenRadius;",
         )) {
             assertTrue("Thiếu khai báo (da): $d", skin.contains(d))
         }
@@ -117,7 +118,7 @@ class BeautyShaderSourceTest {
                 "uSmoothFace", "uWhitenFace", "uRadius", "uOpsTex", "uOpCount", "uPerson", "uFaceWeight",
                 "uRestoreTex", "uRestoreCount", "uLeg", "uHasLeg", "uHasPerson", "uClothesMask", "uClothes",
                 "uClothesRadius", "uTeeth", "uEyes", "uHasFeatures", "uTeethAll", "uEyesAll", "uTeethFace",
-                "uEyesFace",
+                "uEyesFace", "uEvenAll", "uEvenFace", "uEvenRadius",
             ),
         )
     }
@@ -313,6 +314,21 @@ class BeautyShaderSourceTest {
         assertEquals(0, u2.restoreCount)
         assertTrue(u2.hasWarp)
         assertFalse(u2.hasClothes)
+    }
+
+    @Test
+    fun `deu mau da theo mat, ban kinh va vien du doc`() {
+        val m = SkinMasks(2, 2, ByteArray(4) { 255.toByte() }, ByteArray(4), ByteArray(4), ByteArray(4))
+        val p = BeautyPlan(
+            emptyList(), m, 0f, 0f, FloatArray(0), FloatArray(0), 0.01f, evenAll = 20f, evenFace = floatArrayOf(70f),
+        )
+        val u = BeautyUniforms(p, 200, 100)
+        assertTrue(u.hasSkin && u.hasPassB && u.hasEven)
+        assertArrayEquals(floatArrayOf(70f, 20f, 20f, 20f, 20f, 20f), u.evenFace, 0f)
+        assertEquals(p.evenRadiusPx(200, 100), u.evenRadius, 0f)
+        assertTrue(u.warpPad >= ceil(u.evenRadius).toInt() + 1)
+        assertTrue(u.warpPad <= p.marginPx(200, 100))
+        for (name in listOf("EVEN_SIGMA", "EVEN_MAX")) assertTrue(skin.contains("const float $name = 0."))
     }
 
     @Test

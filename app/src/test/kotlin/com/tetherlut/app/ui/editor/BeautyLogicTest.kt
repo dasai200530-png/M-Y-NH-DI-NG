@@ -75,6 +75,7 @@ class BeautyLogicTest {
         assertFalse(BeautyLogic.faceEnabled(Adjust.NOSE_SLIM, 0))
         assertTrue(BeautyLogic.faceEnabled(Adjust.SKIN_SMOOTH, 0))
         assertTrue(BeautyLogic.faceEnabled(Adjust.SKIN_WHITEN, 0))
+        assertTrue(BeautyLogic.faceEnabled(Adjust.SKIN_EVEN, 0))
         assertTrue(BeautyLogic.faceEnabled(Adjust.FACE_SLIM, 2))
     }
 

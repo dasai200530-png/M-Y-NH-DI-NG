@@ -19,6 +19,11 @@ class VideoController(
     private val cache: VideoCache,
     private val onRunning: (Boolean) -> Unit,
     private val log: (String) -> Unit,
+    /**
+     * Gọi đúng một lần cho mỗi video dựng xong, lỗi hay hủy, trước khi [state] đổi. [state] chỉ giữ giá trị mới nhất: video
+     * sau bắt đầu ngay thì người theo dõi có thể không thấy kết quả của video trước.
+     */
+    private val onResult: (VideoState) -> Unit = {},
 ) {
     private val _state = MutableStateFlow<VideoState>(VideoState.Idle)
     val state: StateFlow<VideoState> = _state.asStateFlow()
@@ -71,6 +76,7 @@ class VideoController(
         } finally {
             withContext(NonCancellable) {
                 runSafely { dir.deleteRecursively() }
+                runSafely { onResult(result) }
                 _state.value = result
                 runSafely { onRunning(false) }
             }

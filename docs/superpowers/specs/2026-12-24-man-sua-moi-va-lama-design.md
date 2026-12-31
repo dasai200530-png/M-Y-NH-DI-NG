@@ -17,8 +17,8 @@ icon. Xóa một vật to trên nền rối (người đi đường, xe) bằng 
 - **Trước / Sau**: giữ để xem ảnh gốc; chạm nhanh thì giữ ảnh gốc tới lần chạm sau. Ảnh gốc là gốc thật: ẩn cả chấm mụn, vật đã
   xóa và nền đã đổi. Chỉnh tiếp thì tự về ảnh đang sửa. Giữ tay trên ảnh vẫn dùng được như cũ.
 - **Mặt / người**: chọn bằng viên ở góc trên trái ảnh.
-- Thẻ **Mặt** có thêm Chấm mụn, Mịn da, Trắng da để không phải đổi mục con. "Đều màu" trong bản vẽ không có vì app chưa có phép
-  chỉnh đó; chỗ đó là Trắng da.
+- Thẻ **Mặt** có thêm Chấm mụn, Mịn da, Trắng da để không phải đổi mục con. "Đều màu" trong bản vẽ chưa có ở Đợt 3
+  (chỗ đó là Trắng da); đã thêm ngày 31/12/2026.
 - Giữ nguyên: chạm hai lần để về mặc định, thứ tự ghi lịch sử của thanh kéo (`SliderEdits`), khóa thanh khi không có mặt hoặc người.
 
 ## Xóa vật to bằng LaMa
