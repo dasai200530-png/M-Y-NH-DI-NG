@@ -27,7 +27,12 @@ data class LutEntry(
 data class ImportResult(val added: List<LutEntry>, val errors: List<String>)
 
 @Serializable
-private data class LutIndex(val groups: List<LutGroup>, val entries: List<LutEntry>)
+private data class LutIndex(
+    val groups: List<LutGroup>,
+    val entries: List<LutEntry>,
+    /** Các bộ LUT kèm app đã chép vào thư viện: mỗi bộ chỉ thêm một lần, người dùng xóa thì không hiện lại. */
+    val packs: List<String> = emptyList(),
+)
 
 /**
  * Thư viện LUT: `dir/luts.json` (nhóm + mục) và `dir/<id>.cube`. An toàn đa luồng: mọi hàm public đồng bộ
@@ -43,6 +48,8 @@ class LutLibrary(
     var entries: List<LutEntry> = emptyList()
         @Synchronized get
         private set
+
+    private var packs: List<String> = emptyList()
 
     /** LRU theo thứ tự truy cập; tổng byte float (`data.size * 4`) không vượt [cacheBudgetBytes]. */
     private val cache = LinkedHashMap<String, CubeLut>(16, 0.75f, true)
@@ -62,6 +69,8 @@ class LutLibrary(
             val index = EditJson.decodeFromString<LutIndex>(indexFile.readText(Charsets.UTF_8))
             groups = index.groups
             entries = index.entries
+            packs = index.packs
+            if (addPacks()) save()
             return
         }
         dir.mkdirs()
@@ -71,7 +80,22 @@ class LutLibrary(
             writeCube(lut.toCubeText().toByteArray(Charsets.UTF_8), name, BUILTIN_GROUP)
         }
         entries = built
+        packs = emptyList()
+        addPacks()
         save()
+    }
+
+    /** Chép bộ LUT kèm app chưa có trong thư viện (cả khi nâng cấp từ bản cũ). Trả true nếu có thêm. */
+    private fun addPacks(): Boolean {
+        if (NATURE_GROUP in packs) return false
+        val added = NatureLuts.all.map { (name, lut) ->
+            writeCube(lut.toCubeText().toByteArray(Charsets.UTF_8), name, NATURE_GROUP)
+        }
+        val after = groups.indexOfFirst { it.id == BUILTIN_GROUP } + 1
+        groups = groups.toMutableList().also { it.add(after, LutGroup(NATURE_GROUP, "Thiên nhiên")) }
+        entries = entries + added
+        packs = packs + NATURE_GROUP
+        return true
     }
 
     @Synchronized
@@ -213,7 +237,7 @@ class LutLibrary(
     }
 
     private fun save() {
-        AtomicFiles.writeText(indexFile, EditJson.encodeToString(LutIndex(groups, entries)))
+        AtomicFiles.writeText(indexFile, EditJson.encodeToString(LutIndex(groups, entries, packs)))
     }
 
     private fun sha16(bytes: ByteArray): String =
@@ -236,6 +260,7 @@ class LutLibrary(
 
     companion object {
         const val BUILTIN_GROUP = "builtin"
+        const val NATURE_GROUP = "nature"
         const val UNGROUPED_GROUP = "ungrouped"
         private const val MAX_CUBE_BYTES = 64 * 1024 * 1024
         const val DEFAULT_CACHE_BUDGET_BYTES = 48L * 1024 * 1024

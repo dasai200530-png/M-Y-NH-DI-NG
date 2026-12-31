@@ -110,6 +110,8 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
 - **Sau Đợt 4** (31/12/2026):
   - Làm đẹp → Mặt và Da & áo có thêm "Đều màu": má ửng đỏ, vết thâm đỏ, chỗ vàng được đưa về màu da xung quanh; vân da giữ nguyên, môi, mắt và nền không đổi. Chỉnh chung hoặc riêng từng mặt.
   - Thông báo "xong" của video thứ nhất luôn hiện, kể cả khi video thứ hai bắt đầu ngay sau đó.
+  - Nhận được mặt khách đứng xa: mặt cao từ khoảng 2% cạnh ngắn của ảnh (72 px trên ảnh 4000 px). Người đó cũng có mặt nạ da và dáng riêng, đo trên ảnh phóng to. Người qua đường phía sau (mặt dưới 1/4 mặt lớn nhất) thì bỏ qua. Ảnh cũ từng báo không thấy mặt sẽ tự phân tích lại khi mở.
+  - Thư viện LUT có thêm nhóm "Thiên nhiên" 10 kiểu: Rừng xanh, Biển trong, Trời xanh, Hoàng hôn, Bình minh, Sương núi, Mùa thu, Đồng lúa, Đồng hoa, Trời sao. Màu da giữ tông.
 
 ## Thanh dưới mở đâu
 
@@ -135,6 +137,12 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
 
 ## Cách thử
+
+### Khách đứng xa, LUT thiên nhiên
+- [ ] Mở ảnh khách đứng xa mà trước đây báo không thấy mặt: chờ 1-3 giây, mục Mặt hiện khuôn mặt để chỉnh.
+- [ ] Kéo Mịn da, Đều màu trên ảnh đó: chỉ da khách đổi, nền và áo giữ nguyên.
+- [ ] Ảnh có khách đứng gần và người qua đường phía sau: chỉ khách được làm đẹp.
+- [ ] Sửa ảnh → Màu → LUT → nhóm Thiên nhiên có 10 kiểu; LUT riêng đã nhập trước đây vẫn còn.
 
 ### Giao diện
 - [ ] Mở app: nền đen, nút chính màu xanh, không còn màn trắng.

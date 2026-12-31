@@ -36,6 +36,12 @@ val mediapipeModels: List<Triple<String, String, String>> = listOf(
         "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
         "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1",
     ),
+    // YuNet (tìm mặt nhỏ, người đứng xa), của OpenCV Zoo, giấy phép MIT. Ghim theo commit.
+    Triple(
+        "yunet.onnx",
+        "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    ),
     // LaMa (xóa vật to), bản trọng số INT8 của OpenCV Zoo, giấy phép Apache-2.0. Ghim theo commit.
     Triple(
         "lama.onnx",
@@ -46,7 +52,7 @@ val mediapipeModels: List<Triple<String, String, String>> = listOf(
 
 val fetchModels by tasks.registering {
     group = "build setup"
-    description = "Tải mô hình MediaPipe và LaMa vào build/generated/mediapipe/assets/models/ và kiểm SHA-256."
+    description = "Tải mô hình MediaPipe, YuNet và LaMa vào build/generated/mediapipe/assets/models/ và kiểm SHA-256."
     val modelsDir = mediapipeAssetsDir.get().dir("models").asFile
     val models = mediapipeModels
     inputs.property("models", models.map { "${it.first} ${it.second} ${it.third}" })

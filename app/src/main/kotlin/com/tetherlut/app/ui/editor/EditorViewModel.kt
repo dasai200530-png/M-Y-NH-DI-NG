@@ -1391,12 +1391,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     /** Cache trên đĩa → DONE ngay; chưa có → RUNNING rồi phân tích (DONE hoặc FAILED). Không ném lỗi. */
     private suspend fun scan(pid: String, file: String, needBodies: Boolean, emit: suspend (FaceScan) -> Unit) {
         val cached = app.analysis.cached(sessionId, pid)
-        val usable = cached != null && !(needBodies && cached.first.version < PhotoAnalysis.CURRENT_VERSION)
+        val usable = cached != null && !cached.first.outdated(needBodies)
         if (usable) {
             emit(FaceScan(pid, AnalysisStatus.DONE, cached))
             return
         }
-        if (cached != null) {
+        if (cached != null && cached.first.faces.isNotEmpty()) {
             // Bản v1 cũ còn dùng được (mặt, da): hiện nó ngay, không nháy "đang phân tích" trong lúc lấy dáng người.
             emit(FaceScan(pid, AnalysisStatus.DONE, cached, bodiesPending = needBodies))
         } else {

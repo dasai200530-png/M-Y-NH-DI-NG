@@ -35,7 +35,7 @@ object BuiltInLuts {
         return c + (s - c) * 0.6f
     }
 
-    private fun build(title: String, f: (Float, Float, Float) -> FloatArray): CubeLut {
+    internal fun build(title: String, f: (Float, Float, Float) -> FloatArray): CubeLut {
         val data = FloatArray(SIZE * SIZE * SIZE * 3)
         var i = 0
         for (b in 0 until SIZE) for (g in 0 until SIZE) for (r in 0 until SIZE) {

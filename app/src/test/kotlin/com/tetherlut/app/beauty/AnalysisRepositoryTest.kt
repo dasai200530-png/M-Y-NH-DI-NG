@@ -210,6 +210,24 @@ class AnalysisRepositoryTest {
         assertEquals(1, got!!.first.version)
     }
 
+    @Test fun `ban cu khong thay mat nao thi phan tich lai mot lan du khong can dang nguoi`() = runBlocking {
+        val none = v1().first.copy(version = 3, faces = emptyList())
+        storeFor("s1").save("p1", none, v1().second)
+        val found = none.copy(version = PhotoAnalysis.CURRENT_VERSION, faces = v1().first.faces)
+        val fake = FakeAnalyzer({ found to v1().second })
+        val r = repo(fake)
+
+        assertEquals(1, r.get("s1", "p1", original)!!.first.faces.size)
+        r.get("s1", "p1", original)
+        assertEquals(1, fake.calls.get())
+
+        // Phân tích bằng bộ dò mới vẫn không thấy ai (ảnh phong cảnh): không lặp lại ở lần mở app sau.
+        storeFor("s1").save("p2", none.copy(version = PhotoAnalysis.CURRENT_VERSION), v1().second)
+        val again = FakeAnalyzer({ found to v1().second })
+        assertEquals(0, repo(again).get("s1", "p2", original)!!.first.faces.size)
+        assertEquals(0, again.calls.get())
+    }
+
     @Test fun `v1 tren dia va can dang nguoi thi phan tich lai va luu v2`() = runBlocking {
         storeFor("s1").save("p1", v1().first, v1().second)
         val fake = FakeAnalyzer({ v2() })

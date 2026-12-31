@@ -43,12 +43,33 @@ class LutLibraryTest {
 
     @Test fun thuMucTrongTaoNhomVaLutCoSan() {
         val l = lib()
-        assertEquals(listOf("Có sẵn", "Chưa phân nhóm"), l.groups.map { it.name })
-        assertEquals(5, l.entries.size)
-        assertTrue(l.entries.all { it.groupId == LutLibrary.BUILTIN_GROUP && it.contentHash.length == 16 })
+        assertEquals(listOf("Có sẵn", "Thiên nhiên", "Chưa phân nhóm"), l.groups.map { it.name })
+        assertEquals(5, l.ordered(LutLibrary.BUILTIN_GROUP).size)
+        assertEquals(10, l.ordered(LutLibrary.NATURE_GROUP).size)
+        assertTrue(l.entries.all { it.contentHash.length == 16 && l.get(it.id) != null })
         l.load()
-        assertEquals(2, l.groups.size)
-        assertEquals(5, l.entries.size)
+        assertEquals(3, l.groups.size)
+        assertEquals(15, l.entries.size)
+    }
+
+    @Test fun thuVienBanCuDuocThemBoThienNhienMotLan() {
+        val dir = File(tmp, "lib")
+        val own = lib().importCube("Rieng.cube", cube("Riêng"), LutLibrary.UNGROUPED_GROUP)
+        // Tệp mục lục của bản app trước: chưa có trường packs, chưa có nhóm Thiên nhiên.
+        File(dir, "luts.json").writeText(
+            """{"groups":[{"id":"builtin","name":"Có sẵn"},{"id":"ungrouped","name":"Chưa phân nhóm"}],
+              "entries":[{"id":"${own.id}","name":"Riêng","groupId":"ungrouped","favorite":true,"contentHash":"${own.contentHash}"}]}""",
+        )
+        val up = LutLibrary(dir).also { it.load() }
+        assertEquals(listOf("Có sẵn", "Thiên nhiên", "Chưa phân nhóm"), up.groups.map { it.name })
+        assertEquals(11, up.entries.size)
+        assertTrue(up.entries.first { it.id == own.id }.favorite)
+        // Người dùng xóa nhóm và một LUT: lần mở sau không hiện lại.
+        up.delete(up.ordered(LutLibrary.NATURE_GROUP).first().id)
+        up.deleteGroup(LutLibrary.NATURE_GROUP)
+        val again = LutLibrary(dir).also { it.load() }
+        assertEquals(listOf("Có sẵn", "Chưa phân nhóm"), again.groups.map { it.name })
+        assertEquals(10, again.entries.size)
     }
 
     @Test fun nhapFileLoiKhongDeLaiFile() {
@@ -56,7 +77,7 @@ class LutLibraryTest {
         val before = File(tmp, "lib").list()!!.toSet()
         assertFailsWith<LutFormatException> { l.importCube("x.cube", "rac".toByteArray(), LutLibrary.UNGROUPED_GROUP) }
         assertEquals(before, File(tmp, "lib").list()!!.toSet())
-        assertEquals(5, l.entries.size)
+        assertEquals(15, l.entries.size)
     }
 
     @Test fun tenLayTuTitleHoacTenFile() {
@@ -86,7 +107,7 @@ class LutLibraryTest {
         assertFalse(File(tmp.parentFile, "x.cube").exists())
         val files = File(tmp, "lib").listFiles()!!.map { it.name }
         assertTrue(files.all { it == "luts.json" || it.endsWith(".cube") })
-        assertEquals(1 + 5 + 3, files.size)
+        assertEquals(1 + 15 + 3, files.size)
     }
 
     @Test fun timKiemVaSapXep() {
@@ -188,8 +209,8 @@ class LutLibraryTest {
         (writers + readers).forEach { it.start() }
         (writers + readers).forEach { it.join() }
         assertTrue(errors.isEmpty(), "lỗi: ${errors.firstOrNull()}")
-        assertEquals(45, l.entries.size)
-        assertEquals(45, LutLibrary(File(tmp, "lib")).also { it.load() }.entries.size)
+        assertEquals(55, l.entries.size)
+        assertEquals(55, LutLibrary(File(tmp, "lib")).also { it.load() }.entries.size)
     }
 
     @Test

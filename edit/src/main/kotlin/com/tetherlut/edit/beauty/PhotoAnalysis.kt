@@ -28,10 +28,17 @@ data class PhotoAnalysis(
         /**
          * Phiên bản do bộ phân tích hiện tại ghi. Mặc định của [version] vẫn là 1 (và không được ghi ra JSON)
          * để tệp v1 cũ không có trường `version` vẫn đọc ra v1 và giữ nguyên [key].
-         * v2 thêm dáng người, v3 kéo viền mặt nạ về mép ảnh ([MaskRefine]).
+         * v2 thêm dáng người, v3 kéo viền mặt nạ về mép ảnh ([MaskRefine]),
+         * v4 tìm được người đứng xa ([FarFaces]).
          */
-        const val CURRENT_VERSION = 3
+        const val CURRENT_VERSION = 4
     }
+
+    /**
+     * Nên phân tích lại: bản cũ mà cần dáng người, hoặc bản cũ không thấy mặt nào (bộ dò trước v4 bỏ sót mặt nhỏ).
+     * Bản cũ đã có mặt thì vẫn dùng tiếp, để ảnh đã chỉnh không đổi khác đi.
+     */
+    fun outdated(needBodies: Boolean): Boolean = version < CURRENT_VERSION && (needBodies || faces.isEmpty())
 }
 
 /** Mỗi byte là một lớp 0..5 (0 nền, 1 tóc, 2 da cơ thể, 3 da mặt, 4 quần áo, 5 khác). */
