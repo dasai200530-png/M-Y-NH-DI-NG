@@ -1,15 +1,23 @@
 package com.tetherlut.app.ui.editor
 
+import android.net.Uri
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.beauty.BeautyNeeds
+import com.tetherlut.app.render.RenderKeys
+import com.tetherlut.edit.logo.LogoLayout
+import com.tetherlut.edit.session.SavedInfo
+import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Lưu một ảnh ra thư viện (dùng chung cho màn sửa ảnh và nút LƯU ở màn Chụp). Chạy trên `app.scope` nên vẫn xong
@@ -70,5 +78,25 @@ object PhotoSaving {
             }
         }
         return true
+    }
+
+    /** Địa chỉ bản lưu khớp với chỉnh hiện tại của ảnh; đã cũ, chưa có hay đã bị xóa khỏi thư viện thì lưu lại. null = lưu lỗi. */
+    suspend fun fresh(app: TetherApp, sessionId: String, pid: String): String? {
+        savingIds.first { pid !in it }
+        val s = app.repository.observe(sessionId).value ?: return null
+        val old = s.photos[pid]?.saved
+        if (old != null && isCurrent(app, s, pid, old)) return old.uri
+        save(app, sessionId, pid)
+        savingIds.first { pid !in it }
+        return app.repository.observe(sessionId).value?.photos?.get(pid)?.saved?.takeIf { it != old }?.uri
+    }
+
+    private suspend fun isCurrent(app: TetherApp, s: Session, pid: String, saved: SavedInfo): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val key = RenderKeys.current(s, pid, app.withLuts { it.entries }, LogoLayout.photoKey(app.settings.get().logo)) {
+                app.analysis.cachedKey(s.id, pid)
+            }
+            key == saved.renderKey && app.contentResolver.openFileDescriptor(Uri.parse(saved.uri), "r")?.use { true } == true
+        }.getOrDefault(false)
     }
 }

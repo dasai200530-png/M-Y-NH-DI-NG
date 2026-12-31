@@ -80,13 +80,12 @@ class FilmTest {
     }
 
     @Test
-    fun `phat nhanh thi noi doan qua ngan, va bo tieng`() {
+    fun `phat nhanh thi noi doan qua ngan, van con tieng`() {
         val p = film(clip("a").copy(inMs = 9700, outMs = 10_000))
         val c = FilmOps.setSpeed(p, "a", 2f).clips[0]
         assertEquals(9400L to 10_000L, c.inMs to c.outMs)
         assertEquals(300, c.playMs)
-        assertFalse(c.audible)
-        assertTrue(clip("b").audible)
+        assertTrue(c.audible)
         assertFalse(clip("b").copy(muted = true).audible)
     }
 

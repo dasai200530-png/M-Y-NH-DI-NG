@@ -44,6 +44,8 @@ object RenderKey {
         }
         if (p.pushes.isNotEmpty() || p.restores.isNotEmpty()) beauty = true
         p.legStart?.let { sb.append(";legStart=").append(it) }
+        val locals = p.locals.map { it.clamped() }.filter { it.active }
+        if (locals.isNotEmpty()) sb.append(";local=").append(locals.joinToString("|") { it.key })
         p.activeCrop?.let { sb.append(';').append(it.key) }
         if (p.pushes.isNotEmpty()) {
             sb.append(";push=").append(p.pushes.joinToString("|") { "${it.cx},${it.cy},${it.r},${it.vx},${it.vy}" })

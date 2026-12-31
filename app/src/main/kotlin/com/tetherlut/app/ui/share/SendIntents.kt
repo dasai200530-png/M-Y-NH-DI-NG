@@ -20,17 +20,22 @@ object SendIntents {
      */
     fun sendFiles(context: Context, app: TetherApp, uris: List<String>, pkg: String?) {
         if (uris.isEmpty()) return
+        launch(context, app, media(uris, "image/*"), pkg, "Gửi ${uris.size} ảnh")
+    }
+
+    /** Intent mang các tệp đã lưu [uris] (ít nhất một), kèm chữ [text] nếu có. */
+    internal fun media(uris: List<String>, mime: String, text: String = ""): Intent {
         val list = ArrayList(uris.map(Uri::parse))
-        val send = Intent(if (list.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
-            type = "image/*"
+        return Intent(if (list.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+            type = mime
             if (list.size == 1) putExtra(Intent.EXTRA_STREAM, list.first())
             else putParcelableArrayListExtra(Intent.EXTRA_STREAM, list)
+            if (text.isNotEmpty()) putExtra(Intent.EXTRA_TEXT, text)
             clipData = ClipData.newRawUri(null, list.first()).also { clip ->
                 list.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
             }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        launch(context, app, send, pkg, "Gửi ${list.size} ảnh")
     }
 
     /** Gửi link thư mục ảnh dạng chữ. */
@@ -54,6 +59,11 @@ object SendIntents {
                 app.log("UI: mở ứng dụng gửi lỗi ${e.javaClass.simpleName}")
             }
         }
+        choose(context, app, send, title)
+    }
+
+    /** Bảng chia sẻ của Android. */
+    internal fun choose(context: Context, app: TetherApp, send: Intent, title: String) {
         try {
             context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (e: Exception) {

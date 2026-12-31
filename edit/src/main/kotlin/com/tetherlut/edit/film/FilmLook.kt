@@ -29,9 +29,9 @@ object FilmLook {
     fun dropped(layer: EditLayer): List<Adjust> = layer.values.filter { (a, v) -> v != a.default && !works(a, v) }.keys.sorted()
 
     fun note(layer: EditLayer): String? {
-        val all = dropped(layer)
+        val all = (if (layer.locals.isEmpty()) emptyList() else listOf("Chỉnh theo vùng")) + dropped(layer).map { it.labelVi }
         if (all.isEmpty()) return null
-        val names = all.take(3).joinToString(", ") { it.labelVi } + if (all.size > 3) " và ${all.size - 3} mục khác" else ""
+        val names = all.take(3).joinToString(", ") + if (all.size > 3) " và ${all.size - 3} mục khác" else ""
         return "Video không dùng được: $names (chỉ có tác dụng với ảnh)."
     }
 }

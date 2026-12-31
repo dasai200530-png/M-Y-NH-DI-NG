@@ -79,6 +79,22 @@ class FilmExportTest {
         assertEquals(440.0, pcm.hz(1100, 1400), 25.0)
     }
 
+    /** Tiếng phải dài đúng bằng hình của clip đó, nếu không thì mọi clip sau bị lệch tiếng. */
+    @Test
+    fun `clip tua nhanh, quay cham van co tieng dung do dai va cao do`() {
+        for (speed in listOf(0.25f, 0.5f, 1.5f, 2f)) {
+            val p = FilmProject(clips = listOf(clip("a").copy(speed = speed), clip("b", 0, 1000)))
+            val pcm = export(FilmComposer.compose(p, null, paint = ::paint))
+            val first = p.clips[0].playMs.toInt()
+            assertEquals("tốc độ $speed", p.totalMs.toDouble(), pcm.ms, 60.0)
+            assertEquals("cao độ ở $speed", 440.0, pcm.hz(200, first - 200), 15.0)
+            assertEquals("độ to ở $speed", 0.5 / sqrt(2.0), pcm.rms(200, first - 200), 0.05)
+            assertEquals(440.0, pcm.hz(first + 200, first + 900), 15.0)
+        }
+        val quiet = FilmProject(clips = listOf(clip("a").copy(speed = 2f)), clipVolume = 0.5f)
+        assertEquals(0.25 / sqrt(2.0), export(FilmComposer.compose(quiet, null, paint = ::paint)).rms(200, 800), 0.03)
+    }
+
     @Test
     fun `nhac phat lai cho du phim va nho dan o cuoi, tieng clip nhan do to`() {
         val song = File(context.cacheDir, "song.wav").apply { writeBytes(WavWriter.sine(48000, 2, 1, 1000)) }

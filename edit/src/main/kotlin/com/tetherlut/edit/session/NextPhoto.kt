@@ -2,6 +2,7 @@ package com.tetherlut.edit.session
 
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.LutRef
+import com.tetherlut.edit.effects.LocalMath
 import com.tetherlut.edit.resolve
 import kotlinx.serialization.Serializable
 
@@ -22,8 +23,8 @@ enum class NextMode {
  * "Ảnh sau": chỉnh gắn vào từng ảnh mới về ([incoming]); ảnh đã chụp không bao giờ đổi theo.
  *
  * Ở chế độ [NextMode.LIKE_PHOTO], ảnh làm mẫu ([sourceId]) là ảnh được chỉnh màu / làm đẹp / hiệu ứng gần nhất, không
- * có thì là ảnh mới nhất. Chỉ mang phần dùng lại được ([Combos.capture]): không mang khung cắt, nét đẩy, vùng xóa vật,
- * vùng chỉnh cục bộ và chỉnh riêng từng mặt / từng người.
+ * có thì là ảnh mới nhất. Chỉ mang màu và các thanh chung ([Combos.look]): khung cắt, vùng chỉnh, chỉnh riêng từng
+ * người không tự theo sang vì ở ảnh sau người đã đứng chỗ khác. Chọn một combo thì mang đủ mọi thứ combo có.
  *
  * [Session.lutLocked] khóa lựa chọn này: chế độ không đổi được và chỉnh của ảnh mẫu được chép lại thành bản cố định,
  * nên sửa ảnh nào sau đó cũng không ảnh hưởng tới ảnh sau.
@@ -50,7 +51,7 @@ object NextPhoto {
         } else {
             s.copy(
                 nextMode = NextMode.COMBO, nextFrom = null,
-                nextLut = combo.lutId, nextCombo = EditLayer(values = combo.values), nextComboName = name,
+                nextLut = combo.lutId, nextCombo = combo.copy(lutId = null), nextComboName = name,
             )
         }
 
@@ -64,7 +65,7 @@ object NextPhoto {
     fun toggleLock(s: Session): Session {
         if (mode(s) != NextMode.LIKE_PHOTO) return s.copy(lutLocked = !s.lutLocked)
         if (s.lutLocked) return s.copy(lutLocked = false, nextMode = NextMode.LIKE_PHOTO, nextLut = null, nextCombo = null)
-        val look = sourceId(s)?.let { Combos.capture(s, it) }
+        val look = sourceId(s)?.let { Combos.look(s, it) }
         return s.copy(
             lutLocked = true, nextMode = NextMode.LIKE_PHOTO,
             nextLut = look?.lutId, nextCombo = look?.let { EditLayer(values = it.values) },
@@ -85,15 +86,21 @@ object NextPhoto {
             NextMode.ORIGINAL -> EditLayer(lutId = LutRef.None)
             NextMode.COMBO -> fixedLook(s)
             NextMode.LIKE_PHOTO -> (if (s.lutLocked) fixedLook(s) else null)
-                ?: sourceId(s, except = photoId)?.let { Combos.capture(s, it) }
+                ?: sourceId(s, except = photoId)?.let { Combos.look(s, it) }
         } ?: return next
         val inherited = resolve(s.recipeLayer, SessionOps.sceneOf(s, photoId).layer)
         val values = (inherited.values.keys + look.values.keys)
             .associateWith { look.values[it] ?: it.default }
             .filter { (a, v) -> v != inherited[a] }
         val lut = look.lutId?.takeIf { (it as? LutRef.Use)?.id != inherited.lutId }
-        if (values.isEmpty() && lut == null) return next
-        return next.copy(photos = s.photos + (photoId to p.copy(layer = EditLayer(lutId = lut, values = values))))
+        val layer = EditLayer(
+            lutId = lut, values = values, faces = look.faces, people = look.people, legStart = look.legStart, crop = look.crop,
+            locals = look.locals.take(LocalMath.MAX_LOCALS).map { it.copy(fromCombo = true) },
+            ownLocals = mode != NextMode.LIKE_PHOTO && look.locals.isEmpty() && inherited.locals.isNotEmpty(),
+            fromCombo = look.faces.isNotEmpty() || look.people.isNotEmpty() || look.legStart != null,
+        )
+        if (layer.copy(fromCombo = false).isEmpty) return next
+        return next.copy(photos = s.photos + (photoId to p.copy(layer = layer)))
     }
 
     /** Đổi LUT của riêng ảnh [photoId] (một mục hoàn tác); ảnh sau có theo hay không là do chế độ đang chọn. */

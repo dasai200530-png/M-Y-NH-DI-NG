@@ -5,6 +5,8 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.SpeedChangeEffect
@@ -45,7 +47,12 @@ object FilmComposer {
                 if (FilmRules.dropsFrames(c)) add(FrameDropEffect.createDefaultFrameDropEffect(FilmRules.FPS.toFloat()))
                 add(FilmEffect(beauty) { look })
             }
-            val audio = if (c.audible && p.clipVolume != 1f) listOf(GainProcessor { p.clipVolume }) else emptyList()
+            val audio = buildList<AudioProcessor> {
+                if (!c.audible) return@buildList
+                // Kéo giãn tiếng theo đúng tốc độ hình, giữ cao độ nên giọng không bị the thé hay ồm.
+                if (c.speed != 1f) add(SonicAudioProcessor().apply { setSpeed(c.speed) })
+                if (p.clipVolume != 1f) add(GainProcessor { p.clipVolume })
+            }
             EditedMediaItem.Builder(mediaItem(c)).setRemoveAudio(!c.audible).setEffects(Effects(audio, video)).build()
         }
         val sequences = mutableListOf(EditedMediaItemSequence.Builder(clips).build())

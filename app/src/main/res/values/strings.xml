@@ -140,7 +140,7 @@
     <string name="guide_nikon_body">• USB = MTP/PTP\n• Tắt kết nối Wi-Fi/SnapBridge\n• Chất lượng ảnh: RAW+JPEG</string>
     <string name="guide_untested">Canon và Nikon chưa được thử trên máy thật</string>
 
-    <string name="btn_lut_library">Thư viện LUT</string>
+    <string name="btn_lut_library">Thêm LUT</string>
     <string name="color_match_running">Đang lấy màu…</string>
     <string name="btn_color_match">Bắt chước màu từ ảnh mẫu</string>
     <string name="ai_suggest">☁ AI gợi ý</string>
@@ -253,7 +253,7 @@
     <string name="import_luts_title">Kết quả nhập LUT</string>
     <string name="import_luts_added">Đã thêm %1$d LUT</string>
     <string name="import_luts_errors">Lỗi:</string>
-    <string name="import_not_lut">không phải tệp .cube hoặc .zip</string>
+    <string name="import_not_lut">không phải tệp .cube hoặc .zip (preset Lightroom .xmp, .dng không dùng được)</string>
     <string name="import_read_failed">không đọc được tệp</string>
     <string name="import_too_large">tệp quá lớn</string>
     <string name="btn_new_group">+ Nhóm mới</string>

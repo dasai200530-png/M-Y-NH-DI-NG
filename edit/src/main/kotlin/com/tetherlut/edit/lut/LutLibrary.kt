@@ -85,17 +85,31 @@ class LutLibrary(
         save()
     }
 
-    /** Chép bộ LUT kèm app chưa có trong thư viện (cả khi nâng cấp từ bản cũ). Trả true nếu có thêm. */
+    /**
+     * Chép các bộ LUT kèm app chưa có trong thư viện (cả khi nâng cấp từ bản cũ). Mỗi bộ chỉ thêm một lần. Trả true nếu
+     * có thêm.
+     */
     private fun addPacks(): Boolean {
-        if (NATURE_GROUP in packs) return false
-        val added = NatureLuts.all.map { (name, lut) ->
-            writeCube(lut.toCubeText().toByteArray(Charsets.UTF_8), name, NATURE_GROUP)
+        var changed = false
+        if (NATURE_GROUP !in packs) {
+            addPack(NATURE_GROUP, NATURE_GROUP, "Thiên nhiên", NatureLuts.all)
+            changed = true
         }
-        val after = groups.indexOfFirst { it.id == BUILTIN_GROUP } + 1
-        groups = groups.toMutableList().also { it.add(after, LutGroup(NATURE_GROUP, "Thiên nhiên")) }
-        entries = entries + added
-        packs = packs + NATURE_GROUP
-        return true
+        if (CAMERA_PACK !in packs) {
+            CameraLuts.packs.forEach { addPack(CAMERA_PACK, it.groupId, it.groupName, it.luts) }
+            changed = true
+        }
+        return changed
+    }
+
+    private fun addPack(pack: String, groupId: String, groupName: String, luts: List<Pair<String, CubeLut>>) {
+        if (groups.none { it.id == groupId }) {
+            // Nhóm kèm app đứng ngay sau "Có sẵn", theo đúng thứ tự khai báo, trước nhóm của người dùng.
+            val after = groups.indexOfLast { it.id == BUILTIN_GROUP || it.id == NATURE_GROUP || it.id.startsWith(CAMERA_PREFIX) } + 1
+            groups = groups.toMutableList().also { it.add(after, LutGroup(groupId, groupName)) }
+        }
+        entries = entries + luts.map { (name, lut) -> writeCube(lut.toCubeText().toByteArray(Charsets.UTF_8), name, groupId) }
+        if (pack !in packs) packs = packs + pack
     }
 
     @Synchronized
@@ -104,6 +118,24 @@ class LutLibrary(
         val lut = CubeParser.parse(String(bytes, Charsets.UTF_8))
         val name = lut.title?.takeIf { it.isNotBlank() } ?: baseName(fileName)
         val entry = writeCube(bytes, name, groupId)
+        entries = entries + entry
+        save()
+        return entry
+    }
+
+    /** Nội dung tệp .cube của LUT [id], để gửi kèm combo. null khi LUT đã xóa. */
+    @Synchronized
+    fun bytes(id: String): ByteArray? =
+        if (entries.none { it.id == id }) null else File(dir, "$id.cube").takeIf { it.isFile }?.readBytes()
+
+    /** LUT đi kèm combo: máy đã có đúng LUT này thì dùng lại, chưa có thì thêm vào nhóm [group] (tạo nếu chưa có). */
+    @Synchronized
+    fun importShared(name: String, bytes: ByteArray, group: String): LutEntry {
+        val hash = sha16(bytes)
+        entries.firstOrNull { it.contentHash == hash }?.let { return it }
+        CubeParser.parse(String(bytes, Charsets.UTF_8))
+        val target = groupByName(group) ?: createGroup(group)
+        val entry = writeCube(bytes, name.ifBlank { "LUT" }, target.id)
         entries = entries + entry
         save()
         return entry
@@ -261,6 +293,8 @@ class LutLibrary(
     companion object {
         const val BUILTIN_GROUP = "builtin"
         const val NATURE_GROUP = "nature"
+        private const val CAMERA_PACK = "camera-1"
+        private const val CAMERA_PREFIX = "cam-"
         const val UNGROUPED_GROUP = "ungrouped"
         private const val MAX_CUBE_BYTES = 64 * 1024 * 1024
         const val DEFAULT_CACHE_BUDGET_BYTES = 48L * 1024 * 1024

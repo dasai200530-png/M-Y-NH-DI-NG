@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -142,6 +143,53 @@ class EditorScreenTest {
         compose.waitUntil(5_000) { layer().crop != null }
         tap("Đặt lại")
         compose.waitUntil(5_000) { layer().crop?.isIdentity != false }
+    }
+
+    @Test
+    fun `ve vung bang tay roi luu combo thi combo co vung do`() {
+        val vm = open()
+        compose.waitUntil(10_000) { vm.preview.value != null }
+        tap("Chỉnh")
+        tap("Theo vùng")
+        tap("Tự vẽ")
+        compose.waitUntilExactlyOneExists(hasContentDescription("Vẽ vùng"), 5_000)
+        compose.onNodeWithContentDescription("Vẽ vùng").performTouchInput { swipeRight(startX = centerX - 60f, endX = centerX + 60f) }
+        compose.waitUntil(5_000) { layer().locals.singleOrNull()?.strokes?.size == 1 }
+        val p = layer().locals.single().strokes.single().points()
+        assertTrue(p.toList().toString(), p[0] < 0.5f && p[p.size - 2] > 0.5f)
+        compose.waitUntilExactlyOneExists(hasText("Tẩy") and isEnabled(), 5_000)
+        tap("Xong")
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Vẽ vùng").assertDoesNotExist()
+        compose.onNode(slider).performTouchInput { swipeRight(startX = centerX, endX = right - 60f) }
+        compose.waitUntil(5_000) { layer().locals.single().exposure > 20f }
+        val mine = layer().locals.single()
+        vm.saveCombo("Có vùng", com.tetherlut.edit.session.ComboPart.entries.toSet())
+        compose.waitUntil(5_000) { app.recipes.list().any { it.name == "Có vùng" } }
+        assertEquals(listOf(mine), app.recipes.list().single { it.name == "Có vùng" }.layer.locals)
+        // Hoàn tác từng nét như mọi thao tác khác.
+        compose.onNodeWithContentDescription("Hoàn tác").performClick()
+        compose.waitUntil(5_000) { layer().locals.single().exposure == 0f }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Hoàn tác").performClick()
+        compose.waitUntil(5_000) { layer().locals.single().strokes.isEmpty() }
+    }
+
+    @Test
+    fun `dang anh da luu con dung chinh thi dung luon ban do`() {
+        val vm = open()
+        compose.waitUntil(10_000) { vm.preview.value != null }
+        val file = File(app.cacheDir, "da-luu.jpg").apply { writeBytes(byteArrayOf(1)) }
+        runBlocking {
+            val s = app.repository.observe(sessionId).value!!
+            val key = com.tetherlut.app.render.RenderKeys.current(
+                s, "a", app.withLuts { it.entries }, com.tetherlut.edit.logo.LogoLayout.photoKey(app.settings.get().logo),
+            ) { null }
+            val saved = com.tetherlut.edit.session.SavedInfo(android.net.Uri.fromFile(file).toString(), key, 5)
+            app.repository.update(sessionId) { it.copy(photos = it.photos + ("a" to it.photos.getValue("a").copy(saved = saved))) }
+            assertEquals(saved.uri, com.tetherlut.app.ui.editor.PhotoSaving.fresh(app, sessionId, "a"))
+        }
+        compose.onNodeWithContentDescription("Đăng").assertIsEnabled()
     }
 
     @Test

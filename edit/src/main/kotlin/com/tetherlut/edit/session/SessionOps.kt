@@ -2,6 +2,7 @@ package com.tetherlut.edit.session
 
 import com.tetherlut.edit.AdjustGroup
 import com.tetherlut.edit.ai.SuggestionOption
+import com.tetherlut.edit.effects.LocalMask
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.LutRef
@@ -49,6 +50,18 @@ object SessionOps {
         val merged = (cur + dots).take(MAX_RESTORES)
         if (merged == cur) return s
         return edit(s, EditTarget.PHOTO, photoId) { it.copy(restores = merged) }
+    }
+
+    /**
+     * Sửa các vùng chỉnh của ảnh thành một mục lịch sử, bắt đầu từ các vùng đang thấy (vùng của combo cả buổi thì chép
+     * xuống ảnh). Xóa hết thì ảnh này không còn vùng nào, dù combo cả buổi có.
+     */
+    fun editLocals(s: Session, photoId: String, f: (List<LocalMask>) -> List<LocalMask>): Session {
+        val now = resolvedParams(s, photoId).locals
+        val next = f(now)
+        if (next == now) return s
+        val above = resolve(s.recipeLayer, sceneOf(s, photoId).layer).locals
+        return edit(s, EditTarget.PHOTO, photoId) { it.copy(locals = next, ownLocals = next.isEmpty() && above.isNotEmpty()) }
     }
 
     fun addPatch(s: Session, photoId: String, ref: PatchRef): Session =
@@ -125,6 +138,8 @@ object SessionOps {
                     patches = p.layer.patches,
                     crop = p.layer.crop,       // khung cắt và vùng chỉnh cục bộ là của riêng tấm ảnh
                     locals = p.layer.locals,
+                    ownLocals = p.layer.ownLocals,
+                    fromCombo = p.layer.fromCombo,
                 ),
             )),
         )

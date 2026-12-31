@@ -3,7 +3,7 @@ package com.tetherlut.app.ui.editor
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.LutRef
-import com.tetherlut.edit.colormatch.ColorTransfer
+import com.tetherlut.edit.colormatch.ColorMatch
 import com.tetherlut.edit.lut.CubeParser
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.session.EditTarget
@@ -38,7 +38,8 @@ class ColorMatchFlowTest {
     private fun argb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 
     private val gray = IntArray(64) { argb(128, 128, 128) }
-    private val bluish = IntArray(64) { argb(90, 120, 200) }
+    /** Ảnh mẫu phủ tông xanh: tường, đường, mây đều ngả lam. */
+    private val bluish = IntArray(64) { val v = 40 + it * 3; argb(v - 12, v, minOf(255, v + 22)) }
 
     @Before
     fun setUp() {
@@ -66,7 +67,7 @@ class ColorMatchFlowTest {
     fun `them mot LUT vao nhom Tu anh mau va ap len anh voi cuong do 100`() = runBlocking {
         val result = flow().run({ bluish }, "Xanh biển")
         val entry = (result as ColorMatchResult.Done).entry
-        val group = lib.groupByName(ColorTransfer.GROUP_NAME)
+        val group = lib.groupByName(ColorMatch.GROUP_NAME)
         assertNotNull(group)
         assertEquals(group!!.id, entry.groupId)
         assertEquals("Xanh biển", entry.name)
@@ -84,8 +85,8 @@ class ColorMatchFlowTest {
     fun `nhom da co thi dung lai`() = runBlocking {
         flow().run({ bluish }, "A")
         flow().run({ bluish }, "B")
-        assertEquals(1, lib.groups.count { it.name == ColorTransfer.GROUP_NAME })
-        assertEquals(2, lib.entries.count { it.groupId == lib.groupByName(ColorTransfer.GROUP_NAME)!!.id })
+        assertEquals(1, lib.groups.count { it.name == ColorMatch.GROUP_NAME })
+        assertEquals(2, lib.entries.count { it.groupId == lib.groupByName(ColorMatch.GROUP_NAME)!!.id })
     }
 
     @Test
@@ -110,7 +111,7 @@ class ColorMatchFlowTest {
     fun `loi giai ma anh mau khong dong vao thu vien hay anh`() = runBlocking {
         val result = flow().run({ throw IllegalArgumentException("hỏng") }, "A")
         assertEquals(ColorMatchResult.ReferenceUnreadable, result)
-        assertNull(lib.groupByName(ColorTransfer.GROUP_NAME))
+        assertNull(lib.groupByName(ColorMatch.GROUP_NAME))
         assertNull(session.photos.getValue("p1").layer.lutId)
     }
 
@@ -118,7 +119,7 @@ class ColorMatchFlowTest {
     fun `loi giai ma anh dang sua khong doi gi`() = runBlocking {
         val result = flow(current = { throw OutOfMemoryError() }).run({ bluish }, "A")
         assertEquals(ColorMatchResult.CurrentUnreadable, result)
-        assertNull(lib.groupByName(ColorTransfer.GROUP_NAME))
+        assertNull(lib.groupByName(ColorMatch.GROUP_NAME))
         assertNull(session.photos.getValue("p1").layer.lutId)
     }
 

@@ -1,23 +1,5 @@
 package com.tetherlut.app.ui.video
 
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import com.tetherlut.app.ui.editor.Pill
-import com.tetherlut.app.ui.editor.PillRow
-import com.tetherlut.app.ui.editor.ThinSlider
-import com.tetherlut.app.ui.common.ButtonIcon
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -40,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -49,6 +32,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,10 +51,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,15 +66,25 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.ui.common.ButtonIcon
 import com.tetherlut.app.ui.common.PhotoThumbnail
+import com.tetherlut.app.ui.editor.Pill
+import com.tetherlut.app.ui.editor.PillRow
+import com.tetherlut.app.ui.editor.ThinSlider
 import com.tetherlut.app.ui.share.ClientPickLogic
+import com.tetherlut.app.ui.share.PostMedia
+import com.tetherlut.app.ui.share.SocialPostSheet
 import com.tetherlut.app.video.VideoNotifLogic
 import com.tetherlut.app.video.VideoState
 import com.tetherlut.edit.session.Session
@@ -257,6 +260,8 @@ fun VideoScreen(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    var posting by remember { mutableStateOf<PostMedia?>(null) }
+                    posting?.let { SocialPostSheet(app, it) { posting = null } }
                     StatusSection(
                         state = state,
                         sessionId = vm.sessionId,
@@ -267,6 +272,7 @@ fun VideoScreen(
                         onQr = { clip -> vm.createShare(clip.id) },
                         onAck = vm::acknowledge,
                         onCapCut = { clip -> openInCapCut(context, clip) },
+                        onPost = { clip -> posting = PostMedia(listOf(clip.saved.uri), video = true) },
                     )
                     if (!running) {
                         reason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -417,6 +423,7 @@ internal fun StatusSection(
     onQr: (VideoClip) -> Unit,
     onAck: () -> Unit,
     onCapCut: (VideoClip) -> Unit,
+    onPost: (VideoClip) -> Unit,
 ) {
     when (state) {
         is VideoState.Running -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -445,9 +452,15 @@ internal fun StatusSection(
                     }
                     TextButton(onClick = onAck) { Text(stringResource(R.string.video_finish)) }
                 }
-                OutlinedButton(onClick = { onCapCut(state.clip) }) {
-                    ButtonIcon(Icons.Filled.Share)
-                    Text(stringResource(R.string.video_capcut))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onPost(state.clip) }) {
+                        ButtonIcon(Icons.Filled.Campaign)
+                        Text("Đăng")
+                    }
+                    OutlinedButton(onClick = { onCapCut(state.clip) }) {
+                        ButtonIcon(Icons.Filled.Share)
+                        Text(stringResource(R.string.video_capcut))
+                    }
                 }
             }
         }

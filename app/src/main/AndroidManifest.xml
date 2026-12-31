@@ -31,6 +31,18 @@
         android:name="android.hardware.microphone"
         android:required="false" />
 
+    <!-- App để đăng ảnh và video: không khai ở đây thì Android 11 trở lên giấu đi, không biết máy có cài hay chưa. -->
+    <queries>
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.instagram.android" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.zing.zalo" />
+        <package android:name="com.instagram.barcelona" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.google.android.youtube" />
+    </queries>
+
     <application
         android:name=".app.TetherApp"
         android:allowBackup="false"
@@ -44,6 +56,24 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Mở combo (.tetherlut) và LUT (.cube, .zip) từ Zalo, trình duyệt, app Tệp. Zalo và Messenger gửi tệp lạ dưới
+                 kiểu octet-stream, nên không lọc được theo đuôi; app tự xem nội dung rồi mới hỏi có thêm không. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-cube" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />

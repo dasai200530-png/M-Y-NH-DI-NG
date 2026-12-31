@@ -39,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,7 @@ import com.tetherlut.edit.beauty.Vec2
 import com.tetherlut.edit.crop.CropAspect
 import com.tetherlut.edit.crop.PhotoCrop
 import com.tetherlut.edit.effects.LocalMask
+import com.tetherlut.edit.session.ComboPart
 import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutGroup
 import com.tetherlut.edit.resolve
@@ -200,6 +202,7 @@ class EditorLayoutTest {
                         undo = { calls += "undo" },
                         redo = { calls += "redo" },
                         save = { calls += "save" },
+                        post = { calls += "post" },
                         tab = { tab = it },
                         compare = { comparing = it },
                         subject = { face = it },
@@ -216,8 +219,14 @@ class EditorLayoutTest {
         val scope = SliderScope(resolve(layer), sliders) { a, _ -> a in layer.values }
         when (tab) {
             EditorTab.COMBO -> ComboPanel(
-                ComboUi(listOf("Phố chiều", "Đêm"), next = true, locked = false, canApplyScene = true),
-                ComboActions({ calls += "apply $it" }, { calls += "delete $it" }, {}, { calls += "next" }, { calls += "scene" }),
+                ComboUi(
+                    listOf("Phố chiều", "Đêm"), next = true, locked = false, canApplyScene = true, parts = ComboPart.entries,
+                    leftOut = listOf("cọ đẩy"), extras = mapOf("Đêm" to listOf("2 vùng")),
+                ),
+                ComboActions(
+                    { calls += "apply $it" }, { calls += "delete $it" }, { n, p -> calls += "save $n $p" }, { calls += "next" }, { calls += "scene" },
+                    { calls += "share $it" }, { calls += "import" },
+                ),
             )
             EditorTab.COLOR -> ColorPanel(
                 scope, ColorUi(library, missing = false, overridden = true, inherited = null, image = image, matching = false),
@@ -427,6 +436,66 @@ class EditorLayoutTest {
     }
 
     @Test
+    fun `hop luu combo chon phan luu kem`() {
+        // Ô nhập chữ nằm trong hộp thoại thì Robolectric không bao giờ thấy màn hình đứng yên, nên thử phần giữa của hộp.
+        var name by mutableStateOf("")
+        var parts by mutableStateOf(setOf(ComboPart.LOCALS, ComboPart.PEOPLE))
+        val ui = ComboUi(listOf("Đêm"), parts = ComboPart.entries, leftOut = listOf("cọ đẩy"))
+        compose.setContent {
+            root = LocalView.current
+            TetherTheme(false) { androidx.compose.material3.Surface { SaveComboForm(ui, name, { name = it }, parts, { parts = it }) } }
+        }
+        compose.onNodeWithText("Không lưu được: cọ đẩy. Chúng gắn với đúng tấm ảnh này.").assertExists()
+        shot("luu-combo")
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Đêm")
+        compose.onNodeWithText("Đã có combo tên này, lưu là thay combo cũ.").assertExists()
+        compose.onNodeWithText("Riêng từng người").performClick()
+        compose.waitForIdle()
+        assertEquals("Đêm", name)
+        assertEquals(setOf(ComboPart.LOCALS), parts)
+    }
+
+    @Test
+    fun `chia se, nhap va xem combo gom gi`() {
+        tab = EditorTab.COMBO
+        show()
+        compose.onNodeWithText("Nhập").performScrollTo().performClick()
+        assertEquals("import", calls.last())
+        compose.onNodeWithText("Chia sẻ").performScrollTo().performClick()
+        compose.onAllNodes(hasText("Đêm") and hasClickAction())[1].performClick()
+        assertEquals("share Đêm", calls.last())
+        compose.onNode(hasText("Đêm") and hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithText("Gồm màu, các thanh chỉnh, 2 vùng.", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `vung hinh khac, phu mau, tu ve`() {
+        tab = EditorTab.ADJUST
+        show()
+        tap("Theo vùng")
+        compose.onNodeWithText("Chữ nhật").performScrollTo().performClick()
+        compose.onNodeWithText("Phủ màu").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Trời").performScrollTo().performClick()
+        assertEquals(205f, masks.single().colorHue)
+        assertEquals(40f, masks.single().color)
+        shot("phu-mau")
+        compose.onNodeWithText("Xoay").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Tự vẽ").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(1, region)
+        compose.onNodeWithText("Tẩy").assertIsNotEnabled()
+        compose.onAllNodes(slider).assertCountEquals(1)
+        shot("tu-ve")
+        tap("Khoanh")
+        compose.onAllNodes(slider).assertCountEquals(0)
+        // Chưa vẽ gì mà bấm Xong thì không để lại vùng rỗng.
+        tap("Xong")
+        compose.waitForIdle()
+        assertEquals(1, masks.size)
+        assertNull(region)
+    }
+
+    @Test
     fun `chinh theo tung mau va theo vung`() {
         tab = EditorTab.ADJUST
         show()
@@ -446,7 +515,7 @@ class EditorLayoutTest {
         assertEquals(0, region)
         compose.onAllNodes(slider).assertCountEquals(1)
         shot("theo-vung")
-        tap("Phía ngoài")
+        compose.onNodeWithText("Phía ngoài").performScrollTo().performClick()
         assertTrue(masks.single().invert)
         compose.onNodeWithText("Xóa vùng").performScrollTo().performClick()
         compose.waitForIdle()
@@ -463,7 +532,7 @@ class EditorLayoutTest {
         compose.onNodeWithText("Mát lạnh").assertDoesNotExist()
         tap("Đen trắng")
         assertEquals("lut Use(id=5)", calls.last())
-        compose.onNodeWithText("Thư viện LUT").performScrollTo().performClick()
+        compose.onNodeWithText("Thêm LUT").performScrollTo().performClick()
         assertEquals("luts", calls.last())
     }
 

@@ -73,6 +73,8 @@ import com.tetherlut.app.ui.editor.ColorUi
 import com.tetherlut.app.ui.editor.ComboActions
 import com.tetherlut.app.ui.editor.ComboPanel
 import com.tetherlut.app.ui.editor.ComboUi
+import com.tetherlut.app.ui.editor.rememberComboFiles
+import com.tetherlut.edit.session.Combos
 import com.tetherlut.app.ui.editor.EditorPanel
 import com.tetherlut.app.ui.editor.HslSection
 import com.tetherlut.app.ui.editor.LabeledSlider
@@ -254,7 +256,11 @@ internal fun FilmPanel(
         FilmTab.COMBO -> {
             val combos by vm.combos.collectAsState()
             Column {
-                ComboPanel(ComboUi(combos.map { it.name }, forPhoto = false), ComboActions(vm::applyCombo, vm::deleteCombo, vm::saveCombo))
+                val files = rememberComboFiles(vm::reloadCombos)
+                ComboPanel(
+                    ComboUi(combos.map { it.name }, forPhoto = false, extras = combos.associate { it.name to Combos.extras(it.layer) }),
+                    ComboActions(vm::applyCombo, vm::deleteCombo, { name, _ -> vm.saveCombo(name) }, share = files.share, import = files.import),
+                )
                 FilmLook.note(film.look)?.let { NoteText(it) }
             }
         }
@@ -274,7 +280,12 @@ private fun ClipPanel(vm: FilmViewModel, film: FilmProject, c: FilmClip, index: 
             1 -> {
                 PillRow { FilmOps.SPEEDS.forEach { s -> Pill(speedLabel(s), selected = s == c.speed) { vm.setSpeed(s) } } }
                 FilmRules.slowNote(c)?.let { NoteText(it, error = true) }
-                NoteText(if (c.speed == 1f) "Đổi tốc độ thì clip này sẽ không có tiếng." else "Clip đổi tốc độ không có tiếng, chỉ nghe nhạc nền.")
+                if (c.hasAudio) {
+                    NoteText(
+                        if (c.speed < 0.5f) "Chậm tới mức này thì tiếng nghe kéo dài, nên tắt tiếng clip và để nhạc nền."
+                        else "Tiếng nhanh chậm theo hình, giọng vẫn giữ cao độ. Không muốn nghe thì tắt tiếng ở mục Cắt.",
+                    )
+                }
             }
             else -> {
                 val sideways = FilmPlacement.slidesSideways(c.width, c.height, film.frame)
@@ -328,7 +339,6 @@ private fun CutSection(vm: FilmViewModel, film: FilmProject, c: FilmClip, index:
         },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
     )
-    val sound = c.hasAudio && c.speed == 1f
     ToolStrip(
         listOf(
             ToolItem(Icons.AutoMirrored.Filled.CallSplit, "Tách đôi", onClick = vm::split),
@@ -337,7 +347,7 @@ private fun CutSection(vm: FilmViewModel, film: FilmProject, c: FilmClip, index:
             ToolItem(
                 if (c.audible) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                 if (!c.hasAudio) "Không tiếng" else if (c.audible) "Có tiếng" else "Đã tắt",
-                enabled = sound, onClick = vm::toggleMute,
+                enabled = c.hasAudio, onClick = vm::toggleMute,
             ),
             ToolItem(Icons.AutoMirrored.Filled.ArrowBack, "Lên trước", enabled = index > 0) { vm.move(-1) },
             ToolItem(Icons.AutoMirrored.Filled.ArrowForward, "Ra sau", enabled = index < film.clips.lastIndex) { vm.move(1) },

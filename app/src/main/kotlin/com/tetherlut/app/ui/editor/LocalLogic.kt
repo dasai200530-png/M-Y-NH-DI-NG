@@ -3,8 +3,13 @@ package com.tetherlut.app.ui.editor
 import com.tetherlut.edit.beauty.Vec2
 import com.tetherlut.edit.effects.LocalKind
 import com.tetherlut.edit.effects.LocalMask
+import com.tetherlut.edit.effects.LocalStroke
+import com.tetherlut.edit.effects.StrokeMode
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /** Tay cầm của một vùng chỉnh cục bộ trên khung xem. */
 enum class LocalHandle { MOVE, RADIUS_X, RADIUS_Y, POINT_A, POINT_B }
@@ -17,32 +22,44 @@ object LocalLogic {
     /** Vị trí màn hình của điểm chuẩn hóa (u, v) của ảnh. */
     fun screen(t: ViewTransform, u: Float, v: Float): Vec2 = t.toScreen(u * t.imageW, v * t.imageH)
 
-    /** Các tay cầm của [m] trên màn hình; vùng không chọn chỉ có tay cầm dời ([LocalHandle.MOVE]). */
-    fun handles(t: ViewTransform, m: LocalMask, selected: Boolean): List<Pair<LocalHandle, Vec2>> = when (m.kind) {
-        LocalKind.RADIAL -> {
-            val c = screen(t, m.ax, m.ay)
-            if (!selected) {
-                listOf(LocalHandle.MOVE to c)
-            } else {
+    /**
+     * Các tay cầm của [m] trên màn hình; vùng không chọn chỉ có tay cầm dời ([LocalHandle.MOVE]). Vùng tự vẽ chưa có nét
+     * nào thì không có tay cầm.
+     */
+    fun handles(t: ViewTransform, m: LocalMask, selected: Boolean): List<Pair<LocalHandle, Vec2>> {
+        val move = when (m.kind) {
+            LocalKind.LINEAR -> screen(t, (m.ax + m.bx) / 2f, (m.ay + m.by) / 2f)
+            LocalKind.DRAWN -> drawnCenter(m)?.let { screen(t, it.x + m.ax, it.y + m.ay) } ?: return emptyList()
+            else -> screen(t, m.ax, m.ay)
+        }
+        val rest = if (!selected) emptyList() else when (m.kind) {
+            LocalKind.RADIAL, LocalKind.RECT, LocalKind.DIAMOND -> {
+                val rx = m.bx * t.imageW * t.scale
+                val ry = m.by * t.imageH * t.scale
+                val (c, s) = axis(m)
                 listOf(
-                    LocalHandle.MOVE to c,
-                    LocalHandle.RADIUS_X to screen(t, m.ax + m.bx, m.ay),
-                    LocalHandle.RADIUS_Y to screen(t, m.ax, m.ay - m.by),
+                    LocalHandle.RADIUS_X to Vec2(move.x + c * rx, move.y + s * rx),
+                    LocalHandle.RADIUS_Y to Vec2(move.x + s * ry, move.y - c * ry),
                 )
             }
+            LocalKind.LINEAR -> listOf(LocalHandle.POINT_A to screen(t, m.ax, m.ay), LocalHandle.POINT_B to screen(t, m.bx, m.by))
+            LocalKind.BAND -> listOf(LocalHandle.POINT_B to screen(t, m.bx, m.by))
+            LocalKind.DRAWN -> emptyList()
         }
-        LocalKind.LINEAR -> {
-            val mid = screen(t, (m.ax + m.bx) / 2f, (m.ay + m.by) / 2f)
-            if (!selected) {
-                listOf(LocalHandle.MOVE to mid)
-            } else {
-                listOf(
-                    LocalHandle.POINT_A to screen(t, m.ax, m.ay),
-                    LocalHandle.POINT_B to screen(t, m.bx, m.by),
-                    LocalHandle.MOVE to mid,
-                )
-            }
-        }
+        return listOf(LocalHandle.MOVE to move) + rest
+    }
+
+    /** cos, sin của góc xoay vùng. */
+    private fun axis(m: LocalMask): Pair<Float, Float> {
+        val a = m.angle * (PI.toFloat() / 180f)
+        return cos(a) to sin(a)
+    }
+
+    /** Giữa khung bao các nét tô và khoanh (chưa kể đoạn dời); null khi chưa vẽ gì. */
+    private fun drawnCenter(m: LocalMask): Vec2? {
+        val pts = m.strokes.filter { it.mode != StrokeMode.ERASE }.flatMap { it.points().toList().chunked(2) }
+        if (pts.isEmpty()) return null
+        return Vec2((pts.minOf { it[0] } + pts.maxOf { it[0] }) / 2f, (pts.minOf { it[1] } + pts.maxOf { it[1] }) / 2f)
     }
 
     /**
@@ -70,13 +87,14 @@ object LocalLogic {
         val dy = (sy - downY) / ph
         return when (h) {
             LocalHandle.MOVE -> start.moved(dx, dy)
-            LocalHandle.RADIUS_X -> {
-                val c = screen(t, start.ax, start.ay)
-                start.copy(bx = abs(sx - c.x) / pw).clamped()
-            }
-            LocalHandle.RADIUS_Y -> {
-                val c = screen(t, start.ax, start.ay)
-                start.copy(by = abs(sy - c.y) / ph).clamped()
+            LocalHandle.RADIUS_X, LocalHandle.RADIUS_Y -> {
+                val o = screen(t, start.ax, start.ay)
+                val (c, s) = axis(start)
+                if (h == LocalHandle.RADIUS_X) {
+                    start.copy(bx = abs(c * (sx - o.x) + s * (sy - o.y)) / pw).clamped()
+                } else {
+                    start.copy(by = abs(c * (sy - o.y) - s * (sx - o.x)) / ph).clamped()
+                }
             }
             LocalHandle.POINT_A -> start.copy(ax = start.ax + dx, ay = start.ay + dy).clamped()
             LocalHandle.POINT_B -> start.copy(bx = start.bx + dx, by = start.by + dy).clamped()
@@ -84,6 +102,24 @@ object LocalLogic {
     }
 
     /** Nhãn ngắn của vùng thứ [index] (0-based). */
-    fun label(m: LocalMask, index: Int): String =
-        (if (m.kind == LocalKind.RADIAL) "Tròn " else "Dải ") + (index + 1)
+    fun label(m: LocalMask, index: Int): String = "${name(m.kind)} ${index + 1}"
+
+    private fun name(k: LocalKind) = when (k) {
+        LocalKind.RADIAL -> "Tròn"
+        LocalKind.LINEAR -> "Dải"
+        LocalKind.RECT -> "Chữ nhật"
+        LocalKind.DIAMOND -> "Thoi"
+        LocalKind.BAND -> "Vệt"
+        LocalKind.DRAWN -> "Vẽ"
+    }
+
+    /**
+     * Nét vừa vẽ thành nét của vùng: [pts] theo điểm ảnh của ảnh [w] x [h], [r] = bán kính cọ (điểm ảnh). Vùng đã dời thì
+     * trừ đoạn dời, để nét nằm đúng dưới ngón tay. Khoanh một chấm không thành vùng.
+     */
+    fun stroke(m: LocalMask, mode: StrokeMode, pts: List<Vec2>, r: Float, w: Int, h: Int): LocalStroke? {
+        if (w <= 0 || h <= 0 || (mode == StrokeMode.FILL && pts.size < 3)) return null
+        val uv = FloatArray(2 * pts.size) { if (it % 2 == 0) pts[it / 2].x / w - m.ax else pts[it / 2].y / h - m.ay }
+        return LocalStroke.of(mode, r / maxOf(w, h), uv)
+    }
 }

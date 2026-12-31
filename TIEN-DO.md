@@ -62,7 +62,7 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Xóa vật thể: vùng vá nở thêm vài điểm ảnh để không sót viền mờ quanh vật; gợi ý dùng AI cho vật lớn.
 - **Combo (bộ chỉnh lưu sẵn)**:
   - Màn sửa ảnh có hàng Combo trên các tab: chạm một combo là áp cho ảnh (LUT + mọi thanh chung), vẫn kéo thanh chỉnh tay tiếp được; hoàn tác được.
-  - "Lưu combo" lưu đúng chỉnh đang thấy trên ảnh; giữ lâu một combo để xóa. Chỉnh riêng từng mặt, nét đẩy, vùng xóa không vào combo.
+  - "Lưu combo" lưu đúng chỉnh đang thấy trên ảnh; giữ lâu một combo để chia sẻ hoặc xóa. Phần nào vào combo: xem Đợt 8.
   - Sửa → Combo → "Cho ảnh sau": ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi (xem Đợt 2).
   - "Công thức" cũ đổi tên thành "Combo cả buổi" (áp cho mọi ảnh của buổi), dùng chung kho combo.
 - **Chấm mụn**: Làm đẹp → Công cụ → Chấm mụn. Chạm lên nốt mụn hoặc vết thâm, nhấc tay là vá ngay bằng bộ vá của Xóa vật thể (vùng nhỏ nên nhanh và tự nhiên). Vào công cụ là cọ tự nhỏ lại, thoát ra thì trả cỡ cọ cũ.
@@ -71,7 +71,7 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
 - **HSL chỉnh từng màu**: tab Chỉnh, mục "Từng màu" với 8 chấm màu (Đỏ, Cam, Vàng, Xanh lá, Xanh ngọc, Xanh dương, Tím, Hồng). Mỗi màu có Sắc độ (xoay màu tối đa 30°), Bão hòa và Độ sáng. Các dải màu chuyển mềm sang nhau, màu xám và trắng không bị ảnh hưởng. Chấm có dấu trắng là màu đã chỉnh; "Đặt lại HSL" bỏ hết trong một bước hoàn tác. Lưu vào combo và áp cho cả cảnh như các thanh khác.
 - **Trắng răng, sáng mắt**: thẻ Làm đẹp → mục Mặt, chỉnh chung hoặc riêng từng mặt. Trắng răng chỉ tác động trong viền môi trong và chỉ lên điểm sáng không đỏ (răng), nên môi, lợi và khoảng tối trong miệng giữ nguyên: bớt vàng, bớt bão hòa, sáng nhẹ. Sáng mắt: lòng trắng sáng hơn, bớt tia đỏ; mống mắt đậm màu và trong hơn. Mặt nạ vẽ từ điểm mốc khuôn mặt, đi theo các phép bóp mặt.
 - **Rõ nét, Khử mờ**: thẻ Thêm → "Chi tiết". Rõ nét (−100..100) tăng hoặc giảm tương phản vùng so với độ sáng trung bình xung quanh, mạnh ở vùng trung tính, nhẹ ở vùng rất sáng và rất tối để không cháy. Khử mờ dương lấy đi lớp sương theo kênh tối (dark channel), nền trắng giữ trắng; âm phủ một lớp sương xám nhẹ. Hai thanh này không bị nhóm hiệu ứng sẵn xóa đi.
-- **Chỉnh theo vùng**: tab Chỉnh → "Theo vùng". Thêm tối đa 4 vùng, mỗi vùng là vùng tròn (elip, có viền mềm) hoặc vùng dải (chuyển dần từ chấm A tới chấm B). Mỗi vùng có Phơi sáng, Tương phản, Bão hòa, Nhiệt độ và công tắc "Chỉnh phía ngoài". Kéo chấm giữa để dời, chấm viền hoặc hai chấm đầu dải để đổi cỡ; ảnh xem trước đổi ngay khi kéo, thả tay mới ghi lịch sử (hoàn tác được). Vùng là của riêng tấm ảnh, không bị "Áp cho cả cảnh" hay combo xóa; khung cắt cũng được giữ khi áp cho cả cảnh.
+- **Chỉnh theo vùng**: tab Chỉnh → "Theo vùng". Thêm tối đa 4 vùng, mỗi vùng là vùng tròn (elip, có viền mềm) hoặc vùng dải (chuyển dần từ chấm A tới chấm B). Mỗi vùng có Phơi sáng, Tương phản, Bão hòa, Nhiệt độ và công tắc "Chỉnh phía ngoài". Kéo chấm giữa để dời, chấm viền hoặc hai chấm đầu dải để đổi cỡ; ảnh xem trước đổi ngay khi kéo, thả tay mới ghi lịch sử (hoàn tác được). Vùng tự đặt là của riêng tấm ảnh, không bị "Áp cho cả cảnh" hay combo xóa; thêm hình và màu ở Đợt 8; khung cắt cũng được giữ khi áp cho cả cảnh.
 
 - **Đợt 1, làm đẹp hết nhòe** (24/12/2026, thiết kế: `docs/superpowers/specs/2026-12-24-lam-dep-het-nhoe-design.md`):
   - Bóp mặt, kéo dáng, cọ đẩy lấy mẫu ảnh bằng Catmull-Rom thay cho bilinear.
@@ -139,7 +139,7 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
 
 - **Đợt 7, phim từ clip** (31/12/2026):
   - Mở bằng Chụp → ⋮ → "Phim từ clip", hoặc nút "Phim" ở màn Ảnh. Nhập clip từ Thư viện hoặc Thẻ nhớ (đầu đọc thẻ cắm vào điện thoại).
-  - Cắt ghép: kéo hai đầu, tách đôi, bỏ trước, bỏ sau, đổi thứ tự, tắt tiếng, xóa, hoàn tác. Tốc độ 0,25x đến 2x (clip đổi tốc độ thì không có tiếng).
+  - Cắt ghép: kéo hai đầu, tách đôi, bỏ trước, bỏ sau, đổi thứ tự, tắt tiếng, xóa, hoàn tác. Tốc độ 0,25x đến 2x.
   - Màu, Chỉnh, Combo: dùng chung LUT và combo với ảnh, áp cho cả phim. Có Trước / Sau và phát thử.
   - Nhạc: bài có sẵn hoặc tệp của bạn, chỉnh độ to nhạc và tiếng clip; nhạc ngắn thì tự phát lại, cuối phim nhỏ dần.
   - Khung 9:16, 4:5, 1:1, 16:9; "Đầy khung" (kéo để giữ người trong hình) hoặc "Nền mờ"; in logo.
@@ -153,6 +153,18 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Hình đứng: dừng tay khoảng nửa giây thì hiện bản đã làm đẹp. Phát thử: mặt nạ đo trên luồng riêng nên có thể trễ hơn hình một chút. Video tạo ra thì khung nào cũng đo xong mới vẽ.
   - Giới hạn: áp cho mọi người trong khung; tạo video lâu hơn hẳn (chưa đo trên điện thoại); mặt rất nhỏ hoặc nghiêng hẳn thì chỉ mịn theo vùng da, không có trắng răng, sáng mắt; vật màu giống da nằm sát người có thể bị dính.
   - Đã kiểm: mặt nạ trên chuỗi khung giả lập, shader bằng WebGL với hình vẽ. Chưa chạy trên điện thoại thật.
+
+- **Đợt 8, combo đủ, vùng, LUT, đăng mạng xã hội** (31/12/2026):
+  - **Combo**: lưu thêm vùng chỉnh, chỉnh riêng từng mặt từng người và khung cắt. Hộp Lưu combo có ô chọn từng phần; khung cắt để tắt sẵn. Chưa vào combo được: cọ đẩy, cọ phục hồi, chấm mụn, xóa vật, vì chúng nằm đúng vào điểm ảnh của một tấm.
+  - **Chia sẻ combo**: xuất một tệp gồm thông số và LUT đi kèm, người nhận mở bằng TetherLUT hoặc bấm Nhập combo. LUT trùng nội dung thì không nhập hai lần.
+  - **Sửa lỗi**: sửa vùng trên ảnh đã lưu mà không báo cần lưu lại.
+  - **Chỉnh theo vùng**: sáu loại (tròn, dải, chữ nhật, thoi, dải giữa, tự vẽ); xoay được; thêm Lục/Hồng, Sắc độ, Phủ màu. Tự vẽ có tô, khoanh vùng, tẩy. Tối đa 4 vùng mỗi ảnh, 80 nét mỗi vùng. Không áp cho video.
+  - **28 LUT kiểu Fuji, Leica, Canon** chia nhóm Thiên nhiên, Chân dung nữ, Chân dung nam, Phố, Đêm trong nhà, Đồ ăn tiệc cưới, Đen trắng. Tự làm theo mô tả công khai của hãng, không phải LUT chính hãng.
+  - **Thêm LUT**: hướng dẫn trong app (thẻ Màu → Thêm LUT → Lấy LUT ở đâu?); mở thẳng tệp .cube, .zip từ trình duyệt, Zalo, app Tệp.
+  - **Bắt chước màu từ ảnh mẫu** làm lại: khớp độ sáng, ám màu theo vùng tối giữa sáng và từng dải màu, giữ màu da. Sai số trung bình với cặp ảnh khác cảnh 6,5 thay vì 17,2 của cách cũ.
+  - **Đăng**: nút Đăng ở màn Sửa, màn Gửi, màn Video và Phim; mở Facebook, Instagram, TikTok, Zalo, Threads, Messenger, YouTube với tệp có sẵn, chú thích chép sẵn để dán. App không đăng thay, không giữ tài khoản.
+  - **Tiếng của clip tua nhanh, quay chậm** được giữ và giữ đúng cao độ.
+  - Đã kiểm: shader vùng bằng WebGL2, lệch tối đa 1/255 so với CPU; tiếng chạy qua Transformer thật trong test. Chưa chạy trên điện thoại thật.
 
 ## Thanh dưới mở đâu
 
@@ -168,7 +180,7 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-Đã xong Đợt 1 đến 7. Còn chờ thử trên điện thoại và máy ảnh thật (mục Cách thử bên dưới). Chưa có việc nào khác để dành.
+Đã xong Đợt 1 đến 8. Còn chờ thử trên điện thoại và máy ảnh thật (mục Cách thử bên dưới). Chưa có việc nào khác để dành.
 
 ## Lấy APK
 
@@ -178,6 +190,16 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
 
 ## Cách thử
+
+### Đợt 8
+- [ ] Vẽ một vùng, chỉnh màu, Lưu combo, áp cho ảnh khác: vùng có sang không, nằm đúng chỗ không.
+- [ ] Chia sẻ combo qua Zalo sang máy thứ hai có TetherLUT, mở tệp: combo và LUT đi kèm có đủ không.
+- [ ] Màn Sửa → nút Đăng → lần lượt Facebook, Instagram, TikTok: app nào mở ra có sẵn ảnh, app nào không. Dán chú thích.
+- [ ] Đăng một video từ Phim từ clip lên TikTok và YouTube.
+- [ ] Tải một tệp .cube bằng Chrome, bấm mở: có TetherLUT trong danh sách không.
+- [ ] Clip 2x và 0,5x: nghe có tiếng, giọng không bị méo cao thấp.
+- [ ] LUT Chân dung nữ, Chân dung nam trên ảnh người thật: ghi lại LUT nào da bị vàng hay hồng quá.
+- [ ] Cài đặt → tự kiểm GPU: hai dòng "chỉnh theo vùng" đều đạt.
 
 ### Làm đẹp cho video
 - [ ] Clip có người nói, quay đầu, đưa tay lên mặt. Chỉnh → Làm đẹp → Mịn da 40, tạo video: da có nhấp nháy không, viền tóc và tay có quầng không, vân da còn không.

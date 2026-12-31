@@ -323,6 +323,8 @@ class FilmViewModel(
         }
     }
 
+    fun reloadCombos() = refreshCombos()
+
     fun applyCombo(name: String) {
         val r = _combos.value.firstOrNull { it.name == name } ?: return
         look("combo") { r.layer }

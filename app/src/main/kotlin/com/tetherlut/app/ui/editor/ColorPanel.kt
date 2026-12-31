@@ -8,8 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -86,8 +86,8 @@ fun ColorPanel(
                 searching = !searching
                 if (!searching) query = "" // Đóng ô tìm thì hiện lại đủ LUT.
             }
+            Pill(stringResource(R.string.btn_lut_library), icon = Icons.Filled.Add, onClick = onOpenLuts)
             if (onMatch != null) ColorMatchPill(ui.matching, onMatch)
-            Pill(stringResource(R.string.btn_lut_library), icon = Icons.Filled.PhotoLibrary, onClick = onOpenLuts)
         }
     }
 }

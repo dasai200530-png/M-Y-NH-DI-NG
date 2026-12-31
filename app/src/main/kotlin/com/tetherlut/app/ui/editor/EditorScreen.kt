@@ -57,12 +57,18 @@ import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.beauty.InpaintMask
 import com.tetherlut.app.render.PreviewRenderer
 import com.tetherlut.app.render.RenderInput
+import com.tetherlut.app.ui.share.PostMedia
+import com.tetherlut.app.ui.share.SocialPostSheet
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.beauty.BeautyPlanner
 import com.tetherlut.edit.crop.CropAspect
 import com.tetherlut.edit.crop.CropMath
 import com.tetherlut.edit.crop.PhotoCrop
+import com.tetherlut.edit.effects.LocalKind
+import com.tetherlut.edit.effects.LocalMath
+import com.tetherlut.edit.session.ComboPart
+import com.tetherlut.edit.session.Combos
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.NextMode
 import com.tetherlut.edit.session.NextPhoto
@@ -98,6 +104,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     val cropping = tab == EditorTab.CROP
     // Vùng đang chọn (thẻ Chỉnh, "Theo vùng") là của từng ảnh.
     var localSelected by rememberSaveable(photoId) { mutableStateOf<Int?>(null) }
+    val localDraw = remember { LocalDraw() }
     val localEditing = tab == EditorTab.ADJUST && editingPhoto && adjustSection(picks, true) == AdjustSection.LOCAL
     // Khung cắt đang kéo (chưa ghi): theo ảnh đang sửa, về đúng khung đã lưu khi đổi ảnh hoặc hoàn tác.
     var cropDraft by remember(photoId, params?.crop) { mutableStateOf(params?.crop ?: PhotoCrop()) }
@@ -119,6 +126,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     LaunchedEffect(photoId) {
         tools.exit()
         tools.legEditing = false
+        localDraw.on = false
         compare(false)
     }
     // Vừa chỉnh gì hoặc đổi thẻ thì về ảnh đang sửa, để không kéo thanh mà thấy ảnh gốc đứng yên.
@@ -132,24 +140,37 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
             tools.legEditing = false
         }
     }
+    DisposableEffect(localEditing) {
+        onDispose {
+            if (localDraw.on) tools.exit()
+            localDraw.on = false
+        }
+    }
     DisposableEffect(bodyOpen) {
         if (bodyOpen) vm.setBodiesSectionOpen(true)
         onDispose { if (bodyOpen) vm.setBodiesSectionOpen(false) }
     }
 
+    var toPost by remember { mutableStateOf(false) }
+    var posting by remember { mutableStateOf<PostMedia?>(null) }
+    LaunchedEffect(vm) { vm.toPost.collect { posting = PostMedia(listOf(it)) } }
+    posting?.let { SocialPostSheet(app, it) { posting = null } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            vm.save()
+            if (toPost) vm.post() else vm.save()
         } else {
             app.log("UI: không được cấp quyền ghi bộ nhớ để lưu ảnh")
             Toast.makeText(context, R.string.save_permission_denied, Toast.LENGTH_LONG).show()
         }
     }
-    val onSave = {
+    val saveThen = { post: Boolean ->
+        toPost = post
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
             permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else if (post) {
+            vm.post()
         } else {
             vm.save()
         }
@@ -181,7 +202,8 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
         back = onBack,
         undo = vm::undo,
         redo = vm::redo,
-        save = onSave,
+        save = { saveThen(false) },
+        post = { saveThen(true) },
         tab = { tabName = it.name },
         compare = compare,
         subject = { if (section == BeautySection.BODY) vm.selectPerson(it) else vm.selectFace(it) },
@@ -208,7 +230,14 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                         CenterMessage(stringResource(R.string.preview_gles3_missing))
                     }
                     val full = image?.full
-                    if (localEditing && full != null && p != null && tools.tool == null && !comparing) {
+                    val drawing = localSelected?.takeIf { localDraw.on }?.let { i -> p?.locals?.getOrNull(i) }?.takeIf { it.kind == LocalKind.DRAWN }
+                    if (localEditing && full != null && drawing != null && !comparing) {
+                        LocalDrawOverlay(tools, localDraw, full.width, full.height, drawing) { stroke ->
+                            if (drawing.strokes.size < LocalMath.MAX_STROKES) {
+                                vm.commitLocal(checkNotNull(localSelected), drawing.copy(strokes = drawing.strokes + stroke))
+                            }
+                        }
+                    } else if (localEditing && full != null && p != null && tools.tool == null && !comparing) {
                         LocalOverlay(
                             full.width, full.height, tools.zoom, tools.panX, tools.panY,
                             p.locals, localSelected,
@@ -253,6 +282,8 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                             LocalPanel(
                                 vm, p.locals, localSelected, aspect, picks["local.item"], { picks["local.item"] = it },
                                 onSelect = { localSelected = it },
+                                draw = localDraw,
+                                onDrawDone = tools::exit,
                             )
                         }
                         EditorTab.BEAUTY -> {
@@ -306,15 +337,24 @@ private fun pick(count: Int, selected: Int?, label: @Composable (Int) -> String)
 private fun ComboTab(vm: EditorViewModel, s: Session, photoId: String) {
     val combos by vm.combos.collectAsState()
     LaunchedEffect(Unit) { vm.refreshCombos() }
+    val (parts, leftOut) = remember(s, photoId) {
+        runCatching { Combos.partsOf(s, photoId) to Combos.leftOut(s, photoId) }.getOrDefault(emptyList<ComboPart>() to emptyList())
+    }
+    val files = rememberComboFiles(vm::refreshCombos)
     val next = NextPhoto.mode(s) == NextMode.LIKE_PHOTO && NextPhoto.sourceId(s) == photoId
     ComboPanel(
-        ComboUi(combos.map { it.name }, next, s.lutLocked, s.photos[photoId]?.let(EditorLogic::hasSceneEdit) == true),
+        ComboUi(
+            combos.map { it.name }, next, s.lutLocked, s.photos[photoId]?.let(EditorLogic::hasSceneEdit) == true,
+            parts = parts, leftOut = leftOut, extras = combos.associate { it.name to Combos.extras(it.layer) },
+        ),
         ComboActions(
             apply = { name -> combos.firstOrNull { it.name == name }?.let(vm::applyCombo) },
             delete = vm::deleteCombo,
             save = vm::saveCombo,
             next = { if (next) vm.nextOriginal() else vm.useForNext() },
             scene = vm::applyToScene,
+            share = files.share,
+            import = files.import,
         ),
     )
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -21,16 +22,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +41,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -75,6 +80,8 @@ fun ClientPickScreen(
 
     LaunchedEffect(Unit) { vm.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     LaunchedEffect(Unit) { vm.created.collect { onCreated(vm.sessionId, it) } }
+    var posting by remember { mutableStateOf<PostMedia?>(null) }
+    posting?.let { SocialPostSheet(app, it) { posting = null } }
     val pickableKeys = session?.let { ClientPickLogic.pickable(it) }.orEmpty()
     LaunchedEffect(pickableKeys) { vm.selectAllIfUntouched(pickableKeys) }
 
@@ -130,6 +137,7 @@ fun ClientPickScreen(
                         onClick = { SendIntents.sendFiles(context, app, files, ClientPickLogic.ZALO_PACKAGE) },
                         enabled = files.isNotEmpty() && !creating,
                         modifier = Modifier.weight(1f).height(52.dp),
+                        contentPadding = ButtonDefaults.TextButtonContentPadding,
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
                         Text(" Zalo", maxLines = 1)
@@ -138,13 +146,24 @@ fun ClientPickScreen(
                         onClick = { SendIntents.sendFiles(context, app, files, null) },
                         enabled = files.isNotEmpty() && !creating,
                         modifier = Modifier.weight(1f).height(52.dp),
+                        contentPadding = ButtonDefaults.TextButtonContentPadding,
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = null)
                         Text(" Gửi gần", maxLines = 1)
                     }
+                    OutlinedButton(
+                        onClick = { posting = PostMedia(files) },
+                        enabled = files.isNotEmpty() && !creating,
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        contentPadding = ButtonDefaults.TextButtonContentPadding,
+                    ) {
+                        Icon(Icons.Filled.Campaign, contentDescription = null)
+                        Text(" Đăng", maxLines = 1)
+                    }
                 }
                 Text(
-                    "Zalo và Gửi gần gửi thẳng file gốc, không cần mạng cho Drive. Trong Zalo chọn gửi dạng File để giữ ảnh HD.",
+                    "Zalo và Gửi gần gửi thẳng file gốc, không cần mạng cho Drive. Trong Zalo chọn gửi dạng File để giữ ảnh HD. " +
+                        "Đăng mở Facebook, Instagram, TikTok… với ảnh có sẵn.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

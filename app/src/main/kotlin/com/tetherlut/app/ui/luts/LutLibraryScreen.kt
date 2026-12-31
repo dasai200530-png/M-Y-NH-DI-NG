@@ -11,6 +11,8 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
@@ -313,6 +316,7 @@ fun LutLibraryScreen(onBack: () -> Unit, vm: LutLibraryViewModel = viewModel()) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LutsTab(
     vm: LutLibraryViewModel,
@@ -326,13 +330,18 @@ private fun LutsTab(
     var renaming by remember { mutableStateOf<LutEntry?>(null) }
     var moving by remember { mutableStateOf<LutEntry?>(null) }
     var deleting by remember { mutableStateOf<LutEntry?>(null) }
+    var guide by rememberSaveable { mutableStateOf(false) }
     val entries = remember(snapshot, selectedGroup, query) { EditorLogic.stripEntries(snapshot.entries, selectedGroup, query) }
     val groupName = snapshot.groups.associate { it.id to it.name }
 
     Column(Modifier.fillMaxSize()) {
-        Button(enabled = !importing, onClick = onImport, modifier = Modifier.padding(12.dp)) {
-            Text(stringResource(if (importing) R.string.importing_luts else R.string.btn_import_luts))
+        FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = !importing, onClick = onImport) {
+                Text(stringResource(if (importing) R.string.importing_luts else R.string.btn_import_luts))
+            }
+            OutlinedButton(onClick = { guide = true }) { Text("Lấy LUT ở đâu?") }
         }
+        if (guide) LutGuideDialog(onDismiss = { guide = false }, onPick = onImport)
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 FilterChip(selected = selectedGroup == null, onClick = { onGroup(null) }, label = { Text(stringResource(R.string.lut_all_groups)) })

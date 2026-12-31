@@ -68,6 +68,9 @@ import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.inpaint.PatchStore
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.store.RecipeStore
+import com.tetherlut.edit.store.SharedFileException
+import com.tetherlut.app.share.IncomingFile
+import com.tetherlut.app.share.SharedFiles
 import com.tetherlut.edit.store.SessionStore
 import com.tetherlut.edit.store.SettingsStore
 import com.tetherlut.app.logo.LogoStore
@@ -148,6 +151,19 @@ class TetherApp : Application() {
      */
     private val _messages = Channel<String>(capacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: Flow<String> = _messages.receiveAsFlow()
+
+    /** Tệp combo hay LUT mở từ app khác (Zalo, trình duyệt, Tệp), chờ người dùng đồng ý. */
+    val incoming = MutableStateFlow<IncomingFile?>(null)
+
+    fun openFile(uri: android.net.Uri) {
+        scope.launch {
+            try {
+                incoming.value = SharedFiles.open(this@TetherApp, uri)
+            } catch (e: SharedFileException) {
+                showMessage(e.messageVi)
+            }
+        }
+    }
 
     fun showMessage(text: String) {
         _messages.trySend(text)

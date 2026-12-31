@@ -49,6 +49,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +75,8 @@ import com.tetherlut.app.ui.editor.PanelPicks
 import com.tetherlut.app.ui.editor.TabsRow
 import com.tetherlut.app.ui.editor.TopRow
 import com.tetherlut.app.ui.share.ClientPickLogic
+import com.tetherlut.app.ui.share.PostMedia
+import com.tetherlut.app.ui.share.SocialPostSheet
 import com.tetherlut.app.ui.video.StatusSection
 import com.tetherlut.app.ui.video.openInCapCut
 import com.tetherlut.app.ui.video.openVideo
@@ -240,6 +244,8 @@ private fun Status(app: TetherApp, vm: FilmViewModel, state: VideoState) {
     val creatingShare by vm.creatingShare.collectAsState()
     val online by app.network.online.collectAsState()
     val signedIn by app.driveAuth.signedIn.collectAsState()
+    var posting by remember { mutableStateOf<PostMedia?>(null) }
+    posting?.let { SocialPostSheet(app, it) { posting = null } }
     Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         StatusSection(
             state = state,
@@ -251,6 +257,7 @@ private fun Status(app: TetherApp, vm: FilmViewModel, state: VideoState) {
             onQr = { vm.createShare(it.id) },
             onAck = vm::acknowledge,
             onCapCut = { openInCapCut(context, it) },
+            onPost = { posting = PostMedia(listOf(it.saved.uri), video = true) },
         )
     }
 }

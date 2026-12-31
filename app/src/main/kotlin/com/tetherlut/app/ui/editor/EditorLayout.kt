@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.FaceRetouchingNatural
@@ -100,6 +101,7 @@ class EditorActions(
     val undo: () -> Unit = {},
     val redo: () -> Unit = {},
     val save: () -> Unit = {},
+    val post: () -> Unit = {},
     val tab: (EditorTab) -> Unit = {},
     val compare: (Boolean) -> Unit = {},
     val subject: (Int?) -> Unit = {},
@@ -149,7 +151,7 @@ fun EditorLayout(
 
 @Composable
 private fun TopRow(ui: EditorUi, actions: EditorActions) =
-    TopRow(ui.title, ui.history, ui.saveLabel, ui.canSave, actions.back, actions.undo, actions.redo, actions.save)
+    TopRow(ui.title, ui.history, ui.saveLabel, ui.canSave, actions.back, actions.undo, actions.redo, actions.save, actions.post)
 
 @Composable
 internal fun TopRow(
@@ -161,6 +163,8 @@ internal fun TopRow(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onSave: () -> Unit,
+    /** null = màn này không có nút Đăng ở trên. */
+    onPost: (() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại") }
@@ -175,6 +179,7 @@ internal fun TopRow(
         val h = history ?: return@Row
         IconButton(enabled = h.canUndo, onClick = onUndo) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Hoàn tác") }
         IconButton(enabled = h.canRedo, onClick = onRedo) { Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Làm lại") }
+        if (onPost != null) IconButton(enabled = canSave, onClick = onPost) { Icon(Icons.Filled.Campaign, contentDescription = "Đăng") }
         Button(
             onClick = onSave,
             enabled = canSave,

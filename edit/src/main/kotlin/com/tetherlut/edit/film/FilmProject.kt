@@ -48,8 +48,8 @@ data class FilmClip(
     /** Độ dài khi phát (đã tính tốc độ). */
     val playMs: Long get() = (cutMs / speed.toDouble()).roundToLong()
 
-    /** Tiếng gốc có vào phim: đổi tốc độ thì bỏ tiếng, vì tiếng nhanh/chậm nghe méo. */
-    val audible: Boolean get() = hasAudio && !muted && speed == 1f
+    /** Tiếng gốc có vào phim. Đổi tốc độ thì tiếng nhanh chậm theo hình mà vẫn giữ cao độ. */
+    val audible: Boolean get() = hasAudio && !muted
 }
 
 /** Nhạc nền: bài có sẵn ([track]) hoặc tệp người dùng nạp ([file], tên tệp trong thư mục phim). */

@@ -58,6 +58,7 @@ import com.tetherlut.edit.resolve
 import com.tetherlut.edit.crop.PhotoCrop
 import com.tetherlut.edit.effects.LocalMask
 import com.tetherlut.edit.effects.LocalMath
+import com.tetherlut.edit.session.ComboPart
 import com.tetherlut.edit.session.Combos
 import com.tetherlut.edit.session.NextPhoto
 import com.tetherlut.edit.store.Recipe
@@ -915,7 +916,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         edit("cắt ảnh ${crop.key}") { it.copy(crop = crop.takeUnless { c -> c.isIdentity }) }
     }
 
-    // --- Chỉnh cục bộ (vùng tròn, vùng dải; chỉ ở bậc ảnh) ---
+    // --- Chỉnh cục bộ (hình có sẵn hoặc tự vẽ; chỉ ở bậc ảnh) ---
 
     /** Kéo tay cầm hoặc thanh của vùng [index]: chỉ xem trước (lớp tạm), chưa ghi lịch sử. */
     override fun dragLocal(index: Int, mask: LocalMask) {
@@ -923,8 +924,10 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val s = session.value ?: return
         val pid = _photoId.value
         val base = transient.value ?: runCatching { EditorLogic.layerOf(s, target, pid) }.getOrNull() ?: return
-        if (index !in base.locals.indices) return
-        transient.value = base.copy(locals = base.locals.toMutableList().also { it[index] = mask.clamped() })
+        // Vùng đang thấy có thể là của combo cả buổi, không nằm trong lớp của ảnh.
+        val now = base.locals.ifEmpty { runCatching { SessionOps.resolvedParams(s, pid).locals }.getOrDefault(emptyList()) }
+        if (index !in now.indices) return
+        transient.value = base.copy(locals = now.toMutableList().also { it[index] = mask.clamped() })
     }
 
     /** Thả tay: ghi vùng [index] một lần vào lịch sử. */
@@ -947,7 +950,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         app.log("UI: sửa PHOTO $what ảnh $pid")
         viewModelScope.launch(safe) {
             try {
-                repo.update(sessionId) { SessionOps.edit(it, EditTarget.PHOTO, pid) { l -> l.copy(locals = f(l.locals)) } }
+                repo.update(sessionId) { SessionOps.editLocals(it, pid, f) }
             } finally {
                 transient.compareAndSet(layer, null)
             }
@@ -970,18 +973,18 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     /** Lưu chỉnh đang thấy trên ảnh thành combo tên [name] (trùng tên thì ghi đè). */
-    fun saveCombo(name: String) {
+    fun saveCombo(name: String, parts: Set<ComboPart>) {
         val pid = _photoId.value
         val flushed = persist(edits.flush())
         app.scope.launch(safe + Dispatchers.IO) {
             flushed?.join()
             val s = repo.observe(sessionId).value ?: return@launch
             try {
-                app.recipes.save(Recipe(name, Combos.capture(s, pid)))
-                _messages.tryEmit(app.getString(R.string.recipe_saved, name))
+                app.recipes.save(Recipe(name, Combos.capture(s, pid, parts)))
+                app.showMessage(app.getString(R.string.recipe_saved, name))
             } catch (e: Exception) {
                 app.log("Lưu combo lỗi: ${e::class.java.simpleName}")
-                _messages.tryEmit(app.getString(R.string.action_failed))
+                app.showMessage(app.getString(R.string.action_failed))
             }
             refreshCombos()
         }
@@ -1307,6 +1310,22 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         if (pid in PhotoSaving.savingIds.value) return
         val write = persist(edits.flush())
         PhotoSaving.save(app, sessionId, pid) { write?.join() }
+    }
+
+    private val _toPost = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** Địa chỉ tệp đã lưu của ảnh vừa bấm Đăng. */
+    val toPost: SharedFlow<String> = _toPost.asSharedFlow()
+
+    /** Đăng ảnh đang sửa: bản đã lưu còn đúng chỉnh hiện tại thì dùng luôn, không thì lưu trước. */
+    fun post() {
+        val pid = _photoId.value
+        val write = persist(edits.flush())
+        app.log("UI: đăng ảnh $pid")
+        viewModelScope.launch(safe) {
+            write?.join()
+            PhotoSaving.fresh(app, sessionId, pid)?.let { _toPost.emit(it) }
+        }
     }
 
     /** Ảnh thu nhỏ của ảnh đang sửa qua LUT [entry] (null = "Gốc"); cache trong bộ nhớ. */

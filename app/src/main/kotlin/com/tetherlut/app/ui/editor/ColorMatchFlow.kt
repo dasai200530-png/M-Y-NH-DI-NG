@@ -3,7 +3,7 @@ package com.tetherlut.app.ui.editor
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.LutRef
-import com.tetherlut.edit.colormatch.ColorTransfer
+import com.tetherlut.edit.colormatch.ColorMatch
 import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutLibrary
 import java.time.LocalDateTime
@@ -24,8 +24,8 @@ sealed interface ColorMatchResult {
 fun EditLayer.withMatchedLut(id: String): EditLayer = withLut(LutRef.Use(id)).with(Adjust.LUT_STRENGTH, 100f)
 
 /**
- * Điều phối "bắt chước màu": thống kê Lab của ảnh mẫu và ảnh đang sửa, nướng LUT `.cube`, nhập vào nhóm
- * [ColorTransfer.GROUP_NAME] rồi áp lên ảnh qua [apply]. Mọi phụ thuộc Android được tiêm vào nên chạy được trên JVM.
+ * Điều phối "bắt chước màu": đo kiểu màu của ảnh mẫu và ảnh đang sửa, nướng LUT `.cube`, nhập vào nhóm
+ * [ColorMatch.GROUP_NAME] rồi áp lên ảnh qua [apply]. Mọi phụ thuộc Android được tiêm vào nên chạy được trên JVM.
  * [decodeCurrent] giải mã ảnh gốc đang sửa (đã xoay), cạnh dài 512, ra mảng ARGB; [library] trả thư viện LUT.
  */
 class ColorMatchFlow(
@@ -59,11 +59,11 @@ class ColorMatchFlow(
         }
         val entry = try {
             val bytes = withContext(Dispatchers.Default) {
-                val lut = ColorTransfer.bake(ColorTransfer.stats(current), ColorTransfer.stats(reference), title)
+                val lut = ColorMatch.bake(ColorMatch.profile(current), ColorMatch.profile(reference), title)
                 lut.toCubeText().toByteArray(Charsets.UTF_8)
             }
             val lib = library()
-            val group = lib.groupByName(ColorTransfer.GROUP_NAME) ?: lib.createGroup(ColorTransfer.GROUP_NAME)
+            val group = lib.groupByName(ColorMatch.GROUP_NAME) ?: lib.createGroup(ColorMatch.GROUP_NAME)
             lib.importCube("$title.cube", bytes, group.id)
         } catch (e: CancellationException) {
             throw e
