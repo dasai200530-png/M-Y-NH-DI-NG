@@ -54,7 +54,7 @@ fun AdjustPanel(scope: SliderScope, editingPhoto: Boolean, picks: PanelPicks, on
 }
 
 @Composable
-private fun HslSection(scope: SliderScope, picks: PanelPicks, onReset: () -> Unit) {
+internal fun HslSection(scope: SliderScope, picks: PanelPicks, onReset: () -> Unit) {
     val p = scope.params
     val band = HslBand.entries[picks["hsl.band"].coerceIn(HslBand.entries.indices)]
     val current = band.adjusts[picks["hsl.item"].coerceIn(band.adjusts.indices)]

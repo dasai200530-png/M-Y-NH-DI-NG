@@ -55,6 +55,8 @@ fun LutStrip(
     image: PreviewImage?,
     thumb: suspend (PreviewImage, LutEntry?) -> Bitmap?,
     onPick: (LutRef?) -> Unit,
+    /** Có bậc trên để theo (cảnh, buổi). false thì bỏ ô "Mặc định", chưa chọn gì là "Gốc". */
+    inheritable: Boolean = true,
 ) {
     val inherit: @Composable () -> Unit = {
         LutCell(
@@ -69,7 +71,7 @@ fun LutStrip(
     val original: @Composable () -> Unit = {
         LutCell(
             name = stringResource(R.string.lut_original),
-            selected = currentLutId == null && lutOverridden,
+            selected = currentLutId == null && (lutOverridden || !inheritable),
             image = image,
             entry = null,
             thumb = thumb,
@@ -86,8 +88,8 @@ fun LutStrip(
             onClick = { onPick(LutRef.Use(e.id)) },
         )
     }
-    // Mở ra là thấy ngay ô đang chọn, không phải cuộn tìm (hai ô đầu là "Mặc định" và "Gốc").
-    val at = if (lutOverridden) entries.indexOfFirst { it.id == currentLutId } + 1 else 0
+    // Mở ra là thấy ngay ô đang chọn, không phải cuộn tìm (các ô đầu là "Mặc định" và "Gốc").
+    val at = if (lutOverridden) entries.indexOfFirst { it.id == currentLutId } + (if (inheritable) 1 else 0) else 0
     if (LocalEditorWide.current) {
         // Bảng nằm bên phải: hai hàng, cuộn ngang; vẫn chỉ dựng các ô đang thấy.
         LazyHorizontalGrid(
@@ -98,7 +100,7 @@ fun LutStrip(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().height(208.dp),
         ) {
-            item(key = "inherit") { inherit() }
+            if (inheritable) item(key = "inherit") { inherit() }
             item(key = "goc") { original() }
             gridItems(entries, key = { it.id }) { use(it) }
         }
@@ -109,7 +111,7 @@ fun LutStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            item(key = "inherit") { inherit() }
+            if (inheritable) item(key = "inherit") { inherit() }
             item(key = "goc") { original() }
             items(entries, key = { it.id }) { use(it) }
         }

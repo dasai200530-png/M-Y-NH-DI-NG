@@ -208,12 +208,16 @@ internal class MusicUiState(
     val error: String?,
     val listening: String?,
     val locked: Boolean,
+    /** Nhạc ngắn hơn video thì phát lại từ đầu (phim từ clip); false = phần cuối im lặng. */
+    val loops: Boolean = false,
 )
 
 internal class MusicActions(
     val pick: (MusicPick) -> Unit = {},
     val load: () -> Unit = {},
     val start: (Long) -> Unit = {},
+    /** Đã thả tay khỏi thanh chọn chỗ bắt đầu. */
+    val startDone: () -> Unit = {},
     val onBeat: (Boolean) -> Unit = {},
     val listen: (Song) -> Unit = {},
 )
@@ -278,11 +282,12 @@ internal fun MusicSection(ui: MusicUiState, template: VideoTemplate?, totalMs: I
             ThinSlider(
                 ui.startMs.coerceIn(0, max).toFloat(), 0f..max.toFloat(), { actions.start(it.toLong() / 1000 * 1000) },
                 Modifier.padding(horizontal = 12.dp).semantics { contentDescription = "Chỗ bắt đầu của nhạc" },
+                onDone = actions.startDone,
                 enabled = !ui.locked,
             )
         }
         if (MusicPlan.of(own.durationMs * 1000, ui.startMs * 1000, totalMs * 1000L).shorterThanVideo) {
-            Note("Nhạc ngắn hơn video, phần cuối sẽ im lặng.")
+            Note(if (ui.loops) "Nhạc ngắn hơn phim nên sẽ phát lại từ đầu bài." else "Nhạc ngắn hơn video, phần cuối sẽ im lặng.")
         }
         Note("Nhạc có bản quyền có thể bị TikTok/Reels tắt tiếng. Muốn dùng nhạc hot thì an toàn nhất là chọn Không nhạc rồi thêm nhạc ngay trong TikTok.")
     }

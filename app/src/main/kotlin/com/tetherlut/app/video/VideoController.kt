@@ -31,12 +31,16 @@ class VideoController(
     private val lock = Any()
 
     /** false khi đang dựng một video khác. */
-    fun start(req: VideoRequest): Boolean {
+    fun start(req: VideoRequest): Boolean =
+        startWork(VideoProgress.Preparing(0, req.keys.size)) { dir, progress -> runner(req, dir, progress) }
+
+    /** Chạy một việc dựng video bất kỳ (video từ ảnh, phim từ clip); [work] nhận thư mục tạm riêng, xong là xóa. */
+    fun startWork(first: VideoProgress, work: suspend (File, (VideoProgress) -> Unit) -> VideoState.Done): Boolean {
         synchronized(lock) {
             if (_state.value is VideoState.Running) return false
-            _state.value = VideoState.Running(VideoProgress.Preparing(0, req.keys.size))
+            _state.value = VideoState.Running(first)
             runSafely { onRunning(true) }
-            job = scope.launch(start = CoroutineStart.ATOMIC) { run(req) }
+            job = scope.launch(start = CoroutineStart.ATOMIC) { run(work) }
             return true
         }
     }
@@ -57,11 +61,11 @@ class VideoController(
         }
     }
 
-    private suspend fun run(req: VideoRequest) {
+    private suspend fun run(work: suspend (File, (VideoProgress) -> Unit) -> VideoState.Done) {
         val dir = cache.newJobDir()
         var result: VideoState = VideoState.Cancelled
         try {
-            val done = runner(req, dir) { p ->
+            val done = work(dir) { p ->
                 _state.value = VideoState.Running(p)
             }
             result = done

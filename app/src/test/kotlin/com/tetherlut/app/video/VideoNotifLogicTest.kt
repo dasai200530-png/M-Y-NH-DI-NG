@@ -23,4 +23,11 @@ class VideoNotifLogicTest {
         assertTrue(VideoNotifLogic.shouldPost(0, 600, 10, 11))
         assertFalse(VideoNotifLogic.shouldPost(0, 600, 11, 11))
     }
+
+    @Test fun filmProgressStartsFromZero() {
+        assertEquals(0, VideoNotifLogic.percent(VideoProgress.Encoding(0f, wholeJob = true)))
+        assertEquals(47, VideoNotifLogic.percent(VideoProgress.Encoding(0.5f, wholeJob = true)))
+        assertEquals(95, VideoNotifLogic.percent(VideoProgress.Encoding(1f, wholeJob = true)))
+        assertEquals(30, VideoNotifLogic.percent(VideoProgress.Encoding(0f)))
+    }
 }

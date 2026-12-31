@@ -330,6 +330,12 @@ class TetherApp : Application() {
     /** Thư mục tạm của video (`cache/video/`): job đang dựng và nhạc đã chọn. */
     val videoCache: VideoCache by lazy { VideoCache(File(cacheDir, "video")) }
 
+    /** Nhạc nghe thử và nhạc đang nạp của phim; tách khỏi [videoCache] để hai màn không ghi đè nhạc của nhau. */
+    val filmMusicCache: VideoCache by lazy { VideoCache(File(cacheDir, "film")) }
+
+    /** Dựng phim từ clip; chạy chung [video] nên mỗi lúc chỉ có một việc mã hóa. */
+    val film: com.tetherlut.app.film.FilmJob by lazy { com.tetherlut.app.film.FilmJob(this) }
+
     /** Dựng video ngắn 9:16 nền; một việc tại một thời điểm. */
     val video: VideoController by lazy {
         val job = VideoJob(this)

@@ -207,6 +207,8 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-video:$camerax")
+    // Dựng phim từ clip: cắt nối, màu, nhạc và xem thử (kéo theo exoplayer, effect, muxer).
+    implementation("androidx.media3:media3-transformer:1.6.1")
     // Chạy LaMa trên máy. Giữ 1.22: các bản mới hơn kèm bộ gửi thống kê (provider + quyền INTERNET) và to gấp đôi.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation("com.google.android.gms:play-services-auth:21.3.0")

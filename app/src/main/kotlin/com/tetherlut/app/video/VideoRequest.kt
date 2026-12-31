@@ -29,7 +29,7 @@ data class VideoRequest(
 
 sealed interface VideoProgress {
     data class Preparing(val done: Int, val total: Int) : VideoProgress
-    data class Encoding(val fraction: Float) : VideoProgress
+    data class Encoding(val fraction: Float, /** Không có bước chuẩn bị ảnh: phần trăm tính từ 0. */ val wholeJob: Boolean = false) : VideoProgress
     data object Saving : VideoProgress
 }
 

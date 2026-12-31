@@ -37,6 +37,7 @@ import com.tetherlut.app.ui.remote.RemoteControlScreen
 import com.tetherlut.app.ui.remote.RemoteHomeScreen
 import com.tetherlut.app.ui.remote.TetheredCameraScreen
 import com.tetherlut.app.ui.tablet.TabletScreen
+import com.tetherlut.app.ui.film.FilmScreen
 import com.tetherlut.app.ui.video.VideoScreen
 import com.tetherlut.edit.session.EditTarget
 
@@ -51,6 +52,7 @@ object Routes {
     const val TEMPLATE_LIBRARY = "template-library"
     const val PICK = "pick/{sessionId}"
     const val VIDEO = "video/{sessionId}"
+    const val FILM = "film/{sessionId}"
     const val VIDEO_TEMPLATES = "video-templates"
     const val VIDEO_TEMPLATE = "video-template/{templateId}"
     const val QR = "qr/{sessionId}/{shareId}"
@@ -65,6 +67,7 @@ object Routes {
 
     fun pick(sessionId: String) = "pick/$sessionId"
     fun video(sessionId: String) = "video/$sessionId"
+    fun film(sessionId: String) = "film/$sessionId"
     fun videoTemplate(templateId: String) = "video-template/$templateId"
     fun qr(sessionId: String, shareId: String) = "qr/$sessionId/$shareId"
 
@@ -115,6 +118,7 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
                 onOpenCollage = { sessionId, collageId -> nav.navigate(Routes.collage(sessionId, collageId)) },
                 onPickClient = { nav.navigate(Routes.pick(it)) },
                 onVideo = { nav.navigate(Routes.video(it)) },
+                onFilm = { nav.navigate(Routes.film(it)) },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
                 onTablet = { nav.navigate(Routes.TABLET) },
                 onRemote = { nav.navigate(Routes.REMOTE) },
@@ -136,6 +140,14 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
                 onBack = { nav.popBackStack() },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
                 onManageTemplates = { nav.navigate(Routes.VIDEO_TEMPLATES) },
+            )
+        }
+        composable(Routes.FILM, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
+            FilmScreen(
+                app = app,
+                onBack = { nav.popBackStack() },
+                onOpenLuts = { nav.navigate(Routes.LUTS) },
+                onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
             )
         }
         composable(Routes.VIDEO_TEMPLATES) {

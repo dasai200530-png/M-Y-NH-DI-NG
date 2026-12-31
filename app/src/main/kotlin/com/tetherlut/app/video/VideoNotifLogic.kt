@@ -3,7 +3,7 @@ package com.tetherlut.app.video
 object VideoNotifLogic {
     fun percent(p: VideoProgress): Int = when (p) {
         is VideoProgress.Preparing -> if (p.total <= 0) 0 else (30f * p.done / p.total).toInt()
-        is VideoProgress.Encoding -> (30f + 65f * p.fraction.coerceIn(0f, 1f)).toInt()
+        is VideoProgress.Encoding -> p.fraction.coerceIn(0f, 1f).let { f -> if (p.wholeJob) 95f * f else 30f + 65f * f }.toInt()
         VideoProgress.Saving -> 95
     }
 

@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -128,6 +129,7 @@ class ShootActions(
     val import: () -> Unit = {},
     val collage: () -> Unit = {},
     val video: () -> Unit = {},
+    val film: () -> Unit = {},
     val tablet: () -> Unit = {},
     val remote: () -> Unit = {},
 )
@@ -270,7 +272,8 @@ private fun MoreMenu(ui: ShootUi, actions: ShootActions) {
             item(Icons.Filled.AddPhotoAlternate, if (ui.importing) "Đang nhập…" else "Nhập ảnh", !ui.importing, actions.import)
             item(Icons.Filled.Palette, "Màu này cho cả buổi", !ui.locked, actions.lutForAll)
             item(Icons.Filled.Dashboard, "Ghép ảnh", onClick = actions.collage)
-            item(Icons.Filled.Movie, "Video", ui.canSend, actions.video)
+            item(Icons.Filled.Movie, "Video từ ảnh", ui.canSend, actions.video)
+            item(Icons.Filled.Videocam, "Phim từ clip", onClick = actions.film)
             item(Icons.Filled.TabletAndroid, "Màn khách", onClick = actions.tablet)
             item(Icons.Filled.SettingsRemote, "Hai điện thoại", onClick = actions.remote)
         }

@@ -17,8 +17,17 @@ import androidx.compose.ui.res.stringResource
 import com.tetherlut.R
 import com.tetherlut.app.ui.sessions.NameDialog
 
-/** Dữ liệu của thẻ Combo. [next] = ảnh chụp tiếp đang lấy chỉnh của ảnh này; [locked] = đã khóa LUT cho ảnh sau. */
-class ComboUi(val names: List<String>, val next: Boolean, val locked: Boolean, val canApplyScene: Boolean)
+/**
+ * Dữ liệu của thẻ Combo. [next] = ảnh chụp tiếp đang lấy chỉnh của ảnh này; [locked] = đã khóa LUT cho ảnh sau;
+ * [forPhoto] = false ở màn phim: chỉ áp và lưu combo.
+ */
+class ComboUi(
+    val names: List<String>,
+    val next: Boolean = false,
+    val locked: Boolean = false,
+    val canApplyScene: Boolean = false,
+    val forPhoto: Boolean = true,
+)
 
 class ComboActions(
     val apply: (String) -> Unit = {},
@@ -38,14 +47,15 @@ fun ComboPanel(ui: ComboUi, actions: ComboActions) {
     var deleting by remember { mutableStateOf<String?>(null) }
     EditorPanel {
         if (ui.names.isEmpty()) {
-            NoteText("Chưa có combo nào. Chỉnh ảnh cho ưng rồi bấm Lưu combo, lần sau chạm một cái là áp cả bộ.")
+            NoteText("Chưa có combo nào. Chỉnh cho ưng rồi bấm Lưu combo, lần sau chạm một cái là áp cả bộ.")
         } else {
             NoteText("Chạm để áp, giữ lâu để xóa.")
             PillRow { ui.names.forEach { n -> Pill(n, onLongClick = { deleting = n }, longLabel = "Xóa combo") { actions.apply(n) } } }
         }
+        val save = ToolItem(Icons.Filled.Add, stringResource(R.string.combo_save)) { naming = true }
         ToolStrip(
-            listOf(
-                ToolItem(Icons.Filled.Add, stringResource(R.string.combo_save)) { naming = true },
+            if (!ui.forPhoto) listOf(save) else listOf(
+                save,
                 ToolItem(
                     if (ui.locked) Icons.Filled.Lock else Icons.Filled.Repeat,
                     if (ui.locked) "Đã khóa" else "Cho ảnh sau",

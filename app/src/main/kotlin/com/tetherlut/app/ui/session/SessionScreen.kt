@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.TabletAndroid
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -111,6 +112,7 @@ fun SessionScreen(
     onOpenCollage: (sessionId: String, collageId: String) -> Unit,
     onPickClient: (sessionId: String) -> Unit,
     onVideo: (sessionId: String) -> Unit,
+    onFilm: (sessionId: String) -> Unit,
     onOpenQr: (sessionId: String, shareId: String) -> Unit,
     onTablet: () -> Unit,
     onRemote: () -> Unit,
@@ -163,6 +165,7 @@ fun SessionScreen(
                     import = pickPhotos,
                     collage = { onPickTemplate(s.id) },
                     video = { onVideo(s.id) },
+                    film = { onFilm(s.id) },
                     tablet = onTablet,
                     remote = onRemote,
                 ),
@@ -270,6 +273,11 @@ fun SessionScreen(
                     label = "Video",
                     enabled = hasPickable,
                     onClick = { onVideo(s.id) },
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.Videocam,
+                    label = "Phim",
+                    onClick = { onFilm(s.id) },
                 )
                 IconLabelButton(
                     icon = Icons.Filled.TabletAndroid,

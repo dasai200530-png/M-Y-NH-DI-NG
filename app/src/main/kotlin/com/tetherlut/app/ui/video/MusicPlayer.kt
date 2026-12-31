@@ -39,7 +39,7 @@ class MusicPlayer(context: Context, private val log: (String) -> Unit) {
     val positionMs: Int? get() = player?.let { p -> runCatching { if (p.isPlaying) p.currentPosition else null }.getOrNull() }
 
     /** Trả false khi không phát được file này. */
-    suspend fun play(file: File, startMs: Long, onEnd: () -> Unit = {}): Boolean {
+    suspend fun play(file: File, startMs: Long, volume: Float = 1f, onEnd: () -> Unit = {}): Boolean {
         stop()
         val p = MediaPlayer()
         player = p
@@ -58,6 +58,7 @@ class MusicPlayer(context: Context, private val log: (String) -> Unit) {
                 onEnd()
             }
             if (startMs > 0) p.seekTo(startMs, MediaPlayer.SEEK_CLOSEST)
+            p.setVolume(volume, volume)
             audio?.requestAudioFocus(focus)
             p.start()
             true
@@ -68,6 +69,10 @@ class MusicPlayer(context: Context, private val log: (String) -> Unit) {
             log("Nhạc: không phát thử được ${e.javaClass.simpleName}")
             false
         }
+    }
+
+    fun setVolume(v: Float) {
+        runCatching { player?.setVolume(v, v) }
     }
 
     fun seek(ms: Long) {

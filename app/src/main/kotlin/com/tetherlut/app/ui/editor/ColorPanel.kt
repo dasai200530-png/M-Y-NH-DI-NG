@@ -49,7 +49,9 @@ fun ColorPanel(
     thumb: suspend (PreviewImage, LutEntry?) -> Bitmap?,
     onPick: (LutRef?) -> Unit,
     onOpenLuts: () -> Unit,
-    onMatch: (Uri, String) -> Unit,
+    /** null = màn này không có "Bắt chước màu". */
+    onMatch: ((Uri, String) -> Unit)?,
+    inheritable: Boolean = true,
 ) {
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -69,7 +71,7 @@ fun ColorPanel(
     ) {
         if (ui.missing) NoteText(stringResource(R.string.lut_deleted), error = true)
         ScopedSlider(scope, Adjust.LUT_STRENGTH)
-        LutStrip(entries, scope.params.lutId, ui.overridden, ui.inherited, ui.image, thumb, onPick)
+        LutStrip(entries, scope.params.lutId, ui.overridden, ui.inherited, ui.image, thumb, onPick, inheritable)
         if (searching) {
             OutlinedTextField(
                 value = query,
@@ -84,7 +86,7 @@ fun ColorPanel(
                 searching = !searching
                 if (!searching) query = "" // Đóng ô tìm thì hiện lại đủ LUT.
             }
-            ColorMatchPill(ui.matching, onMatch)
+            if (onMatch != null) ColorMatchPill(ui.matching, onMatch)
             Pill(stringResource(R.string.btn_lut_library), icon = Icons.Filled.PhotoLibrary, onClick = onOpenLuts)
         }
     }

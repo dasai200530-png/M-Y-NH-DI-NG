@@ -131,6 +131,39 @@ internal fun openVideo(context: Context, clip: VideoClip) {
     }
 }
 
+/** Hàm bấm "Tạo video": xin các quyền còn thiếu rồi gọi [create] (trả false khi đang dựng một video khác). */
+@Composable
+internal fun rememberVideoStart(app: TetherApp, create: () -> Boolean): () -> Unit {
+    val context = LocalContext.current
+    val start = { if (!create()) Toast.makeText(context, "Đang dựng một video khác", Toast.LENGTH_SHORT).show() }
+    // Android 13+: xin quyền thông báo trước khi dựng; bị từ chối vẫn dựng (dịch vụ nền vẫn chạy).
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { start() }
+    // Android 9 (API 28): lưu vào Movies cần quyền ghi bộ nhớ; xin ngay khi bấm Tạo, giống nút Lưu ảnh.
+    val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            start()
+        } else {
+            app.log("UI: không được cấp quyền ghi bộ nhớ để lưu video")
+            Toast.makeText(context, R.string.video_save_permission_denied, Toast.LENGTH_LONG).show()
+        }
+    }
+    return {
+        val needAsk = Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        val needStorage = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needStorage) {
+            storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else if (needAsk) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            start()
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoScreen(
@@ -197,34 +230,7 @@ fun VideoScreen(
     val findingBeat = onBeat && template != null && pick == MusicPick.Own && ownBeat == BeatState.Listening
     val reason = VideoUiLogic.createDisabledReason(count, running, musicLoading, selfChecking, template, findingBeat)
 
-    // Android 13+: xin quyền thông báo trước khi dựng; bị từ chối vẫn dựng (dịch vụ nền vẫn chạy).
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (!vm.create(keys)) Toast.makeText(context, "Đang dựng một video khác", Toast.LENGTH_SHORT).show()
-    }
-    // Android 9 (API 28): lưu vào Movies cần quyền ghi bộ nhớ; xin ngay khi bấm Tạo, giống nút Lưu ảnh.
-    val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) {
-            app.log("UI: không được cấp quyền ghi bộ nhớ để lưu video")
-            Toast.makeText(context, R.string.video_save_permission_denied, Toast.LENGTH_LONG).show()
-        } else if (!vm.create(keys)) {
-            Toast.makeText(context, "Đang dựng một video khác", Toast.LENGTH_SHORT).show()
-        }
-    }
-    val startCreate = {
-        val needAsk = Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        val needStorage = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
-            PackageManager.PERMISSION_GRANTED
-        if (needStorage) {
-            storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        } else if (needAsk) {
-            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else if (!vm.create(keys)) {
-            Toast.makeText(context, "Đang dựng một video khác", Toast.LENGTH_SHORT).show()
-        }
-    }
+    val startCreate = rememberVideoStart(app) { vm.create(keys) }
     val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.pickMusic(uri)
     }
@@ -401,7 +407,7 @@ fun VideoScreen(
 }
 
 @Composable
-private fun StatusSection(
+internal fun StatusSection(
     state: VideoState,
     sessionId: String,
     creatingShare: Boolean,

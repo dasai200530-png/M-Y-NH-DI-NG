@@ -148,26 +148,39 @@ fun EditorLayout(
 }
 
 @Composable
-private fun TopRow(ui: EditorUi, actions: EditorActions) {
+private fun TopRow(ui: EditorUi, actions: EditorActions) =
+    TopRow(ui.title, ui.history, ui.saveLabel, ui.canSave, actions.back, actions.undo, actions.redo, actions.save)
+
+@Composable
+internal fun TopRow(
+    title: String,
+    history: EditorUi.History?,
+    saveLabel: String,
+    canSave: Boolean,
+    onBack: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onSave: () -> Unit,
+) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = actions.back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại") }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại") }
         Text(
-            ui.title,
+            title,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
-        val h = ui.history ?: return@Row
-        IconButton(enabled = h.canUndo, onClick = actions.undo) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Hoàn tác") }
-        IconButton(enabled = h.canRedo, onClick = actions.redo) { Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Làm lại") }
+        val h = history ?: return@Row
+        IconButton(enabled = h.canUndo, onClick = onUndo) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Hoàn tác") }
+        IconButton(enabled = h.canRedo, onClick = onRedo) { Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Làm lại") }
         Button(
-            onClick = actions.save,
-            enabled = ui.canSave,
+            onClick = onSave,
+            enabled = canSave,
             contentPadding = PaddingValues(horizontal = 18.dp),
             modifier = Modifier.padding(start = 4.dp, end = 6.dp).height(44.dp),
-        ) { Text(ui.saveLabel, fontWeight = FontWeight.Bold, maxLines = 1) }
+        ) { Text(saveLabel, fontWeight = FontWeight.Bold, maxLines = 1) }
     }
 }
 
@@ -182,7 +195,7 @@ private fun PhotoArea(ui: EditorUi, actions: EditorActions, modifier: Modifier, 
 
 /** "Trước / Sau": giữ để xem ảnh gốc, thả ra là về; chạm nhanh thì giữ nguyên ảnh gốc tới lần chạm sau. */
 @Composable
-private fun CompareToggle(on: Boolean, onCompare: (Boolean) -> Unit, modifier: Modifier) {
+internal fun CompareToggle(on: Boolean, onCompare: (Boolean) -> Unit, modifier: Modifier, original: String = "Ảnh gốc") {
     val current by rememberUpdatedState(on)
     val change by rememberUpdatedState(onCompare)
     val colors = MaterialTheme.colorScheme
@@ -216,7 +229,7 @@ private fun CompareToggle(on: Boolean, onCompare: (Boolean) -> Unit, modifier: M
     ) {
         val color = if (on) Color.Black else colors.onPrimary
         Icon(Icons.Filled.Compare, null, tint = color, modifier = Modifier.size(20.dp))
-        Text(if (on) "Ảnh gốc" else "Trước / Sau", color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(if (on) original else "Trước / Sau", color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
@@ -249,28 +262,33 @@ private fun SubjectPill(pick: SubjectPick, onPick: (Int?) -> Unit, modifier: Mod
 }
 
 @Composable
-private fun TabsRow(ui: EditorUi, actions: EditorActions, labels: Boolean) {
+private fun TabsRow(ui: EditorUi, actions: EditorActions, labels: Boolean) =
+    TabsRow(ui.tabs.map { it.labelVi to it.icon }, ui.tabs.indexOf(ui.tab), labels) { actions.tab(ui.tabs[it]) }
+
+/** Hàng thẻ dưới cùng của các màn sửa. */
+@Composable
+internal fun TabsRow(tabs: List<Pair<String, ImageVector>>, selectedIndex: Int, labels: Boolean, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().background(colors.surfaceContainer)) {
-        ui.tabs.forEach { t ->
-            val on = t == ui.tab
+        tabs.forEachIndexed { i, (label, icon) ->
+            val on = i == selectedIndex
             val color = if (on) colors.primary else colors.onSurfaceVariant
             Column(
                 Modifier
                     .weight(1f)
                     .height(if (labels) 60.dp else 48.dp)
-                    .clickable(role = Role.Tab) { actions.tab(t) }
+                    .clickable(role = Role.Tab) { onSelect(i) }
                     .semantics {
                         selected = on
-                        if (!labels) contentDescription = t.labelVi
+                        if (!labels) contentDescription = label
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
-                Icon(t.icon, null, tint = color, modifier = Modifier.size(24.dp))
+                Icon(icon, null, tint = color, modifier = Modifier.size(24.dp))
                 if (labels) {
                     Text(
-                        t.labelVi,
+                        label,
                         color = color,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                         style = MaterialTheme.typography.labelSmall,

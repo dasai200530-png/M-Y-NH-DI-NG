@@ -64,6 +64,20 @@ class VideoControllerTest {
         Unit
     }
 
+    /** Phim từ clip dùng chung một chỗ chạy với video từ ảnh: không bao giờ dựng hai cái cùng lúc. */
+    @Test fun filmAndPhotoVideoShareOneSlot() = runBlocking {
+        val c = controller()
+        assertTrue(c.startWork(VideoProgress.Encoding(0f, wholeJob = true)) { _, progress ->
+            progress(VideoProgress.Encoding(0.5f, wholeJob = true))
+            gate.await()
+            throw VideoError("Thiếu clip")
+        })
+        assertFalse(c.start(req))
+        c.await { (it as? VideoState.Running)?.progress == VideoProgress.Encoding(0.5f, wholeJob = true) }
+        gate.complete(Unit)
+        assertEquals("Thiếu clip", (c.await { it is VideoState.Failed } as VideoState.Failed).messageVi)
+    }
+
     @Test fun cancelCleansUp() = runBlocking {
         val c = controller()
         c.start(req)

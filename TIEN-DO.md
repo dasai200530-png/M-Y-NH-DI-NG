@@ -132,6 +132,21 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Sửa lỗi của Đợt 5: khoảng 0,6% mã QR ghép không quét được; rớt mạng xong máy quay có thể mở cổng khác nên máy cầm tay không nối lại được.
   - Lệnh làm theo mã nguồn libgphoto2 và mới thử với máy ảnh giả. Riêng lệnh quay phim trên a6400 chưa có nguồn nào xác nhận.
 
+- **Thêm a6600, Canon EOS và Nikon** (31/12/2026):
+  - Màn "Máy ảnh Sony" đổi tên thành "Máy ảnh rời". a6600 dùng cùng menu và cùng lệnh với a6400.
+  - Canon EOS và Nikon: xem khung hình, lấy nét, chụp, quay, dừng như Sony. Bị từ chối thì app hiện lý do (bánh xe chưa ở chế độ quay, thiếu thẻ).
+  - Cả ba mới thử với máy ảnh giả viết theo libgphoto2, chưa chạy trên thân máy thật.
+
+- **Đợt 7, phim từ clip** (31/12/2026):
+  - Mở bằng Chụp → ⋮ → "Phim từ clip", hoặc nút "Phim" ở màn Ảnh. Nhập clip từ Thư viện hoặc Thẻ nhớ (đầu đọc thẻ cắm vào điện thoại).
+  - Cắt ghép: kéo hai đầu, tách đôi, bỏ trước, bỏ sau, đổi thứ tự, tắt tiếng, xóa, hoàn tác. Tốc độ 0,25x đến 2x (clip đổi tốc độ thì không có tiếng).
+  - Màu, Chỉnh, Combo: dùng chung LUT và combo với ảnh, áp cho cả phim. Có Trước / Sau và phát thử.
+  - Nhạc: bài có sẵn hoặc tệp của bạn, chỉnh độ to nhạc và tiếng clip; nhạc ngắn thì tự phát lại, cuối phim nhỏ dần.
+  - Khung 9:16, 4:5, 1:1, 16:9; "Đầy khung" (kéo để giữ người trong hình) hoặc "Nền mờ"; in logo.
+  - Xuất MP4 H.264, cạnh ngắn 1080, 30 hình/giây, 12 Mbps. Xong thì gửi khách bằng QR như video từ ảnh.
+  - Giới hạn: tối đa 60 đoạn và 5 phút; làm đẹp, xóa phông, bloom, rõ nét không áp cho video; clip HDR không phát thử được; app chỉ nhớ đường dẫn clip, xóa clip gốc hoặc rút thẻ thì không tạo được nữa.
+  - Đã chạy thử phần tiếng bằng Media3 thật và phần hình (shader) bằng WebGL. Giải mã, mã hóa video trên điện thoại thật thì chưa.
+
 ## Thanh dưới mở đâu
 
 | Nút | Mở |
@@ -146,9 +161,9 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-Đã xong Đợt 1 đến 6. Còn chờ thử trên điện thoại thật (mục Cách thử bên dưới). Đang tính tiếp:
+Đã xong Đợt 1 đến 7. Còn chờ thử trên điện thoại và máy ảnh thật (mục Cách thử bên dưới). Để dành, chưa làm:
 
-- Đợt 7: dịch vụ quay video (nhập clip, cắt nối, LUT, nhạc, logo, 9:16, gửi khách).
+- Làm đẹp cho video (mịn da, sáng da).
 
 ## Lấy APK
 
@@ -158,6 +173,20 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
 
 ## Cách thử
+
+### Phim từ clip (Đợt 7)
+- [ ] Thêm 3 clip từ Thư viện, trong đó có một clip của máy ảnh (XAVC S) chép qua đầu đọc thẻ: hiện đủ hình nhỏ và độ dài.
+- [ ] Bấm phát thử: hình mượt không, tiếng có khớp không, màu lúc phát có giống lúc dừng không.
+- [ ] Kéo hai đầu, tách đôi, đổi thứ tự, hoàn tác.
+- [ ] Chọn một LUT, giữ Trước / Sau để so.
+- [ ] Thêm nhạc có sẵn, để tiếng clip 50%, bật logo, bấm TẠO: ghi lại mất bao lâu, xem lại trong Thư viện `Movies/TetherLUT`.
+- [ ] Đang tạo thì tắt màn hình: vẫn chạy tiếp, xong có thông báo.
+- [ ] Thử một clip 4K và một clip 100 hình/giây để 0,25x. Lỗi thì gửi log (Cài đặt).
+- [ ] Gửi khách bằng QR, khách mở được trên iPhone.
+
+### Canon, Nikon, a6600
+- [ ] Tắt Wi-Fi và Bluetooth trên máy ảnh, cắm cáp OTG, vào "Máy ảnh rời": khung hình hiện, chụp được, ảnh vào buổi.
+- [ ] Gạt máy sang chế độ quay rồi bấm quay, dừng. Báo lỗi gì thì chụp màn hình lại.
 
 ### Máy ảnh Sony từ xa (Đợt 6)
 - [ ] Đặt menu máy ảnh như trên, cắm cáp OTG, vào "Máy ảnh Sony": khung hình hiện trong vài giây. Ghi lại hình có mượt không.
