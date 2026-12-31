@@ -2,19 +2,31 @@ package com.tetherlut.app.ui.editor
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.ai.AiFailure
+import com.tetherlut.app.ai.BackgroundChoice
+import com.tetherlut.app.ai.BackgroundRequest
+import com.tetherlut.app.ai.BackgroundResult
+import com.tetherlut.app.ai.CloudDecision
+import com.tetherlut.app.ai.GateResult
+import com.tetherlut.app.ai.RunToken
+import com.tetherlut.app.ai.SuggestionRunner
 import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.beauty.BeautyNeeds
+import com.tetherlut.app.beauty.ClothesMask
 import com.tetherlut.app.beauty.InpaintMask
 import com.tetherlut.app.beauty.InpaintResult
 import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.beauty.PatchLayers
+import com.tetherlut.app.beauty.PatchMatchFiller
+import com.tetherlut.app.beauty.RegionFiller
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.media.PhotoRenderer
 import com.tetherlut.app.render.RenderKeys
@@ -27,6 +39,9 @@ import com.tetherlut.edit.PatchRef
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.TextSearch
+import com.tetherlut.edit.ai.GenerativeMode
+import com.tetherlut.edit.ai.LutChoice
+import com.tetherlut.edit.ai.SuggestionOption
 import com.tetherlut.edit.beauty.BeautyPlan
 import com.tetherlut.edit.beauty.BeautyPlanner
 import com.tetherlut.edit.beauty.BodyWarpPlanner
@@ -48,6 +63,7 @@ import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -339,6 +355,49 @@ private fun beautyPart(p: EditParams): EditParams = EditParams(
     null, Adjust.beauty.associateWith { p[it] }, p.faces, p.people, p.legStart, p.pushes, p.restores,
 )
 
+enum class AiRun { SUGGEST, ALL, FILL, BACKGROUND }
+
+/** Việc đang làm của "Đổi nền": nhận diện người (phân tích) rồi dựng/hòa nền. */
+enum class BgPhase { PERSON, COMPOSE }
+
+/** Một lần "AI thành phẩm" đang chờ xác nhận giới hạn: chế độ và mặt nạ (lưới ảnh xem trước). */
+class PendingFill(val mode: GenerativeMode, val mask: InpaintMask)
+
+/** Một lần "Đổi nền + ☁ Hòa ánh sáng" đang chờ xác nhận giới hạn. */
+class PendingBackground(val choice: BackgroundChoice)
+
+/** Mảnh vá AI thành phẩm vừa thêm vào ảnh [photoId] (để "So sánh" và "Bỏ"). */
+data class LastFill(val photoId: String, val patchId: String)
+
+/** Hộp thoại "Đã dùng X/Y lượt trong tháng. Vẫn gọi?" đang chờ; nhớ việc để chạy tiếp khi bấm "Vẫn gọi". */
+data class LimitAsk(
+    val used: Int,
+    val limit: Int,
+    val all: Boolean,
+    val clothes: Boolean,
+    val fill: PendingFill? = null,
+    val background: PendingBackground? = null,
+    /** Hỏi giữa "AI làm hết", trước lần gọi quần áo; trả lời qua [EditorViewModel.confirmLimit]/[EditorViewModel.dismissLimit]. */
+    val step: Boolean = false,
+)
+
+/** Trạng thái tab AI: thẻ phương án của ảnh [photoId] (chụp `base` lúc bấm nút), thẻ đang áp, việc đang chạy. */
+data class AiUi(
+    val photoId: String? = null,
+    val base: EditLayer? = null,
+    val options: List<SuggestionOption> = emptyList(),
+    val applied: Int? = null,
+    val running: AiRun? = null,
+    val limitAsk: LimitAsk? = null,
+    val lastFill: LastFill? = null,
+    val bgPhase: BgPhase? = null,
+    /** Ô "☁ Hòa ánh sáng nền": dùng một lần, tự bỏ tick sau mỗi lần đổi nền và khi đổi ảnh (`go` dựng lại AiUi). */
+    val bgCloud: Boolean = false,
+) {
+    /** Bắt đầu một lần đổi nền (thành công, lỗi hay hủy đều đã dùng hết lượt tick). */
+    fun backgroundStarted(): AiUi = copy(running = AiRun.BACKGROUND, bgPhase = BgPhase.PERSON, bgCloud = false)
+}
+
 data class LutSnapshot(val groups: List<LutGroup>, val entries: List<LutEntry>)
 
 class EditorViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
@@ -348,7 +407,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     val target: EditTarget = savedState.get<String>("target")
         ?.let { name -> EditTarget.entries.firstOrNull { it.name == name } } ?: EditTarget.PHOTO
 
-    private val safe = CoroutineExceptionHandler { _, e -> app.log("Màn sửa ảnh: lỗi $e") }
+    private val safe = CoroutineExceptionHandler { _, e -> app.log("Màn sửa ảnh: lỗi ${e::class.java.simpleName}") }
 
     val session: StateFlow<Session?> = repo.observe(sessionId)
 
@@ -386,6 +445,11 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     /** null khi thư viện LUT chưa nạp xong. */
     val luts: StateFlow<LutSnapshot?> = _luts.asStateFlow()
 
+    private val _colorMatching = MutableStateFlow(false)
+
+    /** Đang bắt chước màu từ ảnh mẫu (hiện vòng quay trên nút). */
+    val colorMatching: StateFlow<Boolean> = _colorMatching.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -403,9 +467,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     /** Ảnh đang Lưu mà đang chờ kết quả phân tích khuôn mặt (để làm đẹp) trước khi xuất. */
     val savingDetect: StateFlow<Set<String>> = savingDetectIds.asStateFlow()
 
+    /** Id mảnh vá AI đang bị ẩn khỏi xem trước trong lúc giữ "So sánh trước/sau" (null = hiện đủ). */
+    private val _compareHide = MutableStateFlow<String?>(null)
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val preview: StateFlow<PreviewImage?> = combine(_photoId, session) { pid, s ->
-        s?.photos?.get(pid)?.file?.let { PreviewKey(pid, it, patchesOf(s, pid)) }
+    val preview: StateFlow<PreviewImage?> = combine(_photoId, session, _compareHide) { pid, s, hide ->
+        s?.photos?.get(pid)?.file?.let { PreviewKey(pid, it, patchesOf(s, pid).filter { p -> p.id != hide }) }
     }
         .distinctUntilChanged()
         .mapLatest { key -> key?.let { loadPreview(it, File(app.store.sessionDir(sessionId), it.file)) } }
@@ -526,6 +593,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         visited += _photoId.value
         viewModelScope.launch(safe) { repo.load() }
         refreshLuts()
+        viewModelScope.launch(safe) { app.network.online.collect { refreshGate() } }
         // R5: cần dáng người khi có giá trị PERSON / Kéo chân (chưa có điểm bắt đầu) ở thông số hiệu lực, hoặc mục "Dáng" mở.
         viewModelScope.launch(safe) {
             combine(paramsFor.filterNotNull(), _bodiesSectionOpen) { (pid, p), open ->
@@ -615,8 +683,199 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     /** `null` = "Theo bậc trên": bỏ LUT của bậc này. */
     fun setLut(ref: LutRef?) = edit("chọn LUT ${ref ?: "theo bậc trên"}") { it.withLut(ref) }
 
+    /**
+     * Bắt chước màu từ ảnh mẫu [referenceUri] (Photo Picker): nướng LUT từ màu hai ảnh, nhập vào nhóm "Từ ảnh mẫu" và
+     * áp lên ảnh đang sửa (LUT + cường độ 100 = một bước hoàn tác). Chạy nền ([colorMatching]); lỗi → thông báo,
+     * ảnh không đổi. Một lần một việc.
+     */
+    fun matchColor(referenceUri: Uri, name: String) {
+        if (_colorMatching.value) return
+        val pid = _photoId.value
+        val photo = session.value?.photos?.get(pid) ?: return
+        val original = File(app.store.sessionDir(sessionId), photo.file)
+        _colorMatching.value = true
+        app.log("UI: bắt chước màu ảnh $pid")
+        viewModelScope.launch(safe + Dispatchers.IO) {
+            try {
+                val flow = ColorMatchFlow(
+                    decodeCurrent = { ImageLoader.decodeArgb(original, COLOR_MATCH_EDGE) },
+                    library = { app.withLuts { it } },
+                    apply = { entry ->
+                        val snap = app.withLuts { LutSnapshot(it.groups, it.entries) }
+                        // SliderEdits và lịch sử chỉ được chạm từ Main.
+                        withContext(Dispatchers.Main) {
+                            _luts.value = snap
+                            if (_photoId.value != pid) return@withContext // đã chuyển ảnh: LUT vẫn nằm trong thư viện
+                            change("bắt chước màu LUT ${entry.name} ảnh $pid") {
+                                SessionOps.edit(it, target, pid) { layer -> layer.withMatchedLut(entry.id) }
+                            }
+                        }
+                    },
+                    log = app::log,
+                )
+                val message = when (flow.run({ ImageLoader.decodeArgb(app.contentResolver, referenceUri, COLOR_MATCH_EDGE) }, name)) {
+                    is ColorMatchResult.Done -> null
+                    ColorMatchResult.ReferenceUnreadable -> app.getString(R.string.color_match_ref_unreadable)
+                    ColorMatchResult.CurrentUnreadable -> app.getString(R.string.preview_load_failed)
+                    ColorMatchResult.LibraryFailed -> app.getString(R.string.color_match_failed)
+                }
+                message?.let { _messages.tryEmit(it) }
+            } finally {
+                _colorMatching.value = false
+            }
+        }
+    }
+
     /** Chạm một nhóm hiệu ứng sẵn: một mục lịch sử ở bậc đang sửa (giữ Xóa phông, xem `EffectPresets.apply`). */
     fun applyEffectPreset(preset: EffectPreset) = edit("nhóm hiệu ứng ${preset.nameVi}") { EffectPresets.apply(it, preset) }
+
+    // ---- Tab AI (Task 6) ----
+
+    private val suggestionRunner by lazy {
+        SuggestionRunner(app.cloudGate, app.gemini, { app.aiStore.config() }, SuggestionRunner::thumbnail)
+    }
+    private var aiJob: Job? = null
+    private val aiRuns = RunToken()
+    private val _ai = MutableStateFlow(AiUi())
+
+    /** Thẻ phương án AI của ảnh đang mở và việc đang chạy. */
+    val ai: StateFlow<AiUi> = _ai.asStateFlow()
+
+    private val _gate = MutableStateFlow<GateResult?>(null)
+
+    /** Kết quả cổng cloud (null = chưa kiểm). Kiểm ngoài luồng chính: giải mã Keystore mỗi lần gọi. */
+    val gate: StateFlow<GateResult?> = _gate.asStateFlow()
+
+    private val _aiMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /** Lỗi AI hiện bằng snackbar. */
+    val aiMessages: SharedFlow<String> = _aiMessages.asSharedFlow()
+
+    /** Bước "Là phẳng quần áo bằng cloud" của "AI làm hết" (chỉ chạy khi thợ đã tick ô trong hộp xác nhận). */
+    var clothesStep: (suspend () -> Result<Unit>)? = { clothesStepRun() }
+
+    /** Gọi khi tab AI hiện, khi màn sửa tiếp tục, khi mạng đổi và sau mỗi lần gọi cloud. */
+    fun refreshGate() {
+        viewModelScope.launch(safe + Dispatchers.IO) { _gate.value = app.cloudGate.check() }
+    }
+
+    fun aiSuggest() = startAi(all = false, clothes = false, confirmedLimit = false)
+
+    fun aiAll(clothes: Boolean) = startAi(all = true, clothes = clothes && clothesStep != null, confirmedLimit = false)
+
+    /** "Vẫn gọi" sau hộp thoại chạm giới hạn tháng. */
+    fun confirmLimit() {
+        val ask = _ai.value.limitAsk ?: return
+        _ai.update { it.copy(limitAsk = null) }
+        if (ask.step) {
+            clothesAnswer?.complete(true)
+            return
+        }
+        ask.background?.let {
+            startBackground(it.choice, cloud = true, confirmedLimit = true)
+            return
+        }
+        val fill = ask.fill
+        if (fill != null) startFill(fill.mode, fill.mask, confirmedLimit = true) else startAi(ask.all, ask.clothes, confirmedLimit = true)
+    }
+
+    fun dismissLimit() {
+        val step = _ai.value.limitAsk?.step == true
+        _ai.update { it.copy(limitAsk = null) }
+        if (step) clothesAnswer?.complete(false)
+    }
+
+    /** Câu trả lời của hộp thoại giới hạn cho bước quần áo của "AI làm hết" (null khi không chờ). */
+    @Volatile private var clothesAnswer: CompletableDeferred<Boolean>? = null
+
+    fun cancelAi() {
+        aiRuns.invalidate() // bỏ mọi kết quả muộn của lượt này
+        aiJob?.cancel() // ngắt kết nối
+        _ai.update { it.copy(running = null) } // nhả vòng quay ngay
+    }
+
+    private fun startAi(all: Boolean, clothes: Boolean, confirmedLimit: Boolean) {
+        if (_ai.value.running != null) return
+        val pid = _photoId.value
+        val photo = session.value?.photos?.get(pid) ?: return
+        val original = File(app.store.sessionDir(sessionId), photo.file)
+        val kind = if (all) AiRun.ALL else AiRun.SUGGEST
+        val token = aiRuns.begin()
+        _ai.update { it.copy(running = kind) }
+        val flushed = persist(edits.flush()) // lần chạm thanh đang chờ ghi vào `base`
+        aiJob = viewModelScope.launch(safe) {
+            try {
+                flushed?.join()
+                val base = session.value?.photos?.get(pid)?.layer ?: return@launch
+                val gateNow = withContext(Dispatchers.IO) { app.cloudGate.check() }
+                _gate.value = gateNow
+                if (!aiRuns.isCurrent(token)) return@launch
+                if (gateNow is GateResult.OverLimit && !confirmedLimit) {
+                    _ai.update { it.copy(limitAsk = LimitAsk(gateNow.used, gateNow.limit, all, clothes)) }
+                    return@launch
+                }
+                // Thẻ cũ thuộc `base` cũ: bỏ trước khi gọi để không áp nhầm.
+                _ai.update { it.copy(photoId = pid, base = base, options = emptyList(), applied = null) }
+                app.log("UI: AI ${if (all) "làm hết" else "gợi ý"} ảnh $pid")
+                val result = suggestionRunner.suggest(original, lutChoices())
+                if (!aiRuns.isCurrent(token)) return@launch
+                result.onFailure { _aiMessages.tryEmit(SuggestionRunner.messageOf(it)) }
+                val options = result.getOrNull() ?: return@launch
+                _ai.update { it.copy(options = options) }
+                if (all) {
+                    applyOption(pid, base, options, 0)
+                    val step = clothesStep
+                    if (clothes && step != null && aiRuns.isCurrent(token)) {
+                        step().onFailure { _aiMessages.tryEmit(SuggestionRunner.messageOf(it)) }
+                    }
+                }
+            } finally {
+                // Chỉ lượt hiện hành được đụng trạng thái: lượt đã hủy/đổi ảnh không xóa `running` của lượt sau.
+                if (aiRuns.isCurrent(token)) _ai.update { it.copy(running = null) }
+                refreshGate()
+            }
+        }
+    }
+
+    private fun lutChoices(): List<LutChoice> {
+        val snap = _luts.value ?: return emptyList()
+        val names = snap.groups.associate { it.id to it.name }
+        return EditorLogic.stripEntries(snap.entries, null, "").map { LutChoice(it.id, it.name, names[it.groupId].orEmpty()) }
+    }
+
+    /** Chạm thẻ [index]: áp lên LỚP ẢNH của ảnh đã hỏi, từ `base` đã chụp (không cộng dồn); một bước lịch sử. */
+    fun aiApply(index: Int) {
+        val st = _ai.value
+        val pid = st.photoId ?: return
+        val base = st.base ?: return
+        if (pid != _photoId.value || st.running != null) return
+        viewModelScope.launch(safe) { applyOption(pid, base, st.options, index) }
+    }
+
+    private suspend fun applyOption(pid: String, base: EditLayer, options: List<SuggestionOption>, index: Int) {
+        val option = options.getOrNull(index) ?: return
+        persist(edits.flush())?.join() // lần chạm thanh đang chờ ghi trước, giữ đúng thứ tự lịch sử
+        app.log("UI: áp gợi ý AI ${index + 1} ảnh $pid")
+        repo.update(sessionId) { SessionOps.applySuggestion(it, pid, base, option) }
+        _ai.update { if (it.photoId == pid) it.copy(applied = index) else it }
+    }
+
+    /**
+     * "Bỏ gợi ý": MỘT bước lịch sử mới trả giá trị chỉnh và LUT của `base` lên lớp ảnh HIỆN TẠI (giữ mảnh vá, nét cọ
+     * thêm sau đó; vẫn hoàn tác được); chạm nhiều thẻ đã tạo nhiều bước nên một lần hoàn tác sẽ không về đúng `base`.
+     */
+    fun aiDiscard() {
+        val st = _ai.value
+        val pid = st.photoId ?: return
+        val base = st.base ?: return
+        if (pid != _photoId.value || st.applied == null) return
+        _ai.update { it.copy(applied = null) }
+        viewModelScope.launch(safe) {
+            persist(edits.flush())?.join()
+            app.log("UI: bỏ gợi ý AI ảnh $pid")
+            repo.update(sessionId) { s -> SessionOps.discardSuggestion(s, pid, base) }
+        }
+    }
 
     fun undo() = change("hoàn tác") { SessionOps.undo(it, _photoId.value) }
 
@@ -682,22 +941,225 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         app.log("UI: xóa vật thể ảnh $pid")
         inpaintJob = viewModelScope.launch(safe) {
             _inpaintProgress.value = 0f
-            var savedId: String? = null
             try {
-                when (val r = app.inpaint.runDetailed(sessionId, pid, original, existing, mask) { _inpaintProgress.value = it }) {
-                    is InpaintResult.Done -> {
-                        savedId = r.ref.id
+                runFill(pid, original, existing, mask, null, _messages::tryEmit) { _inpaintProgress.value = it }
+            } finally {
+                _inpaintProgress.value = null
+            }
+        }
+    }
+
+    /**
+     * Luồng chung của xóa vật thể trên máy ([filler] null = PatchMatch) và sửa vùng bằng Gemini: chạy [InpaintRunner],
+     * thêm mảnh vá như MỘT mục lịch sử, báo [_patchAdded]. Trả mảnh đã thêm; thất bại/không có vùng nguồn → báo bằng
+     * [report] và trả null. Mảnh luôn được `release` khi xong (dù hủy hay lỗi).
+     */
+    private suspend fun runFill(
+        pid: String,
+        original: File,
+        existing: List<PatchRef>,
+        mask: InpaintMask,
+        filler: RegionFiller?,
+        report: (String) -> Boolean,
+        progress: (Float) -> Unit = {},
+    ): PatchRef? {
+        var savedId: String? = null
+        try {
+            when (val r = app.inpaint.runDetailed(sessionId, pid, original, existing, mask, progress, filler ?: PatchMatchFiller(progress))) {
+                is InpaintResult.Done -> {
+                    savedId = r.ref.id
+                    repo.update(sessionId) { s -> if (pid in s.photos) SessionOps.addPatch(s, pid, r.ref) else s }
+                    _patchAdded.tryEmit(r.ref.id) // kết quả rõ ràng: UI bỏ vùng tô khi ảnh xem trước đã có mảnh này
+                    return r.ref
+                }
+                InpaintResult.NoSource -> report(InpaintRunner.NO_SOURCE_MESSAGE)
+                InpaintResult.EmptyMask -> Unit
+                is InpaintResult.Failed -> report(r.message)
+            }
+            return null
+        } finally {
+            // Dù đã ghi vào lớp hay không (hủy, lỗi), mảnh không còn "đang vá": phần không được tham chiếu sẽ được dọn.
+            savedId?.let { app.inpaint.release(it) }
+        }
+    }
+
+    // ---- AI thành phẩm (Task 7): sửa vùng mặt nạ bằng Gemini qua cùng luồng mảnh vá ----
+
+    /** "☁ Áp dụng" cho Xóa vật lớn / Trời xanh với mặt nạ tô tay ([mask] trên lưới ảnh xem trước). */
+    fun aiFill(mode: GenerativeMode, mask: InpaintMask) = startFill(mode, mask, confirmedLimit = false)
+
+    /** "☁ Là phẳng quần áo": mặt nạ lấy từ lớp quần áo của phân tích; không có quần áo → báo, không gọi cloud. */
+    fun aiClothes() {
+        if (target != EditTarget.PHOTO || _ai.value.running != null) return
+        val pid = _photoId.value
+        val photo = session.value?.photos?.get(pid) ?: return
+        val original = File(app.store.sessionDir(sessionId), photo.file)
+        val token = aiRuns.begin()
+        _ai.update { it.copy(running = AiRun.FILL) }
+        aiJob = viewModelScope.launch(safe) {
+            try {
+                val (mask, why) = clothesMask(pid, original)
+                if (!aiRuns.isCurrent(token)) return@launch
+                if (mask == null) {
+                    _aiMessages.tryEmit(why)
+                    return@launch
+                }
+                fillGated(token, pid, original, photo.layer.patches, GenerativeMode.CLOTHES, mask, confirmedLimit = false)
+            } finally {
+                if (aiRuns.isCurrent(token)) _ai.update { it.copy(running = null) }
+                refreshGate()
+            }
+        }
+    }
+
+    /** Mặt nạ quần áo của ảnh, hoặc (null, lý do tiếng Việt) khi phân tích hỏng / không thấy quần áo. */
+    private suspend fun clothesMask(pid: String, original: File): Pair<InpaintMask?, String> {
+        val (analysis, cat) = app.analysis.get(sessionId, pid, original) ?: return null to "Không phân tích được ảnh này"
+        val mask = withContext(Dispatchers.Default) {
+            ClothesMask.from(SkinMask.build(cat, analysis.faces, analysis.imageW, analysis.imageH))
+        }
+        return mask to ClothesMask.NOT_FOUND_MESSAGE
+    }
+
+    private fun startFill(mode: GenerativeMode, mask: InpaintMask, confirmedLimit: Boolean) {
+        if (target != EditTarget.PHOTO || _ai.value.running != null) return
+        val pid = _photoId.value
+        val photo = session.value?.photos?.get(pid) ?: return
+        val original = File(app.store.sessionDir(sessionId), photo.file)
+        val token = aiRuns.begin()
+        _ai.update { it.copy(running = AiRun.FILL) }
+        aiJob = viewModelScope.launch(safe) {
+            try {
+                fillGated(token, pid, original, photo.layer.patches, mode, mask, confirmedLimit)
+            } finally {
+                if (aiRuns.isCurrent(token)) _ai.update { it.copy(running = null) }
+                refreshGate()
+            }
+        }
+    }
+
+    /** Qua [com.tetherlut.app.ai.CloudGate] (khóa/mạng → báo lý do; chạm giới hạn → hỏi trước) rồi gọi Gemini. */
+    private suspend fun fillGated(
+        token: Int,
+        pid: String,
+        original: File,
+        existing: List<PatchRef>,
+        mode: GenerativeMode,
+        mask: InpaintMask,
+        confirmedLimit: Boolean,
+    ) {
+        val gateNow = withContext(Dispatchers.IO) { app.cloudGate.check() }
+        _gate.value = gateNow
+        if (!aiRuns.isCurrent(token)) return
+        gateReason(gateNow)?.let {
+            _aiMessages.tryEmit(it)
+            return
+        }
+        if (gateNow is GateResult.OverLimit && !confirmedLimit) {
+            _ai.update { it.copy(limitAsk = LimitAsk(gateNow.used, gateNow.limit, all = false, clothes = false, fill = PendingFill(mode, mask))) }
+            return
+        }
+        app.log("UI: AI thành phẩm ${mode.name} ảnh $pid")
+        val ref = runFill(pid, original, existing, mask, app.geminiFiller(mode), _aiMessages::tryEmit)
+        if (ref != null && aiRuns.isCurrent(token)) {
+            _ai.update { it.copy(lastFill = LastFill(pid, ref.id)) }
+        }
+    }
+
+    /** Bước "là phẳng quần áo" của "AI làm hết" (gắn vào [clothesStep]); lỗi trả về để hiện, không ném. */
+    private suspend fun clothesStepRun(): Result<Unit> {
+        val pid = _photoId.value
+        val photo = session.value?.photos?.get(pid) ?: return Result.success(Unit)
+        val original = File(app.store.sessionDir(sessionId), photo.file)
+        val (mask, why) = clothesMask(pid, original)
+        if (mask == null) return Result.failure(AiFailure(why))
+        val gateNow = withContext(Dispatchers.IO) { app.cloudGate.check() }
+        _gate.value = gateNow
+        when (val d = CloudDecision.of(gateNow, confirmedLimit = false)) {
+            CloudDecision.Proceed -> Unit
+            is CloudDecision.Block -> return Result.failure(AiFailure(d.reason))
+            is CloudDecision.Ask -> {
+                // Lần gọi thứ hai của "AI làm hết" cũng phải hỏi khi chạm giới hạn; hủy lượt thì CancellationException thoát.
+                val answer = CompletableDeferred<Boolean>()
+                clothesAnswer = answer
+                _ai.update { it.copy(limitAsk = LimitAsk(d.used, d.limit, all = true, clothes = true, step = true)) }
+                val go = try {
+                    answer.await()
+                } finally {
+                    clothesAnswer = null
+                    _ai.update { if (it.limitAsk?.step == true) it.copy(limitAsk = null) else it }
+                }
+                if (!go) return Result.failure(AiFailure(CLOTHES_SKIPPED))
+            }
+        }
+        var failure: String? = null
+        // Mảnh vá hiện tại của ảnh (sau các bước trước), không phải ảnh chụp lúc bấm nút.
+        val existing = session.value?.photos?.get(pid)?.layer?.patches.orEmpty()
+        val ref = runFill(pid, original, existing, mask, app.geminiFiller(GenerativeMode.CLOTHES), { failure = it; true })
+        if (ref != null) _ai.update { it.copy(lastFill = LastFill(pid, ref.id)) }
+        return failure?.let { Result.failure(AiFailure(it)) } ?: Result.success(Unit)
+    }
+
+    /** "Bỏ": bỏ mảnh AI vừa thêm khỏi lớp ảnh (một mục lịch sử, hoàn tác được; tệp mảnh dọn khi đóng màn). */
+    fun aiRemoveFill() {
+        val last = _ai.value.lastFill ?: return
+        if (last.photoId != _photoId.value || _ai.value.running != null) return
+        _compareHide.value = null
+        _ai.update { it.copy(lastFill = null) }
+        removePatch(last.patchId)
+    }
+
+    /** Giữ "So sánh trước/sau": xem trước vẽ không có mảnh AI vừa thêm; nhả thì hiện lại. */
+    fun aiCompare(on: Boolean) {
+        val last = _ai.value.lastFill
+        _compareHide.value = if (on && last != null && last.photoId == _photoId.value) last.patchId else null
+    }
+
+    // ---- Đổi nền / xóa nền (Task 8) ----
+
+    /**
+     * Đổi nền bằng [choice] (nền dựng sẵn; "Xóa nền" = Trắng; hoặc ảnh trong máy). [cloud] = ô "☁ Hòa ánh sáng nền" đã
+     * tick (chỉ khi thợ bấm; cổng chặn thì vẫn áp nền trên máy kèm lý do; chạm giới hạn thì hỏi trước). Kết quả là một
+     * mảnh vá toàn khung (một bước hoàn tác), có "So sánh" và "Bỏ" như AI thành phẩm.
+     */
+    fun setBgCloud(on: Boolean) = _ai.update { it.copy(bgCloud = on) }
+
+    fun aiBackground(choice: BackgroundChoice, cloud: Boolean) = startBackground(choice, cloud, confirmedLimit = false)
+
+    private fun startBackground(choice: BackgroundChoice, cloud: Boolean, confirmedLimit: Boolean) {
+        if (target != EditTarget.PHOTO || _ai.value.running != null) return
+        val pid = _photoId.value
+        val photo = session.value?.photos?.get(pid) ?: return
+        val original = File(app.store.sessionDir(sessionId), photo.file)
+        val token = aiRuns.begin()
+        _ai.update { it.backgroundStarted() }
+        aiJob = viewModelScope.launch(safe) {
+            try {
+                // Chưa có phân tích → chạy trước (vòng quay "Đang nhận diện người…"); đã có thì trả ngay từ bộ nhớ đệm.
+                app.analysis.get(sessionId, pid, original)
+                if (!aiRuns.isCurrent(token)) return@launch
+                _ai.update { it.copy(bgPhase = BgPhase.COMPOSE) }
+                val existing = session.value?.photos?.get(pid)?.layer?.patches.orEmpty()
+                app.log("UI: đổi nền ảnh $pid (${if (choice is BackgroundChoice.BuiltIn) choice.bg.id else "ảnh trong máy"}${if (cloud) ", hòa ánh sáng" else ""})")
+                when (val r = app.background.run(BackgroundRequest(sessionId, pid, original, existing), choice, cloud, confirmedLimit)) {
+                    is BackgroundResult.Done -> {
                         repo.update(sessionId) { s -> if (pid in s.photos) SessionOps.addPatch(s, pid, r.ref) else s }
-                        _patchAdded.tryEmit(r.ref.id) // kết quả rõ ràng: UI bỏ vùng tô khi ảnh xem trước đã có mảnh này
+                        _patchAdded.tryEmit(r.ref.id)
+                        if (aiRuns.isCurrent(token)) _ai.update { it.copy(lastFill = LastFill(pid, r.ref.id)) }
+                        r.notice?.let { _aiMessages.tryEmit(it) }
                     }
-                    InpaintResult.NoSource -> _messages.tryEmit(InpaintRunner.NO_SOURCE_MESSAGE)
-                    InpaintResult.EmptyMask -> Unit
-                    is InpaintResult.Failed -> _messages.tryEmit(r.message)
+                    is BackgroundResult.Failed -> _aiMessages.tryEmit(r.message)
+                    is BackgroundResult.AskLimit -> if (aiRuns.isCurrent(token)) {
+                        _ai.update {
+                            it.copy(limitAsk = LimitAsk(r.used, r.limit, all = false, clothes = false, background = PendingBackground(choice)))
+                        }
+                    }
                 }
             } finally {
-                // Dù đã ghi vào lớp hay không (hủy, lỗi), mảnh không còn "đang vá": phần không được tham chiếu sẽ được dọn.
-                savedId?.let { app.inpaint.release(it) }
-                _inpaintProgress.value = null
+                // Mảnh đã ghi vào lớp (hoặc bị hủy giữa chừng) không còn "đang vá": phần không được tham chiếu sẽ được dọn.
+                app.background.inFlight.forEach(app.background::release)
+                if (aiRuns.isCurrent(token)) _ai.update { it.copy(running = null, bgPhase = null) }
+                refreshGate()
             }
         }
     }
@@ -716,6 +1178,10 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         _face.value = null
         _person.value = null
         visited += next
+        aiRuns.invalidate() // lượt cũ không được đụng trạng thái của ảnh mới
+        aiJob?.cancel() // thẻ AI gắn với ảnh đã hỏi
+        _compareHide.value = null
+        _ai.value = AiUi()
         _photoId.value = next
         savedState["photoId"] = next
     }
@@ -837,7 +1303,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         val patches = app.patchStore(sessionId)
         for (pid in photoIds) {
             val photo = s.photos[pid] ?: continue
-            patches.deleteUnreferenced(pid, PatchLayers.keepIds(photo, app.inpaint.inFlight))
+            patches.deleteUnreferenced(pid, PatchLayers.keepIds(photo, app.inpaint.inFlight + app.background.inFlight))
         }
     }
 
@@ -957,6 +1423,10 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     private companion object {
         const val PREVIEW_EDGE = 2400
         const val THUMB_EDGE = 160
+        const val CLOTHES_SKIPPED = "Đã bỏ qua bước là quần áo"
+
+        /** Cạnh dài của hai ảnh dùng để lấy thống kê màu khi bắt chước màu. */
+        const val COLOR_MATCH_EDGE = 512
 
         /** Chờ trước khi phân tích ảnh chưa có cache (vuốt nhanh qua ảnh thì không phân tích). */
         const val SCAN_DELAY_MS = 400L

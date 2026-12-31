@@ -9,7 +9,10 @@ import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.media.PhotoImporter
 import com.tetherlut.app.media.RawListExporter
+import com.tetherlut.app.quality.QualityProgress
 import com.tetherlut.app.render.RenderKeys
+import com.tetherlut.edit.quality.QualityFlag
+import kotlinx.coroutines.flow.map
 import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.edit.AtomicFiles
 import com.tetherlut.edit.EditLayer
@@ -77,6 +80,24 @@ class SessionViewModel(application: Application, savedState: SavedStateHandle) :
             }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Cờ lọc ảnh hỏng của buổi này (photoId → lý do); ảnh đã bỏ đánh dấu có tập rỗng. */
+    val qualityFlags: StateFlow<Map<String, Set<QualityFlag>>> = app.quality.flags(sessionId)
+
+    /** Tiến độ lọc, chỉ khi đang lọc chính buổi này. */
+    val qualityProgress: StateFlow<QualityProgress?> = app.quality.progress
+        .map { if (it?.sessionId == sessionId) it else null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun startQuality() {
+        val s = session.value ?: return
+        app.log("UI: lọc ảnh hỏng buổi $sessionId")
+        app.quality.start(s)
+    }
+
+    fun cancelQuality() = app.quality.cancel()
+
+    fun dismissFlag(photoId: String) = app.quality.dismiss(sessionId, photoId)
 
     fun deleteCollage(collageId: String) = change { SessionOps.removeCollage(it, collageId) }
 

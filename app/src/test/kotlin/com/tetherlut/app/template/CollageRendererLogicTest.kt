@@ -101,6 +101,54 @@ class CollageRendererLogicTest {
     }
 
     @Test
+    fun drawPlanFollowsCellOrderAndOpensClosesSlots() {
+        val t = template(
+            1000, 1000,
+            TemplateCell(0f, 0f, 0.6f, 0.6f, 0),
+            TemplateCell(0.3f, 0.3f, 0.6f, 0.6f, 1),
+            TemplateCell(0.5f, 0f, 0.5f, 0.5f, 0),
+        )
+        val plan = CollageRendererLogic.drawPlan(t)
+        assertEquals(listOf(0, 1, 2), plan.map { it.cellIndex })
+        assertEquals(listOf(0, 1, 0), plan.map { it.slot })
+        assertEquals(listOf(true, true, false), plan.map { it.openSlot })
+        assertEquals(listOf(false, true, true), plan.map { it.releaseSlot })
+        assertEquals(2, CollageRendererLogic.maxOpenSlots(t))
+    }
+
+    @Test
+    fun drawPlanKeepsOrderAndOneOpenSlotForConsecutiveSlots() {
+        val t = template(
+            1000, 1000,
+            TemplateCell(0f, 0f, 0.5f, 0.3f, 0), TemplateCell(0.5f, 0f, 0.5f, 0.3f, 0),
+            TemplateCell(0f, 0.3f, 0.5f, 0.3f, 1), TemplateCell(0.5f, 0.3f, 0.5f, 0.3f, 1),
+            TemplateCell(0f, 0.6f, 0.5f, 0.3f, 2), TemplateCell(0.5f, 0.6f, 0.5f, 0.3f, 2),
+        )
+        val plan = CollageRendererLogic.drawPlan(t)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), plan.map { it.cellIndex })
+        assertEquals(listOf(true, false, true, false, true, false), plan.map { it.openSlot })
+        assertEquals(listOf(false, true, false, true, false, true), plan.map { it.releaseSlot })
+        assertEquals(1, CollageRendererLogic.maxOpenSlots(t))
+    }
+
+    @Test
+    fun openSlotsShareTheSlotBudget() {
+        val t = template(
+            1000, 1000,
+            TemplateCell(0f, 0f, 1f, 1f, 0), TemplateCell(0f, 0f, 1f, 1f, 1), TemplateCell(0f, 0f, 1f, 1f, 0),
+        )
+        val c = collage(0 to CollageSlot("a"), 1 to CollageSlot("b"))
+        val size = { _: String -> 3000 to 2000 }
+        val budget = 2_000_000L
+        val open = CollageRendererLogic.maxOpenSlots(t)
+        val edges = CollageRendererLogic.slotLongEdges(t, c, 1000, size, budget / open)
+        // mỗi ảnh 3:2 trong phần ngân sách chia đều: edge^2 * (6e6/9e6) <= 1e6
+        assertEquals(mapOf(0 to 1224, 1 to 1224), edges)
+        val total = edges.values.sumOf { e -> e.toLong() * (e * 2L / 3) }
+        assertTrue(total <= budget)
+    }
+
+    @Test
     fun missingSlotsAreListed() {
         val t = template(1000, 1000, TemplateCell(0f, 0f, 0.5f, 1f, 0), TemplateCell(0.5f, 0f, 0.5f, 1f, 1))
         assertEquals(listOf(1), CollageRendererLogic.missingSlots(t, setOf(0)))

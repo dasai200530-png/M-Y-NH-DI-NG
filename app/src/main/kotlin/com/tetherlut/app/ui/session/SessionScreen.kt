@@ -32,7 +32,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +66,7 @@ import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.sessions.NameDialog
 import com.tetherlut.app.ui.settings.shareFiles
+import com.tetherlut.edit.quality.QualityFlag
 import com.tetherlut.edit.session.Collage
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Scene
@@ -92,6 +95,10 @@ fun SessionScreen(
     val importing by vm.importing.collectAsState()
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
+    val flags by vm.qualityFlags.collectAsState()
+    val qualityProgress by vm.qualityProgress.collectAsState()
+    val flaggedIds = remember(flags) { flags.filterValues { it.isNotEmpty() }.keys }
+    var onlyFlagged by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var renamingScene by remember { mutableStateOf<Scene?>(null) }
     var namingRecipe by remember { mutableStateOf(false) }
@@ -117,6 +124,14 @@ fun SessionScreen(
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_quality_filter)) },
+                                enabled = qualityProgress == null && session?.photos?.isNotEmpty() == true,
+                                onClick = {
+                                    menu = false
+                                    vm.startQuality()
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.menu_share_raw)) },
                                 onClick = {
@@ -164,6 +179,28 @@ fun SessionScreen(
                 TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }, modifier = Modifier.padding(end = 8.dp)) {
                     Text(stringResource(R.string.btn_collage))
                 }
+            }
+            qualityProgress?.let { p ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.quality_progress, p.done, p.total),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = vm::cancelQuality) { Text(stringResource(R.string.quality_stop)) }
+                }
+                LinearProgressIndicator(
+                    progress = { if (p.total == 0) 0f else p.done.toFloat() / p.total },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                )
+            }
+            if (flaggedIds.isNotEmpty() || onlyFlagged) {
+                FilterChip(
+                    selected = onlyFlagged,
+                    onClick = { onlyFlagged = !onlyFlagged },
+                    label = { Text(stringResource(R.string.quality_chip, flaggedIds.size)) },
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
             }
             if (s.scenes.isEmpty() && s.collages.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -215,7 +252,8 @@ fun SessionScreen(
                                 onSplit = { vm.splitAtSelected(scene.id) },
                             )
                         }
-                        itemsIndexed(scene.photoIds.chunked(columns), key = { i, _ -> "r-${scene.id}-$i" }) { _, row ->
+                        val shown = if (onlyFlagged) scene.photoIds.filter { it in flaggedIds } else scene.photoIds
+                        itemsIndexed(shown.chunked(columns), key = { i, _ -> "r-${scene.id}-$i" }) { _, row ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 row.forEach { photoId ->
                                     PhotoCell(
@@ -224,6 +262,8 @@ fun SessionScreen(
                                         photoId = photoId,
                                         selected = photoId == selected,
                                         unsaved = photoId in unsaved,
+                                        flags = flags[photoId].orEmpty(),
+                                        onDismissFlag = { vm.dismissFlag(photoId) },
                                         onClick = { onEdit(s.id, photoId, EditTarget.PHOTO) },
                                         onLongClick = { vm.toggleSelect(photoId) },
                                         modifier = Modifier.weight(1f),
@@ -386,18 +426,45 @@ private fun PhotoCell(
     photoId: String,
     selected: Boolean,
     unsaved: Boolean,
+    flags: Set<QualityFlag>,
+    onDismissFlag: () -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier,
 ) {
     val photo = session.photos[photoId]
+    var flagMenu by remember { mutableStateOf(false) }
     Box(
         modifier
             .aspectRatio(1f)
             .then(if (selected) Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.primary)) else Modifier)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            // Ảnh bị đánh dấu: bấm giữ mở menu "Bỏ đánh dấu" (kèm "Chọn ảnh" để vẫn tách cảnh được).
+            .combinedClickable(onClick = onClick, onLongClick = if (flags.isEmpty()) onLongClick else ({ flagMenu = true })),
     ) {
         PhotoThumbnail(app.thumbnails, session, photoId, Modifier.fillMaxSize())
+        if (flags.isNotEmpty()) {
+            Text(
+                flags.sortedBy { it.ordinal }.joinToString(" · ") { it.labelVi },
+                color = Color.White,
+                fontSize = 10.sp,
+                maxLines = 2,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(2.dp)
+                    .background(Color(0xCCB71C1C), MaterialTheme.shapes.extraSmall)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            )
+            DropdownMenu(expanded = flagMenu, onDismissRequest = { flagMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.quality_dismiss)) },
+                    onClick = { flagMenu = false; onDismissFlag() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.quality_select)) },
+                    onClick = { flagMenu = false; onLongClick() },
+                )
+            }
+        }
         if (photo != null && SessionOps.isEdited(photo)) {
             Box(
                 Modifier
