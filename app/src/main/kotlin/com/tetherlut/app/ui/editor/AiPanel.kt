@@ -22,12 +22,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,7 +33,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,7 +99,7 @@ fun AiPanel(vm: EditorViewModel, tools: ToolState, image: PreviewImage?) {
     val canCall = gate != null && reason == null && !running
     val cards = if (ai.photoId == photoId) ai.options else emptyList()
 
-    Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CloudButton(R.string.ai_suggest, canCall, Modifier.weight(1f)) { vm.aiSuggest() }
             CloudButton(R.string.ai_all, canCall, Modifier.weight(1f)) { confirmAll = true }
@@ -229,10 +225,7 @@ private fun FillSection(
         }
     } else {
         Text(stringResource(R.string.ai_fill_brush_hint), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.tool_brush_size), style = MaterialTheme.typography.bodyMedium)
-            Slider(value = tools.size, onValueChange = { tools.size = it }, modifier = Modifier.weight(1f).padding(start = 12.dp))
-        }
+        BrushSize(tools)
         val hasMask = tools.strokes.isNotEmpty() && image != null
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CloudButton(R.string.ai_fill_apply, canCall && hasMask, Modifier.weight(1f)) {

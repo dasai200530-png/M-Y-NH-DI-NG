@@ -1,9 +1,6 @@
 package com.tetherlut.app.ui.video
 
 import android.graphics.Bitmap
-import android.graphics.Canvas as BitmapCanvas
-import android.graphics.Paint
-import android.graphics.Rect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,13 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
-import com.tetherlut.app.video.TemplateOverlays
+import com.tetherlut.app.video.PreviewPainter
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.video.FitMode
-import com.tetherlut.edit.video.FramePlacement
-import com.tetherlut.edit.video.VideoTimeline
-import com.tetherlut.edit.video.template.TemplateRules
 import com.tetherlut.edit.video.template.VideoTemplate
+import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,39 +47,19 @@ import kotlinx.coroutines.withContext
 private const val PW = 360
 private const val PH = 640
 
-/** Ảnh nhỏ đã ghép khung, lớp phủ từng ô, khung viền và dòng thời gian để xem trước. */
-private class PreviewData(
-    val items: List<Bitmap>,
-    val overlays: Map<Int, Bitmap>,
-    val frame: Bitmap?,
-    val timeline: VideoTimeline,
-) {
-    fun recycle() {
-        items.forEach { it.recycle() }
-        overlays.values.forEach { it.recycle() }
-        frame?.recycle()
+/** Ảnh nhỏ của một mục (ảnh "p:" hoặc ảnh ghép "c:"); thuộc bộ nhớ đệm chung nên chỉ đọc, không recycle. */
+internal suspend fun itemThumb(app: TetherApp, session: Session, key: String, collageKeys: Map<String, String?>): Bitmap? = try {
+    if (!key.startsWith("c:")) {
+        app.thumbnails.get(session, key.substring(2))
+    } else {
+        val collage = session.collages.firstOrNull { it.id == key.substring(2) }
+        val ck = collageKeys[key.substring(2)]
+        if (collage != null && ck != null) app.collageThumbnails.forCollage(session, collage, ck) else null
     }
-}
-
-/** Ghép ảnh nhỏ lên khung 9:16 (nền mờ khi ảnh không vừa khung), giống bước chuẩn bị khi dựng thật. */
-private fun composeSmall(src: Bitmap?, mode: FitMode): Bitmap {
-    val out = Bitmap.createBitmap(PW, PH, Bitmap.Config.ARGB_8888)
-    val canvas = BitmapCanvas(out)
-    if (src == null) {
-        canvas.drawColor(0xFF2A2F3A.toInt())
-        return out
-    }
-    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-    val p = FramePlacement.place(src.width, src.height, mode, PW, PH)
-    p.backdrop?.let { b ->
-        val small = Bitmap.createScaledBitmap(src, (b.w / 24).coerceAtLeast(1), (b.h / 24).coerceAtLeast(1), true)
-        canvas.drawBitmap(small, null, Rect(b.x, b.y, b.x + b.w, b.y + b.h), paint)
-        if (small !== src) small.recycle()
-        canvas.drawColor(0x59000000)
-    }
-    val f = p.foreground
-    canvas.drawBitmap(src, null, Rect(f.x, f.y, f.x + f.w, f.y + f.h), paint)
-    return out
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    null
 }
 
 private suspend fun loadPreview(
@@ -92,50 +68,15 @@ private suspend fun loadPreview(
     keys: List<String>,
     collageKeys: Map<String, String?>,
     template: VideoTemplate,
-): PreviewData {
-    val plan = TemplateRules.plan(template, keys.size)
-    val used = keys.take(plan.slots.size)
-    val items = ArrayList<Bitmap>()
-    val modes = ArrayList<FitMode>()
-    val overlays = HashMap<Int, Bitmap>()
-    try {
-        for (key in used) {
-            val isCollage = key.startsWith("c:")
-            val src: Bitmap? = try {
-                if (!isCollage) {
-                    app.thumbnails.get(session, key.substring(2))
-                } else {
-                    val collage = session.collages.firstOrNull { it.id == key.substring(2) }
-                    val ck = collageKeys[key.substring(2)]
-                    if (collage != null && ck != null) app.collageThumbnails.forCollage(session, collage, ck) else null
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-            val mode = if (src == null) FitMode.COVER else FitMode.of(src.width, src.height, isCollage)
-            // Ảnh nhỏ thuộc bộ nhớ đệm chung: chỉ đọc, không recycle.
-            items.add(withContext(Dispatchers.Default) { composeSmall(src, mode) })
-            modes.add(mode)
-        }
-        withContext(Dispatchers.IO) {
-            for ((k, slot) in plan.slots.withIndex()) {
-                TemplateOverlays.forSlot(slot, app.videoTemplates.asset(template, slot.overlay), PW, PH)?.let { overlays[k] = it }
-            }
-        }
-        val frame = withContext(Dispatchers.IO) {
-            TemplateOverlays.frame(app.videoTemplates.asset(template, template.frame), null, PW, PH)
-        }
-        return PreviewData(items, overlays, frame, TemplateRules.timeline(template, plan, modes))
-    } catch (e: Throwable) {
-        items.forEach { it.recycle() }
-        overlays.values.forEach { it.recycle() }
-        throw e
+): PreviewPainter {
+    val photos = keys.take(template.slots.size).map { key ->
+        val src = itemThumb(app, session, key, collageKeys)
+        src to if (src == null) FitMode.COVER else FitMode.of(src.width, src.height, key.startsWith("c:"))
     }
+    return withContext(Dispatchers.Default) { PreviewPainter.build(template, photos, PW, PH) { app.videoTemplates.asset(template, it) } }
 }
 
-/** Xem trước mẫu với ảnh khách đã chọn (chạy lặp, không tiếng). Intro/outro chỉ có trong video thật. */
+/** Xem trước mẫu với ảnh khách đã chọn, chạy lặp, có nhạc. Intro/outro chỉ có trong video thật. */
 @Composable
 fun TemplatePreviewDialog(
     app: TetherApp,
@@ -143,9 +84,12 @@ fun TemplatePreviewDialog(
     keys: List<String>,
     collageKeys: Map<String, String?>,
     template: VideoTemplate,
+    player: MusicPlayer,
+    /** File nhạc và chỗ bắt đầu (ms) cho video dài chừng này ms; null là không nhạc. */
+    sound: suspend (Int) -> Pair<File, Long>?,
     onDismiss: () -> Unit,
 ) {
-    val data by produceState<PreviewData?>(null, template, keys) {
+    val data by produceState<PreviewPainter?>(null, template, keys) {
         value = try {
             loadPreview(app, session, keys, collageKeys, template)
         } catch (e: CancellationException) {
@@ -159,12 +103,40 @@ fun TemplatePreviewDialog(
         val d = data
         onDispose { d?.recycle() }
     }
+    DisposableEffect(player) { onDispose { player.stop() } }
     var t by remember { mutableDoubleStateOf(0.0) }
     LaunchedEffect(data) {
         val d = data ?: return@LaunchedEffect
-        val start = withFrameMillis { it }
+        val total = d.timeline.totalMs
+        val music = try {
+            sound(total)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            app.log("Mẫu video: nhạc xem trước lỗi ${e.javaClass.simpleName}")
+            null
+        }
+        if (music != null) player.play(music.first, music.second)
+        var start = withFrameMillis { it }
         while (true) {
-            withFrameMillis { now -> t = ((now - start) % d.timeline.totalMs).toDouble() }
+            val now = withFrameMillis { it }
+            var at = now - start
+            if (at >= total) {
+                if (music != null && !player.interrupted) {
+                    if (player.positionMs != null) player.seek(music.second) else player.play(music.first, music.second)
+                }
+                start = withFrameMillis { it }
+                at = 0
+            }
+            // Hình chạy theo đồng hồ, chỉnh lại khi lệch nhạc. Ngay sau khi tua thì vị trí nhạc còn cũ, chưa tin được.
+            if (music != null && at > 500) {
+                val heard = player.positionMs?.let { it - music.second }
+                if (heard != null && heard in 0 until total && abs(heard - at) > 60) {
+                    start = now - heard
+                    at = heard
+                }
+            }
+            t = at.toDouble()
         }
     }
     Dialog(onDismissRequest = onDismiss) {
@@ -194,34 +166,8 @@ fun TemplatePreviewDialog(
 }
 
 @Composable
-private fun PreviewCanvas(d: PreviewData, tMs: Double) {
-    val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+private fun PreviewCanvas(d: PreviewPainter, tMs: Double) {
     Canvas(Modifier.fillMaxSize()) {
-        val frame = d.timeline.frameAt(tMs)
-        val w = size.width
-        val h = size.height
-        drawIntoCanvas { c ->
-            val nc = c.nativeCanvas
-            fun dst(l: Float, tp: Float, r: Float, b: Float) =
-                Rect((l * w).toInt(), (tp * h).toInt(), (r * w).toInt(), (b * h).toInt())
-            for (layer in frame.layers) {
-                val bmp = d.items.getOrNull(layer.item) ?: continue
-                val cr = layer.crop
-                val src = Rect(
-                    (cr.left * bmp.width).toInt(), (cr.top * bmp.height).toInt(),
-                    (cr.right * bmp.width).toInt(), (cr.bottom * bmp.height).toInt(),
-                )
-                val ds = layer.dest
-                paint.alpha = (layer.alpha * 255).toInt().coerceIn(0, 255)
-                val dr = dst(ds.left, ds.top, ds.right, ds.bottom)
-                nc.drawBitmap(bmp, src, dr, paint)
-                d.overlays[layer.item]?.let { nc.drawBitmap(it, null, dr, paint) }
-            }
-            d.frame?.let {
-                paint.alpha = (frame.logoAlpha * 255).toInt().coerceIn(0, 255)
-                nc.drawBitmap(it, null, dst(0f, 0f, 1f, 1f), paint)
-            }
-            paint.alpha = 255
-        }
+        drawIntoCanvas { d.draw(it.nativeCanvas, size.width, size.height, tMs) }
     }
 }

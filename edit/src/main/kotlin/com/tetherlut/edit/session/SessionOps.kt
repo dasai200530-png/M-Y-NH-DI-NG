@@ -2,6 +2,7 @@ package com.tetherlut.edit.session
 
 import com.tetherlut.edit.AdjustGroup
 import com.tetherlut.edit.ai.SuggestionOption
+import com.tetherlut.edit.effects.LocalMask
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.LutRef
@@ -30,7 +31,7 @@ object SessionOps {
                 val h = p.history
                 val base = if (h.states.isEmpty() || h.states.getOrNull(h.index) != p.layer) h.push(p.layer) else h
                 val updated = change(p.layer)
-                s.withPhoto(p.copy(layer = updated, history = base.push(updated)))
+                NextPhoto.touched(s, s.withPhoto(p.copy(layer = updated, history = base.push(updated))), photoId)
             }
         }
 
@@ -49,6 +50,18 @@ object SessionOps {
         val merged = (cur + dots).take(MAX_RESTORES)
         if (merged == cur) return s
         return edit(s, EditTarget.PHOTO, photoId) { it.copy(restores = merged) }
+    }
+
+    /**
+     * Sửa các vùng chỉnh của ảnh thành một mục lịch sử, bắt đầu từ các vùng đang thấy (vùng của combo cả buổi thì chép
+     * xuống ảnh). Xóa hết thì ảnh này không còn vùng nào, dù combo cả buổi có.
+     */
+    fun editLocals(s: Session, photoId: String, f: (List<LocalMask>) -> List<LocalMask>): Session {
+        val now = resolvedParams(s, photoId).locals
+        val next = f(now)
+        if (next == now) return s
+        val above = resolve(s.recipeLayer, sceneOf(s, photoId).layer).locals
+        return edit(s, EditTarget.PHOTO, photoId) { it.copy(locals = next, ownLocals = next.isEmpty() && above.isNotEmpty()) }
     }
 
     fun addPatch(s: Session, photoId: String, ref: PatchRef): Session =
@@ -91,13 +104,13 @@ object SessionOps {
     fun undo(s: Session, photoId: String): Session {
         val p = s.photos[photoId] ?: return s
         val (history, layer) = p.history.undo() ?: return s
-        return s.withPhoto(p.copy(layer = layer, history = history))
+        return NextPhoto.touched(s, s.withPhoto(p.copy(layer = layer, history = history)), photoId)
     }
 
     fun redo(s: Session, photoId: String): Session {
         val p = s.photos[photoId] ?: return s
         val (history, layer) = p.history.redo() ?: return s
-        return s.withPhoto(p.copy(layer = layer, history = history))
+        return NextPhoto.touched(s, s.withPhoto(p.copy(layer = layer, history = history)), photoId)
     }
 
     /**
@@ -125,6 +138,8 @@ object SessionOps {
                     patches = p.layer.patches,
                     crop = p.layer.crop,       // khung cắt và vùng chỉnh cục bộ là của riêng tấm ảnh
                     locals = p.layer.locals,
+                    ownLocals = p.layer.ownLocals,
+                    fromCombo = p.layer.fromCombo,
                 ),
             )),
         )
@@ -191,6 +206,7 @@ object SessionOps {
         fun EditLayer.clear(): EditLayer = if (this.lutId == LutRef.Use(lutId)) withLut(null) else this
         return s.copy(
             recipeLayer = s.recipeLayer.clear(),
+            nextLut = s.nextLut.takeIf { it != LutRef.Use(lutId) },
             scenes = s.scenes.map { it.copy(layer = it.layer.clear()) },
             photos = s.photos.mapValues { (_, p) ->
                 p.copy(

@@ -40,6 +40,7 @@ enum class Adjust(
     CLOTHES_SMOOTH(0f, 100f, 0f, "Là phẳng áo", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
     TEETH_WHITEN(0f, 100f, 0f, "Trắng răng", AdjustGroup.BEAUTY, BeautyScope.FACE),
     EYE_BRIGHTEN(0f, 100f, 0f, "Sáng mắt", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    SKIN_EVEN(0f, 100f, 0f, "Đều màu", AdjustGroup.BEAUTY, BeautyScope.FACE),
     GRAIN(0f, 100f, 0f, "Hạt film", AdjustGroup.EFFECT),
     VIGNETTE(-100f, 100f, 0f, "Tối góc", AdjustGroup.EFFECT),
     LIGHT_LEAK(0f, 100f, 0f, "Lóa sáng", AdjustGroup.EFFECT),
@@ -129,8 +130,12 @@ data class EditLayer(
     val patches: List<PatchRef> = emptyList(),
     /** Cắt và xoay thẳng; chỉ có nghĩa ở bậc ảnh (như nét đẩy). */
     val crop: PhotoCrop? = null,
-    /** Vùng chỉnh cục bộ (tối đa 4); chỉ có nghĩa ở bậc ảnh. */
+    /** Vùng chỉnh cục bộ (tối đa 4). Ảnh chưa có vùng riêng thì theo combo của cả buổi. */
     val locals: List<LocalMask> = emptyList(),
+    /** Bậc này đã tự quyết về vùng: [locals] trống nghĩa là không có vùng nào, không lấy của bậc trên. */
+    val ownLocals: Boolean = false,
+    /** Chỉnh riêng từng mặt / từng người và điểm chân đang có là do combo mang tới, đổi combo thì thay theo. */
+    val fromCombo: Boolean = false,
 ) {
     fun with(adjust: Adjust, value: Float): EditLayer =
         if (value.isNaN()) this else copy(values = values + (adjust to value.coerceIn(adjust.min, adjust.max)))
@@ -171,7 +176,7 @@ data class EditLayer(
 
     val isEmpty: Boolean
         get() = lutId == null && values.isEmpty() && faces.isEmpty() && people.isEmpty() && legStart == null &&
-            pushes.isEmpty() && restores.isEmpty() && patches.isEmpty() && crop == null && locals.isEmpty()
+            pushes.isEmpty() && restores.isEmpty() && patches.isEmpty() && crop == null && locals.isEmpty() && !ownLocals
 }
 
 data class EditParams(
@@ -202,7 +207,7 @@ data class EditParams(
 
 /**
  * Later layers override earlier ones, per item. Brush data (pushes, restores, patches) only has meaning on the
- * photo level, so it is taken from the last layer alone.
+ * photo level, so it is taken from the last layer alone. Local masks come from the last layer that decides on them.
  */
 fun resolve(vararg layers: EditLayer): EditParams {
     var lutId: String? = null
@@ -210,6 +215,7 @@ fun resolve(vararg layers: EditLayer): EditParams {
     val faces = mutableMapOf<Int, MutableMap<Adjust, Float>>()
     val people = mutableMapOf<Int, MutableMap<Adjust, Float>>()
     var legStart: Float? = null
+    var locals = emptyList<LocalMask>()
     for (layer in layers) {
         when (val ref = layer.lutId) {
             is LutRef.Use -> lutId = ref.id
@@ -220,12 +226,13 @@ fun resolve(vararg layers: EditLayer): EditParams {
         for ((face, m) in layer.faces) faces.getOrPut(face) { mutableMapOf() }.putAll(m)
         for ((person, m) in layer.people) people.getOrPut(person) { mutableMapOf() }.putAll(m)
         layer.legStart?.let { legStart = it }
+        if (layer.locals.isNotEmpty() || layer.ownLocals) locals = layer.locals
     }
     val photo = layers.lastOrNull()
     return EditParams(
         lutId, values, faces, people, legStart,
         photo?.pushes ?: emptyList(), photo?.restores ?: emptyList(), photo?.patches ?: emptyList(),
-        photo?.crop, photo?.locals ?: emptyList(),
+        photo?.crop, locals,
     )
 }
 

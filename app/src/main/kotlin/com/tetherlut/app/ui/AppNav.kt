@@ -32,7 +32,12 @@ import com.tetherlut.app.ui.sessions.SessionsScreen
 import com.tetherlut.app.ui.settings.SettingsScreen
 import com.tetherlut.app.ui.share.ClientPickScreen
 import com.tetherlut.app.ui.share.QrScreen
+import com.tetherlut.app.ui.remote.RemoteCameraScreen
+import com.tetherlut.app.ui.remote.RemoteControlScreen
+import com.tetherlut.app.ui.remote.RemoteHomeScreen
+import com.tetherlut.app.ui.remote.TetheredCameraScreen
 import com.tetherlut.app.ui.tablet.TabletScreen
+import com.tetherlut.app.ui.film.FilmScreen
 import com.tetherlut.app.ui.video.VideoScreen
 import com.tetherlut.edit.session.EditTarget
 
@@ -47,16 +52,22 @@ object Routes {
     const val TEMPLATE_LIBRARY = "template-library"
     const val PICK = "pick/{sessionId}"
     const val VIDEO = "video/{sessionId}"
+    const val FILM = "film/{sessionId}"
     const val VIDEO_TEMPLATES = "video-templates"
     const val VIDEO_TEMPLATE = "video-template/{templateId}"
     const val QR = "qr/{sessionId}/{shareId}"
     const val TABLET = "tablet"
     const val PHOTOS = "photos/{sessionId}"
+    const val REMOTE = "remote"
+    const val REMOTE_CAMERA = "remote/camera"
+    const val REMOTE_SONY = "remote/sony"
+    const val REMOTE_CONTROL = "remote/control"
 
     fun photos(sessionId: String) = "photos/$sessionId"
 
     fun pick(sessionId: String) = "pick/$sessionId"
     fun video(sessionId: String) = "video/$sessionId"
+    fun film(sessionId: String) = "film/$sessionId"
     fun videoTemplate(templateId: String) = "video-template/$templateId"
     fun qr(sessionId: String, shareId: String) = "qr/$sessionId/$shareId"
 
@@ -102,14 +113,15 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
         composable(Routes.SESSION, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
             SessionScreen(
                 app = app,
-                onBack = { nav.popBackStack() },
                 onEdit = { sessionId, photoId, target -> nav.navigate(Routes.editor(sessionId, photoId, target)) },
                 onPickTemplate = { nav.navigate(Routes.templates(it)) },
                 onOpenCollage = { sessionId, collageId -> nav.navigate(Routes.collage(sessionId, collageId)) },
                 onPickClient = { nav.navigate(Routes.pick(it)) },
                 onVideo = { nav.navigate(Routes.video(it)) },
+                onFilm = { nav.navigate(Routes.film(it)) },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
                 onTablet = { nav.navigate(Routes.TABLET) },
+                onRemote = { nav.navigate(Routes.REMOTE) },
             )
         }
         composable(Routes.PICK, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
@@ -128,6 +140,14 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
                 onBack = { nav.popBackStack() },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
                 onManageTemplates = { nav.navigate(Routes.VIDEO_TEMPLATES) },
+            )
+        }
+        composable(Routes.FILM, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
+            FilmScreen(
+                app = app,
+                onBack = { nav.popBackStack() },
+                onOpenLuts = { nav.navigate(Routes.LUTS) },
+                onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
             )
         }
         composable(Routes.VIDEO_TEMPLATES) {
@@ -192,6 +212,17 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
         composable(Routes.TABLET) {
             TabletScreen(app = app, onBack = { nav.popBackStack() })
         }
+        composable(Routes.REMOTE) {
+            RemoteHomeScreen(
+                onBack = { nav.popBackStack() },
+                onCamera = { nav.navigate(Routes.REMOTE_CAMERA) },
+                onTether = { nav.navigate(Routes.REMOTE_SONY) },
+                onControl = { nav.navigate(Routes.REMOTE_CONTROL) },
+            )
+        }
+        composable(Routes.REMOTE_CAMERA) { RemoteCameraScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.REMOTE_SONY) { TetheredCameraScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.REMOTE_CONTROL) { RemoteControlScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.LUTS) {
             LutLibraryScreen(onBack = { nav.popBackStack() })
         }

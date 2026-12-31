@@ -50,11 +50,15 @@ data class Session(
     val photos: Map<String, Photo> = emptyMap(),
     val collages: List<Collage> = emptyList(),
     val videos: List<VideoClip> = emptyList(),
-    /** Màu cho ảnh tiếp theo (xem [NextLut]); null = ảnh mới theo màu của buổi. */
+    /** Ảnh mới về nhận chỉnh kiểu nào (xem [NextPhoto]); null = buổi cũ, chưa chọn lần nào. */
+    val nextMode: NextMode? = null,
+    /** Ảnh làm mẫu cho [NextMode.LIKE_PHOTO]; null = ảnh mới nhất. */
+    val nextFrom: String? = null,
+    /** Màu của [nextCombo]. */
     val nextLut: LutRef? = null,
-    /** Khóa màu cho cả buổi: dải LUT ở khu Chụp không đổi được. */
+    /** Khóa "ảnh sau" (xem [NextPhoto.toggleLock]). Tên cũ giữ lại để đọc được buổi đã lưu. */
     val lutLocked: Boolean = false,
-    /** Combo gắn vào ảnh chụp tiếp theo (xem [Combos.useForNext]); chỉ các thanh, LUT nằm ở [nextLut]. */
+    /** Chỉnh cố định cho ảnh sau: combo đã chọn, hoặc bản chép của ảnh mẫu khi đang khóa. LUT nằm ở [nextLut]. */
     val nextCombo: EditLayer? = null,
     val nextComboName: String? = null,
     /** SĐT / Zalo của khách để gửi lại ảnh; chỉ lưu trong máy, không ghi nhật ký. */

@@ -1,76 +1,15 @@
 package com.tetherlut.edit.colormatch
 
-import com.tetherlut.edit.lut.CubeLut
 import kotlin.math.cbrt
 import kotlin.math.pow
-import kotlin.math.sqrt
 
-/** Trung bình và độ lệch chuẩn của ba kênh Lab (L, a, b). */
-class LabStats(val mean: FloatArray, val std: FloatArray)
-
-/** Bắt chước màu kiểu Reinhard trong Lab: lấy thống kê hai ảnh rồi nướng thành LUT 3D. */
+/** Đổi qua lại giữa sRGB và CIE Lab. */
 object ColorTransfer {
-    const val GROUP_NAME = "Từ ảnh mẫu"
-
-    private const val L_MIN = 3f
-    private const val L_MAX = 97f
-    private const val K_MIN = 0.5f
-    private const val K_MAX = 2.0f
-    private const val MIN_SIGMA = 1e-3f
-
     private const val XN = 0.95047f
     private const val YN = 1.0f
     private const val ZN = 1.08883f
     private const val EPS = 216f / 24389f
     private const val KAPPA = 24389f / 27f
-
-    /** Thống kê Lab của các điểm có L trong [3, 97]; không có điểm nào → mean (50,0,0), std (1,1,1). */
-    fun stats(argb: IntArray): LabStats {
-        val lab = FloatArray(3)
-        var n = 0
-        val sum = DoubleArray(3)
-        val sumSq = DoubleArray(3)
-        for (px in argb) {
-            srgbToLab(((px shr 16) and 0xFF) / 255f, ((px shr 8) and 0xFF) / 255f, (px and 0xFF) / 255f, lab)
-            if (lab[0] < L_MIN || lab[0] > L_MAX) continue
-            n++
-            for (c in 0 until 3) {
-                val v = lab[c].toDouble()
-                sum[c] += v
-                sumSq[c] += v * v
-            }
-        }
-        if (n == 0) return LabStats(floatArrayOf(50f, 0f, 0f), floatArrayOf(1f, 1f, 1f))
-        val mean = FloatArray(3)
-        val std = FloatArray(3)
-        for (c in 0 until 3) {
-            val m = sum[c] / n
-            mean[c] = m.toFloat()
-            std[c] = sqrt((sumSq[c] / n - m * m).coerceAtLeast(0.0)).toFloat()
-        }
-        return LabStats(mean, std)
-    }
-
-    /** Nướng phép chuyển [source] → [target] thành LUT [size]³ (R nhanh nhất), tên [title]. */
-    fun bake(source: LabStats, target: LabStats, title: String, size: Int = 33): CubeLut {
-        val k = FloatArray(3) { c ->
-            if (source.std[c] < MIN_SIGMA) 1f else (target.std[c] / source.std[c]).coerceIn(K_MIN, K_MAX)
-        }
-        val data = FloatArray(size * size * size * 3)
-        val lab = FloatArray(3)
-        val rgb = FloatArray(3)
-        val max = (size - 1).toFloat()
-        var i = 0
-        for (bi in 0 until size) for (gi in 0 until size) for (ri in 0 until size) {
-            srgbToLab(ri / max, gi / max, bi / max, lab)
-            for (c in 0 until 3) lab[c] = target.mean[c] + (lab[c] - source.mean[c]) * k[c]
-            labToSrgb(lab[0], lab[1], lab[2], rgb)
-            data[i++] = rgb[0].coerceIn(0f, 1f)
-            data[i++] = rgb[1].coerceIn(0f, 1f)
-            data[i++] = rgb[2].coerceIn(0f, 1f)
-        }
-        return CubeLut(size, data, floatArrayOf(0f, 0f, 0f), floatArrayOf(1f, 1f, 1f), title)
-    }
 
     /** sRGB 0..1 → CIE Lab (D65) vào [out] = (L, a, b). */
     fun srgbToLab(r: Float, g: Float, b: Float, out: FloatArray) {

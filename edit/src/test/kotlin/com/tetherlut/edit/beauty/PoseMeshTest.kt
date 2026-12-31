@@ -83,7 +83,7 @@ class PoseMeshTest {
         val json = EditJson.encodeToString(PhotoAnalysis.serializer(), a)
         val back = EditJson.decodeFromString(PhotoAnalysis.serializer(), json)
         assertEquals(a, back)
-        assertEquals(2, back.version)
+        assertEquals(PhotoAnalysis.CURRENT_VERSION, back.version)
         assertEquals(a.key, back.key)
     }
 

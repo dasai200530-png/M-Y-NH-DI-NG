@@ -52,8 +52,8 @@ class AnalysisRepository(
 
     /**
      * Đọc cache trên đĩa; chưa có thì phân tích, lưu và trả về. Lỗi → null (đã ghi log).
-     * [needBodies]: phân tích trên đĩa có `version < 2` (chưa có dáng người) thì phân tích lại; không cần dáng
-     * thì dùng bản v1 như cũ. Phân tích v2 có `bodies` rỗng là kết quả hợp lệ, không bao giờ phân tích lại vì nó.
+     * [needBodies]: phân tích trên đĩa cũ hơn [PhotoAnalysis.CURRENT_VERSION] (chưa có dáng người, hoặc viền mặt nạ
+     * còn thô) thì phân tích lại; không cần dáng thì dùng bản cũ nếu nó đã thấy mặt ([PhotoAnalysis.outdated]). Phân tích mới có `bodies` rỗng là kết quả hợp lệ, không bao giờ phân tích lại vì nó.
      */
     suspend fun get(
         sessionId: String,
@@ -108,7 +108,7 @@ class AnalysisRepository(
             return fail(photoId, original, t)
         }
         val onDisk = cached(sessionId, photoId)
-        if (onDisk != null && !(needBodies && onDisk.first.version < PhotoAnalysis.CURRENT_VERSION && "$sessionId/$photoId" !in analyzed)) {
+        if (onDisk != null && !(onDisk.first.outdated(needBodies) && "$sessionId/$photoId" !in analyzed)) {
             setStatus(photoId, AnalysisStatus.DONE)
             return onDisk
         }

@@ -1,5 +1,11 @@
 package com.tetherlut.app.ui.video
 
+import com.tetherlut.app.video.BeatProbe
+import com.tetherlut.edit.music.Song
+import com.tetherlut.edit.video.template.TemplateRules
+import java.io.File
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -91,6 +97,69 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
         _templateId.value = id
     }
 
+    private val _texts = MutableStateFlow<Map<String, Map<Int, String>>>(emptyMap())
+
+    /** Chữ người dùng đổi, theo từng mẫu; chỉ giữ trong màn này. */
+    val texts: StateFlow<Map<String, Map<Int, String>>> = _texts.asStateFlow()
+
+    fun setText(templateId: String, slot: Int, text: String) = _texts.update { all ->
+        all + (templateId to (all[templateId].orEmpty() + (slot to text.replace('\n', ' ').take(TemplateRules.MAX_TEXT))))
+    }
+
+    private val _pick = MutableStateFlow<MusicPick>(MusicPick.FromTemplate)
+    val pick: StateFlow<MusicPick> = _pick.asStateFlow()
+
+    private val _onBeat = MutableStateFlow(true)
+    val onBeat: StateFlow<Boolean> = _onBeat.asStateFlow()
+
+    fun setOnBeat(on: Boolean) {
+        _onBeat.value = on
+    }
+
+    private val _ownBeat = MutableStateFlow<BeatState>(BeatState.Idle)
+    val ownBeat: StateFlow<BeatState> = _ownBeat.asStateFlow()
+
+    val player = MusicPlayer(application, app::log)
+
+    private val _listening = MutableStateFlow<String?>(null)
+
+    /** id bài có sẵn đang nghe thử. */
+    val listening: StateFlow<String?> = _listening.asStateFlow()
+
+    /** Bấm lần nữa vào bài đang phát là dừng. */
+    fun listen(song: Song) {
+        if (_listening.value == song.id) return stopListening()
+        _listening.value = song.id
+        viewModelScope.launch(safe) {
+            val file = app.videoCache.song(song, LISTEN_MS)
+            if (_listening.value != song.id) return@launch
+            val ok = player.play(file, 0) { if (_listening.value == song.id) _listening.value = null }
+            if (!ok && _listening.value == song.id) _listening.value = null
+        }
+    }
+
+    fun stopListening() {
+        _listening.value = null
+        player.stop()
+    }
+
+    override fun onCleared() {
+        player.stop()
+    }
+
+    /** File nhạc và chỗ bắt đầu (ms) để phát cùng bản xem trước của [template] (mẫu đã chuẩn bị xong). */
+    suspend fun previewSound(template: VideoTemplate, totalMs: Int): Pair<File, Long>? {
+        val pick = _pick.value
+        VideoUiLogic.song(pick, template)?.let { return app.videoCache.song(it, totalMs + 500) to 0L }
+        return when (pick) {
+            MusicPick.Own -> _music.value?.let { m -> m.file to (currentBeat(template)?.beatFrom(_musicStartMs.value.toDouble())?.toLong() ?: _musicStartMs.value) }
+            MusicPick.FromTemplate -> app.videoTemplates.asset(template, template.music)?.let { it to 0L }
+            else -> null
+        }
+    }
+
+    private fun currentBeat(template: VideoTemplate?) = VideoUiLogic.beat(_onBeat.value, _pick.value, template, _ownBeat.value)
+
     fun selectedTemplate(): VideoTemplate? = _templateId.value?.let { id -> templates.value.firstOrNull { it.id == id } }
 
     private val _style = MutableStateFlow(VideoStyle.NHE_NHANG)
@@ -134,6 +203,16 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
 
     init {
         _withLogo.value = currentLogoSwitch().second
+        // Dò phách của bài người dùng nạp; kéo chỗ bắt đầu thì chờ dừng tay rồi dò lại đúng đoạn đó.
+        viewModelScope.launch(safe) {
+            combine(_music, _musicStartMs) { m, start -> m to start }.collectLatest { (m, start) ->
+                _ownBeat.value = if (m == null) BeatState.Idle else BeatState.Listening
+                if (m == null) return@collectLatest
+                delay(400)
+                val grid = BeatProbe.find(m.file, start * 1000, app::log)
+                _ownBeat.value = if (grid == null) BeatState.Unclear else BeatState.Found(grid)
+            }
+        }
         viewModelScope.launch(safe) {
             // Chọn sẵn đúng một lần, khi Buổi đã nạp.
             session.collect { s ->
@@ -185,10 +264,10 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
         _withLogo.value = on && currentLogoSwitch().first
     }
 
-    fun clearMusic() {
-        _music.value = null
+    fun setPick(pick: MusicPick) {
+        stopListening()
         _musicError.value = null
-        _musicStartMs.value = 0
+        _pick.value = pick
     }
 
     fun pickMusic(uri: Uri) {
@@ -210,12 +289,13 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
                     withContext(Dispatchers.IO) {
                         f.delete()
                         // Cùng đuôi file thì bản cũ đã bị thay: bỏ tham chiếu mồ côi.
-                        if (_music.value?.file?.exists() != true) _music.value = null
+                        if (_music.value?.file?.exists() != true) forgetOwn()
                     }
                     _musicError.value = problem ?: "Không đọc được file nhạc"
                 } else {
-                    _music.value = MusicUi(f, name, us / 1000)
                     _musicStartMs.value = 0
+                    _music.value = MusicUi(f, name, us / 1000)
+                    setPick(MusicPick.Own)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -234,7 +314,12 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
 
     /** Bỏ tham chiếu nhạc mồ côi; kiểm tra file nằm trên IO, không chạm đĩa ở Main. */
     private suspend fun dropMissingMusic() = withContext(Dispatchers.IO) {
-        if (_music.value?.file?.exists() != true) _music.value = null
+        if (_music.value?.file?.exists() != true) forgetOwn()
+    }
+
+    private fun forgetOwn() {
+        _music.value = null
+        if (_pick.value == MusicPick.Own) _pick.value = MusicPick.FromTemplate
     }
 
     private fun queryName(uri: Uri): String? = try {
@@ -248,7 +333,10 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
 
     /** Bắt đầu dựng; false khi đang có video khác. */
     fun create(pickable: List<String>): Boolean {
-        val template = selectedTemplate()
+        val base = selectedTemplate()
+        val beat = currentBeat(base)
+        val texts = base?.let { _texts.value[it.id] }.orEmpty()
+        val template = base?.let { VideoUiLogic.prepare(it, texts, beat) }
         val picked = _selection.value.filter { it in pickable }
         val keys = if (template != null) picked.take(template.slots.size) else picked
         if (VideoUiLogic.createDisabledReason(keys.size, false, false, false, template) != null) return false
@@ -258,16 +346,21 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
         } else {
             _userLengthMs.value ?: VideoDuration.defaultMs(keys.size, style)
         }
-        val m = _music.value
-        val choice = m?.let {
+        val pick = _pick.value
+        val song = VideoUiLogic.song(pick, base)
+        val choice = _music.value?.takeIf { pick == MusicPick.Own }?.let {
             val plan = MusicPlan.of(it.durationMs * 1000, _musicStartMs.value * 1000, totalMs * 1000L)
             MusicChoice(it.file, it.displayName, it.durationMs * 1000, plan.startUs)
         }
         val ok = app.video.start(
-            VideoRequest(sessionId, keys, style, totalMs, choice, _withLogo.value && currentLogoSwitch().first, template?.id),
+            VideoRequest(
+                sessionId, keys, style, totalMs, choice, _withLogo.value && currentLogoSwitch().first, template?.id,
+                texts = texts, track = song?.id, silent = pick == MusicPick.Silent, beat = beat,
+            ),
         )
         val kind = template?.let { "mẫu ${it.id}" } ?: style.name
-        if (ok) app.log("UI: dựng video ${keys.size} ảnh, ${totalMs / 1000}s, $kind, nhạc=${choice != null}")
+        if (ok) app.log("UI: dựng video ${keys.size} ảnh, ${totalMs / 1000}s, $kind, nhạc=${song?.id ?: if (choice != null) "nạp" else "không / theo mẫu"}, theo nhịp=${beat != null}")
+        if (ok) stopListening()
         return ok
     }
 
@@ -293,5 +386,9 @@ class VideoViewModel(application: Application, savedState: SavedStateHandle) : A
                 _creatingShare.update { false }
             }
         }
+    }
+
+    private companion object {
+        const val LISTEN_MS = 20_000
     }
 }

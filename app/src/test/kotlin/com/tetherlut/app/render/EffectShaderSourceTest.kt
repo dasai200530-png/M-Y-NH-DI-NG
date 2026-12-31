@@ -93,8 +93,11 @@ class EffectShaderSourceTest {
         for (u in listOf(
             "uniform int uLocalCount;", "uniform int uLocalKind[4];", "uniform vec4 uLocalGeom[4];",
             "uniform float uLocalFeather[4];", "uniform int uLocalInvert[4];", "uniform vec4 uLocalAdj[4];",
+            "uniform vec2 uLocalRot[4];", "uniform vec4 uLocalCol[4];", "uniform vec3 uLocalTone[4];", "uniform sampler2D uLocalTex;",
         )) assertTrue(u, frag.contains(u))
         assertEquals(4, com.tetherlut.edit.effects.LocalMath.MAX_LOCALS)
+        // Số hình trong shader là thứ tự của LocalKind.
+        assertEquals("RADIAL,LINEAR,RECT,DIAMOND,BAND,DRAWN", com.tetherlut.edit.effects.LocalKind.entries.joinToString(","))
         assertTrue(frag.indexOf("float localWeight(") < frag.indexOf("void main()"))
         assertTrue(frag.indexOf("vec3 localApply(") < frag.indexOf("void main()"))
     }

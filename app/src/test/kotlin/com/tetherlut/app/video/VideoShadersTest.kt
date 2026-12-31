@@ -9,6 +9,8 @@ class VideoShadersTest {
     fun fragmentSamplesTextureTimesAlpha() {
         assertTrue(VideoShaders.FRAGMENT.contains("texture2D(uTex, vUv) * uAlpha"))
         assertTrue(VideoShaders.FRAGMENT.contains("precision mediump float"))
+        // Chớp sáng không được vượt alpha (màu nhân sẵn alpha), nếu không ảnh mờ sẽ bị cháy.
+        assertTrue(VideoShaders.FRAGMENT.contains("min(c.rgb * uGain, vec3(c.a))"))
     }
 
     @Test

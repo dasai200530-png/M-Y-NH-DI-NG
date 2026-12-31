@@ -42,6 +42,10 @@ import java.util.Locale
 import com.tetherlut.app.beauty.AndroidImageCodecs
 import com.tetherlut.app.beauty.AnalysisRepository
 import com.tetherlut.app.beauty.BitmapInpaintOpener
+import com.tetherlut.app.beauty.LamaEngine
+import com.tetherlut.app.beauty.ObjectFiller
+import com.tetherlut.app.beauty.OnnxLama
+import com.tetherlut.app.beauty.RegionFiller
 import com.tetherlut.app.beauty.FaceAnalyzer
 import com.tetherlut.app.beauty.GeminiFiller
 import com.tetherlut.app.beauty.InpaintRunner
@@ -64,6 +68,9 @@ import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.inpaint.PatchStore
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.store.RecipeStore
+import com.tetherlut.edit.store.SharedFileException
+import com.tetherlut.app.share.IncomingFile
+import com.tetherlut.app.share.SharedFiles
 import com.tetherlut.edit.store.SessionStore
 import com.tetherlut.edit.store.SettingsStore
 import com.tetherlut.app.logo.LogoStore
@@ -144,6 +151,19 @@ class TetherApp : Application() {
      */
     private val _messages = Channel<String>(capacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: Flow<String> = _messages.receiveAsFlow()
+
+    /** Tệp combo hay LUT mở từ app khác (Zalo, trình duyệt, Tệp), chờ người dùng đồng ý. */
+    val incoming = MutableStateFlow<IncomingFile?>(null)
+
+    fun openFile(uri: android.net.Uri) {
+        scope.launch {
+            try {
+                incoming.value = SharedFiles.open(this@TetherApp, uri)
+            } catch (e: SharedFileException) {
+                showMessage(e.messageVi)
+            }
+        }
+    }
 
     fun showMessage(text: String) {
         _messages.trySend(text)
@@ -277,7 +297,12 @@ class TetherApp : Application() {
     /** Kho mảnh vá của một Buổi (`<buổi>/patches/<photoId>/<patchId>.tlp`). */
     fun patchStore(sessionId: String): PatchStore = PatchStore(store.sessionDir(sessionId), ::log)
 
-    /** Xóa vật thể (PatchMatch); chạy ở `Dispatchers.Default`, hủy được. */
+    private val lama: LamaEngine by lazy { OnnxLama(this) }
+
+    /** Bộ vá của Xóa vật thể / Chấm mụn: LaMa cho vật to, PatchMatch cho vùng nhỏ. [notice] nhận câu báo khi phải đổi cách. */
+    fun objectFiller(notice: (String) -> Unit, progress: (Float) -> Unit): RegionFiller = ObjectFiller(lama, ::log, notice, progress)
+
+    /** Xóa vật thể; chạy ở `Dispatchers.Default`, hủy được. */
     val inpaint: InpaintRunner by lazy { InpaintRunner(::patchStore, BitmapInpaintOpener, ::log) }
 
     /** Đổi nền / xóa nền trên máy, tùy chọn hòa ánh sáng nền bằng Gemini; mặt nạ người cùng nguồn với Xóa phông. */
@@ -321,6 +346,12 @@ class TetherApp : Application() {
     /** Thư mục tạm của video (`cache/video/`): job đang dựng và nhạc đã chọn. */
     val videoCache: VideoCache by lazy { VideoCache(File(cacheDir, "video")) }
 
+    /** Nhạc nghe thử và nhạc đang nạp của phim; tách khỏi [videoCache] để hai màn không ghi đè nhạc của nhau. */
+    val filmMusicCache: VideoCache by lazy { VideoCache(File(cacheDir, "film")) }
+
+    /** Dựng phim từ clip; chạy chung [video] nên mỗi lúc chỉ có một việc mã hóa. */
+    val film: com.tetherlut.app.film.FilmJob by lazy { com.tetherlut.app.film.FilmJob(this) }
+
     /** Dựng video ngắn 9:16 nền; một việc tại một thời điểm. */
     val video: VideoController by lazy {
         val job = VideoJob(this)
@@ -330,11 +361,17 @@ class TetherApp : Application() {
             cache = videoCache,
             onRunning = { running -> if (running) VideoService.start(this) },
             log = ::log,
+            onResult = { VideoService.notifyResult(this, it) },
         )
     }
 
     /** Ảnh nhỏ của mẫu và của ảnh ghép (rộng 240), giữ trong bộ nhớ. */
     val collageThumbnails: CollageThumbnails by lazy { CollageThumbnails(this) }
+
+    /** Cất ảnh, clip chụp bằng điện thoại (điều khiển từ xa). */
+    val shotKeeper: com.tetherlut.app.remote.ShotKeeper by lazy {
+        com.tetherlut.app.remote.ShotKeeper(repository, store, contentResolver, ::log)
+    }
 
     /** Tăng mỗi khi cài đặt logo đổi, để màn buổi tính lại "chưa lưu thay đổi". */
     val logoRevision = MutableStateFlow(0)

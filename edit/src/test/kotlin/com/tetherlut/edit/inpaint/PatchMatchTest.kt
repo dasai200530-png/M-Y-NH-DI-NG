@@ -99,6 +99,36 @@ class PatchMatchTest {
         return sab / sqrt(saa * sbb)
     }
 
+    /** Vân ngẫu nhiên (cỏ, vữa, vải): vùng vá phải còn vân như xung quanh, không phải một mảng mờ. */
+    @Test
+    fun filledTextureKeepsItsGrain() {
+        val w = 160
+        val h = 160
+        val rnd = java.util.Random(7)
+        val n = FloatArray(w * h) { rnd.nextFloat() - 0.5f }
+        val src = IntArray(w * h) { i ->
+            val x = (i % w).coerceIn(1, w - 2)
+            val y = (i / w).coerceIn(1, h - 2)
+            var s = 0f
+            for (dy in -1..1) for (dx in -1..1) s += n[(y + dy) * w + x + dx] * (if (dx == 0) 2 else 1) * (if (dy == 0) 2 else 1) / 16f
+            gray((120 + 150 * s).toInt().coerceIn(0, 255))
+        }
+        val out = inp(src, w, h, maskRect(w, h, 55, 55, 105, 105))
+        fun grain(x0: Int, x1: Int): Double {
+            var s = 0.0
+            var c = 0
+            for (y in 58 until 102) for (x in x0 until x1) {
+                val i = y * w + x
+                val v = 4 * lum(out[i]) - lum(out[i - 1]) - lum(out[i + 1]) - lum(out[i - w]) - lum(out[i + w])
+                s += v * v
+                c++
+            }
+            return sqrt(s / c)
+        }
+        val ratio = grain(58, 102) / grain(4, 48)
+        assertTrue(ratio in 0.93..1.1, "vân trong vùng vá bằng $ratio lần xung quanh")
+    }
+
     @Test
     fun flatBackgroundStaysFlatAndKnownPixelsUntouched() {
         val w = 80

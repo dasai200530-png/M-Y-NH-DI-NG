@@ -1,9 +1,12 @@
 package com.tetherlut.app.data
 
+import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.inpaint.PatchStore
+import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.PhotoSource
 import com.tetherlut.edit.session.SavedInfo
+import com.tetherlut.edit.session.SessionOps
 import com.tetherlut.edit.store.Cleanup
 import com.tetherlut.edit.store.SessionStore
 import com.tetherlut.edit.store.SettingsStore
@@ -77,6 +80,19 @@ class SessionRepositoryTest {
         val scenes = r.observe(s.id).value!!.scenes
         assertEquals(listOf(listOf("a", "b"), listOf("c")), scenes.map { it.photoIds })
         assertEquals(scenes, store.load(s.id)!!.scenes)
+    }
+
+    @Test fun `addPhotos mang chinh cua anh truoc sang anh moi va luu lai`() = runBlocking {
+        val r = repo()
+        val s = r.create(null)
+        r.addPhotos(s.id, listOf(photo("a", t0, t0)))
+        r.update(s.id) { SessionOps.edit(it, EditTarget.PHOTO, "a") { l -> l.with(Adjust.EXPOSURE, 20f) } }
+        r.addPhotos(s.id, listOf(photo("b", t0 + 1, t0 + 1), photo("c", t0 + 2, t0 + 2)))
+        val saved = store.load(s.id)!!
+        for (id in listOf("b", "c")) assertEquals(20f, SessionOps.resolvedParams(saved, id)[Adjust.EXPOSURE])
+        // Ảnh trùng id gửi lại không bị ghi đè.
+        r.addPhotos(s.id, listOf(photo("a", t0, t0)))
+        assertEquals(saved, store.load(s.id))
     }
 
     @Test fun `addPhotos voi gap lon gom chung mot canh`() = runBlocking {

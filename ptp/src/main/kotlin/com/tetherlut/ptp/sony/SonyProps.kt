@@ -1,5 +1,7 @@
 package com.tetherlut.ptp.sony
 
+import com.tetherlut.ptp.firstJpeg
+import com.tetherlut.ptp.jpegAt
 import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -71,4 +73,20 @@ fun parseSonyAllProps(data: ByteArray): Map<Int, Long> {
     } catch (_: BufferUnderflowException) {
     }
     return result
+}
+
+/**
+ * Lấy JPEG trong gói khung hình trực tiếp: 4 byte đầu là vị trí ảnh, 4 byte sau là cỡ ảnh. Không tin được phần đầu thì tự
+ * tìm chỗ JPEG bắt đầu. null khi không có ảnh.
+ */
+fun sonyLiveJpeg(data: ByteArray): ByteArray? {
+    if (data.size < 8) return null
+    val head = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+    val offset = head.getInt(0)
+    val size = head.getInt(4)
+    if (jpegAt(data, offset)) {
+        val end = if (size > 0 && size <= data.size - offset) offset + size else data.size
+        return data.copyOfRange(offset, end)
+    }
+    return firstJpeg(data)
 }

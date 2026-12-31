@@ -1,6 +1,7 @@
 package com.tetherlut.app.ui.session
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,11 +17,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,7 +39,9 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.TabletAndroid
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,14 +107,15 @@ internal val UNSAVED_ORANGE = Color(0xFFEF6C00)
 @Composable
 fun SessionScreen(
     app: TetherApp,
-    onBack: () -> Unit,
     onEdit: (sessionId: String, photoId: String, target: EditTarget) -> Unit,
     onPickTemplate: (sessionId: String) -> Unit,
     onOpenCollage: (sessionId: String, collageId: String) -> Unit,
     onPickClient: (sessionId: String) -> Unit,
     onVideo: (sessionId: String) -> Unit,
+    onFilm: (sessionId: String) -> Unit,
     onOpenQr: (sessionId: String, shareId: String) -> Unit,
     onTablet: () -> Unit,
+    onRemote: () -> Unit,
     vm: SessionViewModel = viewModel(),
 ) {
     val session by vm.session.collectAsState()
@@ -137,13 +147,41 @@ fun SessionScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         vm.import(uris)
     }
+    val pickPhotos = {
+        if (!importing) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    // Mở buổi là vào màn Chụp; "Cả buổi" (cảnh, ảnh ghép, video, link đã gửi) nằm sau nút Thêm.
+    var manage by rememberSaveable { mutableStateOf(false) }
+
+    if (!manage) {
+        val s = session
+        if (s != null) {
+            ShootScreen(
+                app, s, vm,
+                ShootNav(
+                    edit = { onEdit(s.id, it, EditTarget.PHOTO) },
+                    send = { onPickClient(s.id) },
+                    manage = { manage = true },
+                    import = pickPhotos,
+                    collage = { onPickTemplate(s.id) },
+                    video = { onVideo(s.id) },
+                    film = { onFilm(s.id) },
+                    tablet = onTablet,
+                    remote = onRemote,
+                ),
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            )
+        }
+        return
+    }
+    BackHandler { manage = false }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(session?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { manage = false }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -192,11 +230,7 @@ fun SessionScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = {
-                    if (!importing) {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }
-                },
+                onClick = pickPhotos,
                 icon = { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null) },
                 text = { Text(stringResource(if (importing) R.string.importing else R.string.btn_import)) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -241,9 +275,19 @@ fun SessionScreen(
                     onClick = { onVideo(s.id) },
                 )
                 IconLabelButton(
+                    icon = Icons.Filled.Videocam,
+                    label = "Phim",
+                    onClick = { onFilm(s.id) },
+                )
+                IconLabelButton(
                     icon = Icons.Filled.TabletAndroid,
                     label = "Màn khách",
                     onClick = onTablet,
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.SettingsRemote,
+                    label = "Hai máy",
+                    onClick = onRemote,
                 )
             }
             qualityProgress?.let { p ->
@@ -306,10 +350,6 @@ fun SessionScreen(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 88.dp),
                 ) {
-                    // Khu Chụp: ảnh mới nhất to, dải ảnh, dải LUT, nút LƯU (cuộn cùng lưới ảnh bên dưới).
-                    item(key = "shoot") {
-                        ShootPanel(app, s, vm, onEdit = { pid -> onEdit(s.id, pid, EditTarget.PHOTO) })
-                    }
                     if (activeShares.isNotEmpty()) {
                         item(key = "qr-h") {
                             Text(

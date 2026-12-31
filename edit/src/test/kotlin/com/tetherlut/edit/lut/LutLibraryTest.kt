@@ -17,6 +17,15 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class LutLibraryTest {
+    private companion object {
+        val GROUPS = listOf(
+            "Có sẵn", "Thiên nhiên", "Chân dung nữ", "Chân dung nam", "Phố", "Đêm, trong nhà", "Đồ ăn, tiệc cưới", "Đen trắng", "Chưa phân nhóm",
+        )
+
+        /** Số LUT kèm app: 5 có sẵn, 10 thiên nhiên, 28 kiểu máy ảnh. */
+        const val SHIPPED = 43
+    }
+
     @TempDir lateinit var tmp: File
 
     private fun cube(title: String? = null): ByteArray {
@@ -43,12 +52,48 @@ class LutLibraryTest {
 
     @Test fun thuMucTrongTaoNhomVaLutCoSan() {
         val l = lib()
-        assertEquals(listOf("Có sẵn", "Chưa phân nhóm"), l.groups.map { it.name })
-        assertEquals(5, l.entries.size)
-        assertTrue(l.entries.all { it.groupId == LutLibrary.BUILTIN_GROUP && it.contentHash.length == 16 })
+        assertEquals(GROUPS, l.groups.map { it.name })
+        assertEquals(5, l.ordered(LutLibrary.BUILTIN_GROUP).size)
+        assertEquals(15, l.ordered(LutLibrary.NATURE_GROUP).size)
+        assertTrue(l.entries.all { it.contentHash.length == 16 && l.get(it.id) != null })
         l.load()
-        assertEquals(2, l.groups.size)
-        assertEquals(5, l.entries.size)
+        assertEquals(9, l.groups.size)
+        assertEquals(SHIPPED, l.entries.size)
+    }
+
+    @Test fun thuVienBanCuDuocThemBoThienNhienMotLan() {
+        val dir = File(tmp, "lib")
+        val own = lib().importCube("Rieng.cube", cube("Riêng"), LutLibrary.UNGROUPED_GROUP)
+        // Tệp mục lục của bản app trước: chưa có trường packs, chưa có nhóm Thiên nhiên.
+        File(dir, "luts.json").writeText(
+            """{"groups":[{"id":"builtin","name":"Có sẵn"},{"id":"ungrouped","name":"Chưa phân nhóm"}],
+              "entries":[{"id":"${own.id}","name":"Riêng","groupId":"ungrouped","favorite":true,"contentHash":"${own.contentHash}"}]}""",
+        )
+        val up = LutLibrary(dir).also { it.load() }
+        assertEquals(GROUPS, up.groups.map { it.name })
+        assertEquals(1 + SHIPPED - 5, up.entries.size)
+        assertTrue(up.entries.first { it.id == own.id }.favorite)
+        // Người dùng xóa nhóm và một LUT: lần mở sau không hiện lại.
+        up.delete(up.ordered(LutLibrary.NATURE_GROUP).first().id)
+        up.deleteGroup(LutLibrary.NATURE_GROUP)
+        val again = LutLibrary(dir).also { it.load() }
+        assertEquals(GROUPS - "Thiên nhiên", again.groups.map { it.name })
+        assertEquals(SHIPPED - 5, again.entries.size)
+    }
+
+    @Test fun banTruocDaCoThienNhienThiChiThemBoMayAnh() {
+        val dir = File(tmp, "lib")
+        lib()
+        File(dir, "luts.json").writeText(
+            """{"groups":[{"id":"mine","name":"Của tôi"},{"id":"builtin","name":"Có sẵn"},{"id":"nature","name":"Cảnh"},{"id":"ungrouped","name":"Chưa phân nhóm"}],
+              "entries":[],"packs":["nature"]}""",
+        )
+        val up = LutLibrary(dir).also { it.load() }
+        // Tên nhóm và thứ tự người dùng đã đặt giữ nguyên.
+        assertEquals(listOf("Của tôi", "Có sẵn", "Cảnh", "Chân dung nữ"), up.groups.map { it.name }.take(4))
+        assertEquals(28, up.entries.size)
+        assertEquals(5, up.ordered(LutLibrary.NATURE_GROUP).size)
+        assertEquals(28, LutLibrary(dir).also { it.load() }.entries.size)
     }
 
     @Test fun nhapFileLoiKhongDeLaiFile() {
@@ -56,7 +101,7 @@ class LutLibraryTest {
         val before = File(tmp, "lib").list()!!.toSet()
         assertFailsWith<LutFormatException> { l.importCube("x.cube", "rac".toByteArray(), LutLibrary.UNGROUPED_GROUP) }
         assertEquals(before, File(tmp, "lib").list()!!.toSet())
-        assertEquals(5, l.entries.size)
+        assertEquals(SHIPPED, l.entries.size)
     }
 
     @Test fun tenLayTuTitleHoacTenFile() {
@@ -86,7 +131,7 @@ class LutLibraryTest {
         assertFalse(File(tmp.parentFile, "x.cube").exists())
         val files = File(tmp, "lib").listFiles()!!.map { it.name }
         assertTrue(files.all { it == "luts.json" || it.endsWith(".cube") })
-        assertEquals(1 + 5 + 3, files.size)
+        assertEquals(1 + SHIPPED + 3, files.size)
     }
 
     @Test fun timKiemVaSapXep() {
@@ -188,8 +233,8 @@ class LutLibraryTest {
         (writers + readers).forEach { it.start() }
         (writers + readers).forEach { it.join() }
         assertTrue(errors.isEmpty(), "lỗi: ${errors.firstOrNull()}")
-        assertEquals(45, l.entries.size)
-        assertEquals(45, LutLibrary(File(tmp, "lib")).also { it.load() }.entries.size)
+        assertEquals(40 + SHIPPED, l.entries.size)
+        assertEquals(40 + SHIPPED, LutLibrary(File(tmp, "lib")).also { it.load() }.entries.size)
     }
 
     @Test

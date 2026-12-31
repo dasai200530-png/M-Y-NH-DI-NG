@@ -3,26 +3,13 @@ package com.tetherlut.app.ui.editor
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.tetherlut.edit.Adjust
 import kotlin.math.roundToInt
 
@@ -44,51 +31,27 @@ fun AdjustSlider(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    labelExtra: (@Composable () -> Unit)? = null,
 ) {
     val press by rememberUpdatedState(onPress)
     val tap by rememberUpdatedState(onTap)
     val reset by rememberUpdatedState(onReset)
     val active by rememberUpdatedState(enabled)
-    val textColor = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .pointerInput(Unit) {
-                detectSliderTaps(
-                    onPress = { if (active) press() },
-                    onTap = { if (active) tap() },
-                    onDoubleTap = { if (active) reset() },
-                )
-            },
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                adjust.labelVi,
-                color = textColor,
-                fontWeight = if (overridden) FontWeight.Bold else FontWeight.Normal,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = if (labelExtra == null) Modifier.weight(1f) else Modifier,
+    SliderRow(
+        label = adjust.labelVi.substringAfter(" · "),
+        text = value.roundToInt().toString(),
+        bold = overridden,
+        enabled = enabled,
+        modifier = modifier.pointerInput(Unit) {
+            detectSliderTaps(
+                onPress = { if (active) press() },
+                onTap = { if (active) tap() },
+                onDoubleTap = { if (active) reset() },
             )
-            if (labelExtra != null) {
-                Spacer(Modifier.width(8.dp))
-                labelExtra()
-                Spacer(Modifier.weight(1f))
-            }
-            Text(
-                value.roundToInt().toString(),
-                color = textColor,
-                fontWeight = if (overridden) FontWeight.Bold else FontWeight.Normal,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        Slider(
-            value = value.coerceIn(adjust.min, adjust.max),
-            onValueChange = onChange,
-            onValueChangeFinished = onChangeFinished,
-            valueRange = adjust.min..adjust.max,
-            enabled = enabled,
+        },
+    ) { m ->
+        ThinSlider(
+            value, adjust.min..adjust.max, onChange, m, onDone = onChangeFinished, enabled = enabled,
+            origin = if (adjust.min < 0f) 0f else adjust.min,
         )
     }
 }

@@ -18,7 +18,7 @@ import kotlin.math.sin
  * programs (controller ruling R7), plus the pure-Kotlin uniform packing. Plain strings only: no GL class is
  * touched, so JVM unit tests can read it.
  *
- * - [WARP_FRAGMENT] (sub-pass A): the warped image, one inverse mapping (formula 5) + a manual 4-texel bilinear
+ * - [WARP_FRAGMENT] (sub-pass A): the warped image, one inverse mapping (formula 5) + a manual 16-texel Catmull-Rom
  *   source sample per pixel, written to an intermediate texture (RGBA16F when renderable, else RGBA8).
  * - [SKIN_FRAGMENT] (sub-pass B): smoothing + whitening, then clothes smoothing, reading the warped image with manual
  *   `texelFetch` bilinear (or the source itself when there is no warp); it recomputes A's displacement to read M, F,
@@ -184,19 +184,34 @@ $MAPPING_UNIFORMS
             return texelFetch(uSrc, t, 0).rgb;
         }
 
-        // Bilinear source sample at full-image index coordinates f, clamped to [0,W-1] x [0,H-1].
-        vec3 bilinearSrc(vec2 f) {
+        // Catmull-Rom weights of the taps at -1, 0, 1, 2 for fraction t (BeautyMath.cubicWeight).
+        vec4 cubicWeights(float t) {
+            return vec4(
+                ((-0.5 * t + 1.0) * t - 0.5) * t,
+                (1.5 * t - 2.5) * t * t + 1.0,
+                ((-1.5 * t + 2.0) * t + 0.5) * t,
+                (0.5 * t - 0.5) * t * t
+            );
+        }
+
+        // Catmull-Rom source sample at full-image index coordinates f, position and taps clamped to the image, result to
+        // 0..1. Bilinear here softened every moved area. A whole-pixel position (nothing moved) is one exact fetch.
+        vec3 cubicSrc(vec2 f) {
             ivec2 maxI = uImageSize - 1;
             vec2 c = clamp(f, vec2(0.0), vec2(maxI));
             vec2 c0 = floor(c);
             ivec2 i0 = ivec2(c0);
-            ivec2 i1 = min(i0 + 1, maxI);
             vec2 t = c - c0;
-            vec3 a = srcTexel(i0);
-            vec3 b = srcTexel(ivec2(i1.x, i0.y));
-            vec3 cc = srcTexel(ivec2(i0.x, i1.y));
-            vec3 d = srcTexel(i1);
-            return (a + (b - a) * t.x) * (1.0 - t.y) + (cc + (d - cc) * t.x) * t.y;
+            if (t == vec2(0.0)) return srcTexel(i0);
+            vec4 wx = cubicWeights(t.x);
+            vec4 wy = cubicWeights(t.y);
+            vec3 s = vec3(0.0);
+            for (int j = 0; j < 4; j++) {
+                for (int i = 0; i < 4; i++) {
+                    s += srcTexel(clamp(i0 + ivec2(i - 1, j - 1), ivec2(0), maxI)) * (wx[i] * wy[j]);
+                }
+            }
+            return clamp(s, 0.0, 1.0);
         }
 
 $MAPPING_GLSL
@@ -205,7 +220,7 @@ $MAPPING_GLSL
             ivec2 g = clamp(ivec2(floor(vTex)), ivec2(0), uImageSize - 1);
             vec2 p = vec2(g);
             // Source sampled at p + d(p), d evaluated at the pixel centre (formula 5).
-            fragColor = vec4(bilinearSrc(p + sourceDisplacement(p)), 1.0);
+            fragColor = vec4(cubicSrc(p + sourceDisplacement(p)), 1.0);
         }
     """.trimIndent() + "\n"
 
@@ -230,6 +245,9 @@ $MAPPING_UNIFORMS
         uniform float uWhitenAll;
         uniform float uSmoothFace[$MAX_FACES];
         uniform float uWhitenFace[$MAX_FACES];
+        uniform float uEvenAll;
+        uniform float uEvenFace[$MAX_FACES];
+        uniform float uEvenRadius;    // bán kính lấy màu da xung quanh, điểm ảnh
         uniform float uRadius;
         uniform float uClothes;       // s = CLOTHES_SMOOTH / 100, 0 = off
         uniform float uClothesRadius; // rho_c in pixels
@@ -241,10 +259,12 @@ $MAPPING_UNIFORMS
         uniform float uTeethFace[$MAX_FACES];
         uniform float uEyesFace[$MAX_FACES];
 
-        const float SMOOTH_MAX = 0.85;
+        const float SMOOTH_MAX = 0.95;
         const float FINE = ${com.tetherlut.edit.beauty.BeautyMath.FINE};
         const float FINE_SIGMA = 0.1;
         const float TEXTURE_KEEP = ${com.tetherlut.edit.beauty.BeautyMath.TEXTURE_KEEP};
+        const float EVEN_SIGMA = ${com.tetherlut.edit.beauty.BeautyMath.EVEN_SIGMA};
+        const float EVEN_MAX = ${com.tetherlut.edit.beauty.BeautyMath.EVEN_MAX};
         const float WHITEN_GAIN = 0.18;
         const float WHITEN_BLUE = 0.04;
         const float SIGMA = 0.08;
@@ -312,6 +332,26 @@ $MAPPING_GLSL
 
         float luma3(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
 
+        // Đều màu da (BeautyMath.skinTone): lục và lam theo màu da xung quanh, đỏ giữ nguyên.
+        vec3 evenSkin(ivec2 g, vec2 uv, vec3 c, float amount, float m) {
+            vec2 p = vec2(g);
+            vec3 s = c;
+            float sw = 1.0;
+            for (int n = 0; n < 16; n++) {
+                vec2 o = TAPS[n] * uEvenRadius;
+                float tm = textureLod(uSkin, uv + o / vec2(uImageSize), 0.0).r;
+                vec3 tc = bilinearWarp(p + o);
+                vec3 dc = tc - c;
+                float wt = tm * tm * exp(-dot(dc, dc) / (2.0 * EVEN_SIGMA * EVEN_SIGMA));
+                s += wt * tc;
+                sw += wt;
+            }
+            s /= sw;
+            if (s.r <= ${com.tetherlut.edit.beauty.BeautyMath.EVEN_MIN_RED}) return c;
+            c.gb += (s.gb * (c.r / s.r) - c.gb) * (EVEN_MAX * amount / 100.0 * m);
+            return c;
+        }
+
         // Trắng răng (FeatureMath.teeth).
         vec3 teethFix(vec3 c, float amount, float m) {
             float t = amount / 100.0 * m;
@@ -356,12 +396,15 @@ $MAPPING_GLSL
                 int id = int(texelFetch(uFaceId, cell, 0).r * 255.0 + 0.5);
                 float smoothAmt = uSmoothAll;
                 float whitenAmt = uWhitenAll;
+                float evenAmt = uEvenAll;
                 if (id >= 1 && id <= $MAX_FACES) {
                     // Feathered per-face value: all + (face - all) * weight.
                     smoothAmt = uSmoothAll + (uSmoothFace[id - 1] - uSmoothAll) * fw;
                     whitenAmt = uWhitenAll + (uWhitenFace[id - 1] - uWhitenAll) * fw;
+                    evenAmt = uEvenAll + (uEvenFace[id - 1] - uEvenAll) * fw;
                 }
                 if (smoothAmt != 0.0) c = smoothSkin(g, c, smoothAmt, m);
+                if (evenAmt != 0.0) c = evenSkin(g, uv, c, evenAmt, m);
                 if (whitenAmt != 0.0) c = whitenSkin(c, whitenAmt, m);
             }
             float tm = 0.0;
@@ -466,7 +509,7 @@ class BeautyUniforms(plan: BeautyPlan, val imageW: Int, val imageH: Int) {
     val eyesFace: FloatArray = BeautyShaderSource.faceValues(plan.eyesFace, plan.eyesAll)
     val hasSkin: Boolean = plan.masks != null && (
         plan.smoothAll != 0f || plan.whitenAll != 0f ||
-            plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f }
+            plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f } || plan.hasEven
         ) || hasFeatures
 
     /** Clothes smoothing (formula 7) is active (needs the clothes plane of the masks). */
@@ -479,19 +522,25 @@ class BeautyUniforms(plan: BeautyPlan, val imageW: Int, val imageH: Int) {
     val whitenFace: FloatArray = BeautyShaderSource.faceValues(plan.whitenFace, plan.whitenAll)
     val radius: Float = plan.radiusPx(imageW, imageH)
 
+    /** Đều màu da: giá trị chung, theo mặt và bán kính lấy màu (điểm ảnh). */
+    val hasEven: Boolean = plan.hasEven
+    val evenAll: Float = plan.evenAll
+    val evenFace: FloatArray = BeautyShaderSource.faceValues(plan.evenFace, plan.evenAll)
+    val evenRadius: Float = plan.evenRadiusPx(imageW, imageH)
+
     /** Pass B (skin and/or clothes) has something to do. */
     val hasPassB: Boolean = hasMasks && (hasSkin || hasClothes)
 
     /**
      * Pixels the warped image must extend past sub-pass B's output on each side: B's bilinear taps reach
-     * floor(p - rho) .. floor(p + rho) + 1, i.e. ceil(rho) + 1, rho the larger of the skin and (when active) clothes
-     * radius. Within `BeautyPlan.marginPx` by construction.
+     * floor(p - rho) .. floor(p + rho) + 1, i.e. ceil(rho) + 1, rho the largest of the skin and (when active) clothes and
+     * even-tone radius. Within `BeautyPlan.marginPx` by construction.
      */
-    val warpPad: Int = ceil(if (hasClothes) max(radius, clothesRadius) else radius).toInt() + 1
+    val warpPad: Int = ceil(max(radius, max(if (hasClothes) clothesRadius else 0f, if (hasEven) evenRadius else 0f))).toInt() + 1
 }
 
 /**
- * [SkinMasks] uploaded as R8 textures: skin, face weight, person and clothes (GL_LINEAR) and face id (GL_NEAREST).
+ * [SkinMasks] uploaded as R8 textures: skin, face weight, `warp` (uPerson: the person factor of the warp) and clothes (GL_LINEAR) and face id (GL_NEAREST).
  * GL thread only.
  */
 class GlSkinMasks private constructor(
@@ -503,6 +552,27 @@ class GlSkinMasks private constructor(
     val teethTexture: Int,
     val eyesTexture: Int,
 ) {
+    private var w = 0
+    private var h = 0
+    private var staging: ByteBuffer? = null
+
+    fun fits(m: SkinMasks): Boolean = m.w == w && m.h == h
+
+    /** Video: thay mặt nạ da, răng, mắt bằng của khung hình kế tiếp cùng cỡ ([fits]); các mặt nạ khác giữ nguyên. */
+    fun update(m: SkinMasks) {
+        require(fits(m)) { "mặt nạ da khác cỡ" }
+        val buf = staging ?: ByteBuffer.allocateDirect(w * h).order(ByteOrder.nativeOrder()).also { staging = it }
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
+        for ((id, data) in listOf(skinTexture to m.skin, teethTexture to m.teeth, eyesTexture to m.eyes)) {
+            buf.position(0)
+            buf.put(data, 0, w * h)
+            buf.position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, id)
+            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, w, h, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, buf)
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    }
+
     fun delete() {
         GLES30.glDeleteTextures(
             7, intArrayOf(skinTexture, faceIdTexture, faceWeightTexture, personTexture, clothesTexture, teethTexture, eyesTexture), 0,
@@ -514,7 +584,7 @@ class GlSkinMasks private constructor(
             val n = m.w * m.h
             require(
                 m.w > 0 && m.h > 0 && m.skin.size == n && m.faceId.size == n && m.faceWeight.size == n &&
-                    m.person.size == n && m.clothes.size == n && m.teeth.size == n && m.eyes.size == n,
+                    m.warp.size == n && m.clothes.size == n && m.teeth.size == n && m.eyes.size == n,
             ) { "mặt nạ da sai kích thước" }
             drainGlErrors() // drop stale errors so the check below is ours
             val ids = IntArray(7)
@@ -523,7 +593,7 @@ class GlSkinMasks private constructor(
             uploadR8(ids[0], m.w, m.h, m.skin, GLES30.GL_LINEAR)
             uploadR8(ids[1], m.w, m.h, m.faceId, GLES30.GL_NEAREST)
             uploadR8(ids[2], m.w, m.h, m.faceWeight, GLES30.GL_LINEAR)
-            uploadR8(ids[3], m.w, m.h, m.person, GLES30.GL_LINEAR)
+            uploadR8(ids[3], m.w, m.h, m.warp, GLES30.GL_LINEAR)
             uploadR8(ids[4], m.w, m.h, m.clothes, GLES30.GL_LINEAR)
             uploadR8(ids[5], m.w, m.h, m.teeth, GLES30.GL_LINEAR)
             uploadR8(ids[6], m.w, m.h, m.eyes, GLES30.GL_LINEAR)
@@ -532,7 +602,10 @@ class GlSkinMasks private constructor(
                 GLES30.glDeleteTextures(7, ids, 0)
                 throw IllegalStateException("Tải mặt nạ da ${m.w}x${m.h} lên GPU lỗi (GL 0x${Integer.toHexString(err)})")
             }
-            return GlSkinMasks(ids[0], ids[1], ids[2], ids[3], ids[4], ids[5], ids[6])
+            return GlSkinMasks(ids[0], ids[1], ids[2], ids[3], ids[4], ids[5], ids[6]).also {
+                it.w = m.w
+                it.h = m.h
+            }
         }
 
         private fun uploadR8(id: Int, w: Int, h: Int, data: ByteArray, filter: Int) {
@@ -658,6 +731,9 @@ class BeautyShader {
     private val sWhitenAll = GLES30.glGetUniformLocation(skinProgram, "uWhitenAll")
     private val sSmoothFace = GLES30.glGetUniformLocation(skinProgram, "uSmoothFace")
     private val sWhitenFace = GLES30.glGetUniformLocation(skinProgram, "uWhitenFace")
+    private val sEvenAll = GLES30.glGetUniformLocation(skinProgram, "uEvenAll")
+    private val sEvenFace = GLES30.glGetUniformLocation(skinProgram, "uEvenFace")
+    private val sEvenRadius = GLES30.glGetUniformLocation(skinProgram, "uEvenRadius")
     private val sRadius = GLES30.glGetUniformLocation(skinProgram, "uRadius")
     private val sClothes = GLES30.glGetUniformLocation(skinProgram, "uClothes")
     private val sClothesRadius = GLES30.glGetUniformLocation(skinProgram, "uClothesRadius")
@@ -737,6 +813,9 @@ class BeautyShader {
         GLES30.glUniform1f(sWhitenAll, u.whitenAll)
         GLES30.glUniform1fv(sSmoothFace, BeautyShaderSource.MAX_FACES, u.smoothFace, 0)
         GLES30.glUniform1fv(sWhitenFace, BeautyShaderSource.MAX_FACES, u.whitenFace, 0)
+        GLES30.glUniform1f(sEvenAll, u.evenAll)
+        GLES30.glUniform1fv(sEvenFace, BeautyShaderSource.MAX_FACES, u.evenFace, 0)
+        GLES30.glUniform1f(sEvenRadius, u.evenRadius)
         GLES30.glUniform1f(sRadius, u.radius)
         GLES30.glUniform1f(sClothes, u.clothes)
         GLES30.glUniform1f(sClothesRadius, u.clothesRadius)

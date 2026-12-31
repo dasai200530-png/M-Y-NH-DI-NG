@@ -3,8 +3,9 @@ package com.tetherlut.app.render
 import android.opengl.GLES30
 import com.tetherlut.edit.effects.EffectLow
 import com.tetherlut.edit.effects.EffectSettings
-import com.tetherlut.edit.effects.LocalKind
 import com.tetherlut.edit.effects.LocalMath.MAX_LOCALS
+import com.tetherlut.edit.effects.LocalRaster
+import com.tetherlut.edit.effects.LocalUniforms
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -76,6 +77,10 @@ object EffectShaderSource {
         uniform float uLocalFeather[4];
         uniform int uLocalInvert[4];
         uniform vec4 uLocalAdj[4];
+        uniform vec2 uLocalRot[4];
+        uniform vec4 uLocalCol[4];
+        uniform vec3 uLocalTone[4];
+        uniform sampler2D uLocalTex;
 
         float luma(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
 
@@ -110,25 +115,41 @@ object EffectShaderSource {
             return c - luma(c);
         }
 
-        // Weight 0..1 of local mask i at uv (LocalMath.weight): kind 0 = radial, 1 = linear.
+        // Weight 0..1 of local mask i at uv (LocalMath.weight): kind = LocalKind.ordinal.
         float localWeight(int i, vec2 uv, float aspect) {
             vec4 g = uLocalGeom[i];
             float w;
-            if (uLocalKind[i] == 0) {
-                vec2 d = (uv - g.xy) / max(g.zw, vec2(${com.tetherlut.edit.effects.LocalMath.MIN_RADIUS}));
-                float f = clamp(uLocalFeather[i], 0.01, 1.0);
-                w = 1.0 - smoothstepRef(1.0 - f, 1.0, length(d));
+            float f = clamp(uLocalFeather[i], 0.01, 1.0);
+            int kind = uLocalKind[i];
+            if (kind == 5) {
+                w = smoothstepRef(0.0, f, sampleLow(uLocalTex, uv - g.xy)[i]);
+            } else if (kind == 0 || kind == 2 || kind == 3) {
+                vec2 p = vec2((uv.x - g.x) * aspect, uv.y - g.y);
+                vec2 r = uLocalRot[i];
+                vec2 h = max(g.zw, vec2(${com.tetherlut.edit.effects.LocalMath.MIN_RADIUS}));
+                vec2 d = vec2((r.x * p.x + r.y * p.y) / (h.x * aspect), (r.x * p.y - r.y * p.x) / h.y);
+                float n;
+                if (kind == 2) {
+                    vec2 q = d * d;
+                    q *= q;
+                    n = sqrt(sqrt(sqrt(dot(q, q))));
+                } else if (kind == 3) {
+                    n = abs(d.x) + abs(d.y);
+                } else {
+                    n = length(d);
+                }
+                w = 1.0 - smoothstepRef(1.0 - f, 1.0, n);
             } else {
                 vec2 p = vec2((uv.x - g.x) * aspect, uv.y - g.y);
                 vec2 q = vec2((g.z - g.x) * aspect, g.w - g.y);
                 float t = dot(p, q) / max(dot(q, q), 1e-6);
-                w = 1.0 - smoothstepRef(0.0, 1.0, t);
+                w = kind == 4 ? 1.0 - smoothstepRef(1.0 - f, 1.0, abs(t)) : 1.0 - smoothstepRef(0.0, 1.0, t);
             }
             return uLocalInvert[i] == 1 ? 1.0 - w : w;
         }
 
-        // LocalMath.apply; a = (exposure, contrast, saturation, warmth) / 100.
-        vec3 localApply(vec3 c, vec4 a, float w) {
+        // LocalMath.apply; a = (exposure, contrast, saturation, warmth) / 100, k = (tint / 100, colour / 100, cos, sin of the hue turn).
+        vec3 localApply(vec3 c, vec4 a, vec4 k, vec3 tone, float w) {
             if (w <= 0.0) return c;
             if (a.x != 0.0) c *= exp2(${com.tetherlut.edit.effects.LocalMath.EXPOSURE_STOPS} * a.x * w);
             if (a.y != 0.0) c = vec3(0.5) + (c - vec3(0.5)) * (1.0 + ${com.tetherlut.edit.effects.LocalMath.CONTRAST_GAIN} * a.y * w);
@@ -137,6 +158,17 @@ object EffectShaderSource {
                 c = vec3(l) + (c - vec3(l)) * (1.0 + a.z * w);
             }
             if (a.w != 0.0) c += vec3(${com.tetherlut.edit.effects.LocalMath.WARMTH_GAIN} * a.w * w, 0.0, -${com.tetherlut.edit.effects.LocalMath.WARMTH_GAIN} * a.w * w);
+            if (k.x != 0.0) c += vec3(0.5, -1.0, 0.5) * (${com.tetherlut.edit.effects.LocalMath.TINT_GAIN} * k.x * w);
+            if (k.w != 0.0 || k.z != 1.0) {
+                float l = luma(c);
+                vec3 turn = vec3(dot(c, vec3(-0.213, -0.715, 0.928)), dot(c, vec3(0.143, 0.140, -0.283)), dot(c, vec3(-0.787, 0.715, 0.072)));
+                c += (vec3(l) + k.z * (c - vec3(l)) + k.w * turn - c) * w;
+            }
+            if (k.y != 0.0) {
+                float l = luma(c);
+                float m = 2.0 * clamp(l, 0.0, 1.0) - 1.0;
+                c += (vec3(l) + tone * (${com.tetherlut.edit.effects.LocalMath.COLOR_CHROMA} * (1.0 - m * m)) - c) * (${com.tetherlut.edit.effects.LocalMath.COLOR_MIX} * k.y * w);
+            }
             return c;
         }
 
@@ -205,7 +237,7 @@ object EffectShaderSource {
                 float aspect = float(uFull.x) / float(uFull.y);
                 for (int i = 0; i < 4; i++) {
                     if (i >= uLocalCount) break;
-                    c = localApply(c, uLocalAdj[i], localWeight(i, uv, aspect));
+                    c = localApply(c, uLocalAdj[i], uLocalCol[i], uLocalTone[i], localWeight(i, uv, aspect));
                 }
             }
 
@@ -404,6 +436,14 @@ class EffectShader {
     private val locLocalFeather = loc("uLocalFeather")
     private val locLocalInvert = loc("uLocalInvert")
     private val locLocalAdj = loc("uLocalAdj")
+    private val locLocalRot = loc("uLocalRot")
+    private val locLocalCol = loc("uLocalCol")
+    private val locLocalTone = loc("uLocalTone")
+    private val locLocalTex = loc("uLocalTex")
+
+    /** Lưới vùng tự vẽ đang nằm trên GPU, và texture của nó. */
+    private var drawn: LocalRaster? = null
+    private var drawnTex = 0
     private val locOrigin = loc("uOrigin")
     private val locFull = loc("uFull")
     private val sliders: List<Pair<Int, (EffectSettings) -> Float>> = listOf(
@@ -450,13 +490,14 @@ class EffectShader {
         GLES30.glUniform1i(locHasHalo, if (low != null && low.hasHalo && s.halation > 0f) 1 else 0)
         GLES30.glUniform1i(locHasLocal, if (low != null && low.hasLocal && s.clarity != 0f) 1 else 0)
         GLES30.glUniform1i(locHasHaze, if (low != null && low.hasHaze && s.dehaze > 0f) 1 else 0)
-        setLocals(s)
+        setLocals(s, fullW, fullH)
 
         bind(0, srcTexture, locSrc)
         bind(1, low?.texA ?: 0, locLowA)
         bind(2, low?.texB ?: 0, locLowB)
         bind(3, low?.texC ?: 0, locLowC)
         bind(4, low?.texD ?: 0, locLowD)
+        bind(5, drawnTex, locLocalTex)
 
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, quad)
@@ -466,7 +507,7 @@ class EffectShader {
     }
 
     /** Up to 4 local masks as uniform arrays (unused slots stay zero and are skipped by uLocalCount). */
-    private fun setLocals(s: EffectSettings) {
+    private fun setLocals(s: EffectSettings, fullW: Int, fullH: Int) {
         val ls = s.locals.take(MAX_LOCALS)
         GLES30.glUniform1i(locLocalCount, ls.size)
         if (ls.isEmpty()) return
@@ -475,8 +516,11 @@ class EffectShader {
         val feather = FloatArray(MAX_LOCALS)
         val invert = IntArray(MAX_LOCALS)
         val adj = FloatArray(4 * MAX_LOCALS)
+        val rot = FloatArray(2 * MAX_LOCALS)
+        val col = FloatArray(4 * MAX_LOCALS)
+        val tone = FloatArray(3 * MAX_LOCALS)
         ls.forEachIndexed { i, m ->
-            kind[i] = if (m.kind == LocalKind.RADIAL) 0 else 1
+            kind[i] = m.kind.ordinal
             geom[4 * i] = m.ax
             geom[4 * i + 1] = m.ay
             geom[4 * i + 2] = m.bx
@@ -487,12 +531,37 @@ class EffectShader {
             adj[4 * i + 1] = m.contrast / 100f
             adj[4 * i + 2] = m.saturation / 100f
             adj[4 * i + 3] = m.warmth / 100f
+            LocalUniforms.of(m, rot, col, tone, i)
         }
         GLES30.glUniform1iv(locLocalKind, MAX_LOCALS, kind, 0)
         GLES30.glUniform4fv(locLocalGeom, MAX_LOCALS, geom, 0)
         GLES30.glUniform1fv(locLocalFeather, MAX_LOCALS, feather, 0)
         GLES30.glUniform1iv(locLocalInvert, MAX_LOCALS, invert, 0)
         GLES30.glUniform4fv(locLocalAdj, MAX_LOCALS, adj, 0)
+        GLES30.glUniform2fv(locLocalRot, MAX_LOCALS, rot, 0)
+        GLES30.glUniform4fv(locLocalCol, MAX_LOCALS, col, 0)
+        GLES30.glUniform3fv(locLocalTone, MAX_LOCALS, tone, 0)
+        LocalRaster.of(ls, fullW, fullH)?.let(::uploadDrawn)
+    }
+
+    /** Lưới chỉ đổi khi vẽ thêm nét, nên kéo thanh chỉnh không phải tải lại. */
+    private fun uploadDrawn(r: LocalRaster) {
+        if (r === drawn) return
+        if (drawnTex == 0) {
+            val ids = IntArray(1)
+            GLES30.glGenTextures(1, ids, 0)
+            drawnTex = ids[0]
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, drawnTex)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        val buf = ByteBuffer.allocateDirect(r.rgba.size).order(ByteOrder.nativeOrder())
+        buf.put(r.rgba).position(0)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, r.w, r.h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+        drawn = r
     }
 
     private fun bind(unit: Int, tex: Int, location: Int) {
@@ -502,6 +571,9 @@ class EffectShader {
     }
 
     fun release() {
+        if (drawnTex != 0) GLES30.glDeleteTextures(1, intArrayOf(drawnTex), 0)
+        drawnTex = 0
+        drawn = null
         GLES30.glDeleteProgram(program)
     }
 }

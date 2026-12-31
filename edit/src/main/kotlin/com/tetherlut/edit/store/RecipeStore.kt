@@ -26,6 +26,14 @@ class RecipeStore(private val file: File) {
         write(next)
     }
 
+    /** Thêm combo nhận từ người khác: trùng tên thì thêm số, không đè combo của mình. Trả tên đã dùng. */
+    fun add(recipe: Recipe): String {
+        val names = list().map { it.name }.toSet()
+        val name = if (recipe.name !in names) recipe.name else (2..names.size + 2).map { "${recipe.name} ($it)" }.first { it !in names }
+        save(recipe.copy(name = name))
+        return name
+    }
+
     fun delete(name: String) = write(list().filter { it.name != name })
 
     private fun write(recipes: List<Recipe>) =

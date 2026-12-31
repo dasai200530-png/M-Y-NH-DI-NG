@@ -27,7 +27,12 @@ data class LutEntry(
 data class ImportResult(val added: List<LutEntry>, val errors: List<String>)
 
 @Serializable
-private data class LutIndex(val groups: List<LutGroup>, val entries: List<LutEntry>)
+private data class LutIndex(
+    val groups: List<LutGroup>,
+    val entries: List<LutEntry>,
+    /** Các bộ LUT kèm app đã chép vào thư viện: mỗi bộ chỉ thêm một lần, người dùng xóa thì không hiện lại. */
+    val packs: List<String> = emptyList(),
+)
 
 /**
  * Thư viện LUT: `dir/luts.json` (nhóm + mục) và `dir/<id>.cube`. An toàn đa luồng: mọi hàm public đồng bộ
@@ -43,6 +48,8 @@ class LutLibrary(
     var entries: List<LutEntry> = emptyList()
         @Synchronized get
         private set
+
+    private var packs: List<String> = emptyList()
 
     /** LRU theo thứ tự truy cập; tổng byte float (`data.size * 4`) không vượt [cacheBudgetBytes]. */
     private val cache = LinkedHashMap<String, CubeLut>(16, 0.75f, true)
@@ -62,6 +69,8 @@ class LutLibrary(
             val index = EditJson.decodeFromString<LutIndex>(indexFile.readText(Charsets.UTF_8))
             groups = index.groups
             entries = index.entries
+            packs = index.packs
+            if (addPacks()) save()
             return
         }
         dir.mkdirs()
@@ -71,7 +80,36 @@ class LutLibrary(
             writeCube(lut.toCubeText().toByteArray(Charsets.UTF_8), name, BUILTIN_GROUP)
         }
         entries = built
+        packs = emptyList()
+        addPacks()
         save()
+    }
+
+    /**
+     * Chép các bộ LUT kèm app chưa có trong thư viện (cả khi nâng cấp từ bản cũ). Mỗi bộ chỉ thêm một lần. Trả true nếu
+     * có thêm.
+     */
+    private fun addPacks(): Boolean {
+        var changed = false
+        if (NATURE_GROUP !in packs) {
+            addPack(NATURE_GROUP, NATURE_GROUP, "Thiên nhiên", NatureLuts.all)
+            changed = true
+        }
+        if (CAMERA_PACK !in packs) {
+            CameraLuts.packs.forEach { addPack(CAMERA_PACK, it.groupId, it.groupName, it.luts) }
+            changed = true
+        }
+        return changed
+    }
+
+    private fun addPack(pack: String, groupId: String, groupName: String, luts: List<Pair<String, CubeLut>>) {
+        if (groups.none { it.id == groupId }) {
+            // Nhóm kèm app đứng ngay sau "Có sẵn", theo đúng thứ tự khai báo, trước nhóm của người dùng.
+            val after = groups.indexOfLast { it.id == BUILTIN_GROUP || it.id == NATURE_GROUP || it.id.startsWith(CAMERA_PREFIX) } + 1
+            groups = groups.toMutableList().also { it.add(after, LutGroup(groupId, groupName)) }
+        }
+        entries = entries + luts.map { (name, lut) -> writeCube(lut.toCubeText().toByteArray(Charsets.UTF_8), name, groupId) }
+        if (pack !in packs) packs = packs + pack
     }
 
     @Synchronized
@@ -80,6 +118,24 @@ class LutLibrary(
         val lut = CubeParser.parse(String(bytes, Charsets.UTF_8))
         val name = lut.title?.takeIf { it.isNotBlank() } ?: baseName(fileName)
         val entry = writeCube(bytes, name, groupId)
+        entries = entries + entry
+        save()
+        return entry
+    }
+
+    /** Nội dung tệp .cube của LUT [id], để gửi kèm combo. null khi LUT đã xóa. */
+    @Synchronized
+    fun bytes(id: String): ByteArray? =
+        if (entries.none { it.id == id }) null else File(dir, "$id.cube").takeIf { it.isFile }?.readBytes()
+
+    /** LUT đi kèm combo: máy đã có đúng LUT này thì dùng lại, chưa có thì thêm vào nhóm [group] (tạo nếu chưa có). */
+    @Synchronized
+    fun importShared(name: String, bytes: ByteArray, group: String): LutEntry {
+        val hash = sha16(bytes)
+        entries.firstOrNull { it.contentHash == hash }?.let { return it }
+        CubeParser.parse(String(bytes, Charsets.UTF_8))
+        val target = groupByName(group) ?: createGroup(group)
+        val entry = writeCube(bytes, name.ifBlank { "LUT" }, target.id)
         entries = entries + entry
         save()
         return entry
@@ -213,7 +269,7 @@ class LutLibrary(
     }
 
     private fun save() {
-        AtomicFiles.writeText(indexFile, EditJson.encodeToString(LutIndex(groups, entries)))
+        AtomicFiles.writeText(indexFile, EditJson.encodeToString(LutIndex(groups, entries, packs)))
     }
 
     private fun sha16(bytes: ByteArray): String =
@@ -236,6 +292,9 @@ class LutLibrary(
 
     companion object {
         const val BUILTIN_GROUP = "builtin"
+        const val NATURE_GROUP = "nature"
+        private const val CAMERA_PACK = "camera-1"
+        private const val CAMERA_PREFIX = "cam-"
         const val UNGROUPED_GROUP = "ungrouped"
         private const val MAX_CUBE_BYTES = 64 * 1024 * 1024
         const val DEFAULT_CACHE_BUDGET_BYTES = 48L * 1024 * 1024

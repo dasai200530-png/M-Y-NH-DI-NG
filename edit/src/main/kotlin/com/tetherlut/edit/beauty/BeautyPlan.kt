@@ -44,14 +44,20 @@ class BeautyPlan(
     val eyesAll: Float = 0f,
     val teethFace: FloatArray = FloatArray(0),
     val eyesFace: FloatArray = FloatArray(0),
+    /** Đều màu da (0..100), như [whitenAll] / [whitenFace]. */
+    val evenAll: Float = 0f,
+    val evenFace: FloatArray = FloatArray(0),
 ) {
+    /** Bước đều màu da có việc làm. */
+    val hasEven: Boolean get() = masks != null && (evenAll != 0f || evenFace.any { it != 0f })
+
     /** Bước răng / mắt có việc làm. */
     val hasFeatures: Boolean
         get() = masks != null && (teethAll != 0f || eyesAll != 0f || teethFace.any { it != 0f } || eyesFace.any { it != 0f })
 
     private val hasSkin: Boolean
         get() = masks != null &&
-            (smoothAll != 0f || whitenAll != 0f || smoothFace.any { it != 0f } || whitenFace.any { it != 0f }) || hasFeatures
+            (smoothAll != 0f || whitenAll != 0f || smoothFace.any { it != 0f } || whitenFace.any { it != 0f }) || hasEven || hasFeatures
 
     /** Clothes smoothing is active: s > 0 and a clothes mask exists. */
     val hasClothes: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -80,6 +86,9 @@ class BeautyPlan(
     /** Smoothing radius rho in pixels of a w x h image. */
     fun radiusPx(w: Int, h: Int): Float = radiusNorm * max(w, h)
 
+    /** Bán kính lấy màu da xung quanh của bước đều màu, theo điểm ảnh của ảnh w x h. */
+    fun evenRadiusPx(w: Int, h: Int): Float = radiusPx(w, h) * BeautyMath.EVEN_RADIUS
+
     /** Clothes smoothing radius rho_c in pixels of a w x h image. */
     fun clothesRadiusPx(w: Int, h: Int): Float = clothesRadiusNorm * max(w, h)
 
@@ -89,18 +98,19 @@ class BeautyPlan(
     /**
      * Tile margin: ceil(reach) + 2 + ceil(rho) + 1 pixels, reach = `WarpField.reach` (largest summed bound of the
      * ops whose discs overlap one op's disc, push strokes included, not the sum over every face) plus the leg remap's
-     * largest vertical displacement. rho is the larger of the skin and (when active) clothes radius.
+     * largest vertical displacement. rho is the largest of the skin and (when active) clothes and even-tone radius.
      */
     fun marginPx(w: Int, h: Int): Int {
         var rho = radiusPx(w, h)
         if (hasClothes) rho = max(rho, clothesRadiusPx(w, h))
+        if (hasEven) rho = max(rho, evenRadiusPx(w, h))
         return ceil(WarpField.reach(pixelOps(w, h)) + legShiftPx(h)).toInt() + 2 + ceil(rho).toInt() + 1
     }
 }
 
 object BeautyPlanner {
-    private const val RHO_FACE = 0.015f
-    private const val RHO_NO_FACE = 0.004f
+    internal const val RHO_FACE = 0.015f
+    internal const val RHO_NO_FACE = 0.004f
     const val RHO_CLOTHES = 0.012f
     const val MAX_PUSH = 64
     const val MAX_RESTORES = 256
@@ -195,6 +205,8 @@ object BeautyPlanner {
             eyesAll = p[Adjust.EYE_BRIGHTEN],
             teethFace = FloatArray(n) { p.forFace(it, Adjust.TEETH_WHITEN) },
             eyesFace = FloatArray(n) { p.forFace(it, Adjust.EYE_BRIGHTEN) },
+            evenAll = p[Adjust.SKIN_EVEN],
+            evenFace = FloatArray(n) { p.forFace(it, Adjust.SKIN_EVEN) },
         )
     }
 

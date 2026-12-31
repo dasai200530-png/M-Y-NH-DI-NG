@@ -35,13 +35,13 @@ object BuiltInLuts {
         return c + (s - c) * 0.6f
     }
 
-    private fun build(title: String, f: (Float, Float, Float) -> FloatArray): CubeLut {
-        val data = FloatArray(SIZE * SIZE * SIZE * 3)
+    internal fun build(title: String, size: Int = SIZE, f: (Float, Float, Float) -> FloatArray): CubeLut {
+        val data = FloatArray(size * size * size * 3)
         var i = 0
-        for (b in 0 until SIZE) for (g in 0 until SIZE) for (r in 0 until SIZE) {
-            val v = f(r / (SIZE - 1f), g / (SIZE - 1f), b / (SIZE - 1f))
+        for (b in 0 until size) for (g in 0 until size) for (r in 0 until size) {
+            val v = f(r / (size - 1f), g / (size - 1f), b / (size - 1f))
             for (ch in 0 until 3) data[i++] = v[ch].coerceIn(0f, 1f)
         }
-        return CubeLut(SIZE, data, floatArrayOf(0f, 0f, 0f), floatArrayOf(1f, 1f, 1f), title)
+        return CubeLut(size, data, floatArrayOf(0f, 0f, 0f), floatArrayOf(1f, 1f, 1f), title)
     }
 }

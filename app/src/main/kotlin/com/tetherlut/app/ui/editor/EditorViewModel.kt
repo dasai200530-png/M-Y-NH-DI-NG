@@ -25,7 +25,6 @@ import com.tetherlut.app.beauty.InpaintResult
 import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.beauty.PatchLayers
-import com.tetherlut.app.beauty.PatchMatchFiller
 import com.tetherlut.app.beauty.RegionFiller
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.render.RenderKeys
@@ -59,7 +58,9 @@ import com.tetherlut.edit.resolve
 import com.tetherlut.edit.crop.PhotoCrop
 import com.tetherlut.edit.effects.LocalMask
 import com.tetherlut.edit.effects.LocalMath
+import com.tetherlut.edit.session.ComboPart
 import com.tetherlut.edit.session.Combos
+import com.tetherlut.edit.session.NextPhoto
 import com.tetherlut.edit.store.Recipe
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Photo
@@ -253,9 +254,9 @@ object BeautyLogic {
         }
     }
 
-    /** Thanh tác động lên khuôn mặt bị khóa khi ảnh không có mặt nào; Mịn da/Trắng da luôn mở (da cơ thể). */
+    /** Thanh tác động lên khuôn mặt bị khóa khi ảnh không có mặt nào; Mịn da/Đều màu/Trắng da luôn mở (da cơ thể). */
     fun faceEnabled(a: Adjust, faceCount: Int): Boolean =
-        a == Adjust.SKIN_SMOOTH || a == Adjust.SKIN_WHITEN || faceCount > 0
+        a == Adjust.SKIN_SMOOTH || a == Adjust.SKIN_EVEN || a == Adjust.SKIN_WHITEN || faceCount > 0
 
     /**
      * Đặt ([v] khác null) hoặc bỏ ([v] null) mục [a]: chung khi `subject == null`, ngược lại cho riêng mặt (mục FACE)
@@ -404,7 +405,8 @@ data class AiUi(
 
 data class LutSnapshot(val groups: List<LutGroup>, val entries: List<LutEntry>)
 
-class EditorViewModel(application: Application, private val savedState: SavedStateHandle) : AndroidViewModel(application) {
+class EditorViewModel(application: Application, private val savedState: SavedStateHandle) :
+    AndroidViewModel(application), EditSliders, LocalEdits {
     private val app = application as TetherApp
     private val repo = app.repository
     val sessionId: String = checkNotNull(savedState["sessionId"])
@@ -474,9 +476,18 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     /** Id mảnh vá AI đang bị ẩn khỏi xem trước trong lúc giữ "So sánh trước/sau" (null = hiện đủ). */
     private val _compareHide = MutableStateFlow<String?>(null)
 
+    /** "Trước / Sau" đang hiện ảnh gốc: ẩn mọi mảnh vá (chấm mụn, xóa vật, đổi nền), không chỉ màu và làm đẹp. */
+    private val _showOriginal = MutableStateFlow(false)
+
+    fun showOriginal(on: Boolean) {
+        _showOriginal.value = on
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val preview: StateFlow<PreviewImage?> = combine(_photoId, session, _compareHide) { pid, s, hide ->
-        s?.photos?.get(pid)?.file?.let { PreviewKey(pid, it, patchesOf(s, pid).filter { p -> p.id != hide }) }
+    val preview: StateFlow<PreviewImage?> = combine(_photoId, session, _compareHide, _showOriginal) { pid, s, hide, original ->
+        s?.photos?.get(pid)?.file?.let {
+            PreviewKey(pid, it, if (original) emptyList() else patchesOf(s, pid).filter { p -> p.id != hide })
+        }
     }
         .distinctUntilChanged()
         .mapLatest { key -> key?.let { loadPreview(it, File(app.store.sessionDir(sessionId), it.file)) } }
@@ -629,13 +640,13 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     fun lutEntry(id: String): LutEntry? = _luts.value?.entries?.firstOrNull { it.id == id }
 
     /** Ngón tay chạm xuống một thanh (detector, trước Slider). */
-    fun sliderPressed() = edits.pressed()
+    override fun sliderPressed() = edits.pressed()
 
     /** Nhả một lần chạm đứng yên trên thanh (detector, trước khi Slider báo giá trị). */
-    fun sliderTapped() = edits.tapReleased()
+    override fun sliderTapped() = edits.tapReleased()
 
     /** Kéo thanh: chỉ cập nhật xem trước. */
-    fun drag(a: Adjust, v: Float) {
+    override fun drag(a: Adjust, v: Float) {
         val face = subjectFor(a)
         if (!edits.change(a, v, face)) return
         val s = session.value ?: return
@@ -645,12 +656,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     /** Thả tay: ghi file và đẩy lịch sử một lần (R2); lần chạm đơn được ghi trễ để chạm 2 lần hủy được. */
-    fun commitDrag() {
+    override fun commitDrag() {
         persist(edits.finish())
     }
 
     /** Chạm 2 lần: bỏ mục ở bậc này (hoặc của khuôn mặt đang chọn); hủy lần ghi của lần chạm đầu. */
-    fun reset(a: Adjust) {
+    override fun reset(a: Adjust) {
         persist(edits.reset(a, subjectFor(a)))
     }
 
@@ -905,29 +916,31 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         edit("cắt ảnh ${crop.key}") { it.copy(crop = crop.takeUnless { c -> c.isIdentity }) }
     }
 
-    // --- Chỉnh cục bộ (vùng tròn, vùng dải; chỉ ở bậc ảnh) ---
+    // --- Chỉnh cục bộ (hình có sẵn hoặc tự vẽ; chỉ ở bậc ảnh) ---
 
     /** Kéo tay cầm hoặc thanh của vùng [index]: chỉ xem trước (lớp tạm), chưa ghi lịch sử. */
-    fun dragLocal(index: Int, mask: LocalMask) {
+    override fun dragLocal(index: Int, mask: LocalMask) {
         if (target != EditTarget.PHOTO) return
         val s = session.value ?: return
         val pid = _photoId.value
         val base = transient.value ?: runCatching { EditorLogic.layerOf(s, target, pid) }.getOrNull() ?: return
-        if (index !in base.locals.indices) return
-        transient.value = base.copy(locals = base.locals.toMutableList().also { it[index] = mask.clamped() })
+        // Vùng đang thấy có thể là của combo cả buổi, không nằm trong lớp của ảnh.
+        val now = base.locals.ifEmpty { runCatching { SessionOps.resolvedParams(s, pid).locals }.getOrDefault(emptyList()) }
+        if (index !in now.indices) return
+        transient.value = base.copy(locals = now.toMutableList().also { it[index] = mask.clamped() })
     }
 
     /** Thả tay: ghi vùng [index] một lần vào lịch sử. */
-    fun commitLocal(index: Int, mask: LocalMask) = commitLocals("sửa vùng ${index + 1}") { ls ->
+    override fun commitLocal(index: Int, mask: LocalMask) = commitLocals("sửa vùng ${index + 1}") { ls ->
         if (index in ls.indices) ls.toMutableList().also { it[index] = mask.clamped() } else ls
     }
 
     /** Thêm một vùng (bỏ qua khi đã đủ [LocalMath.MAX_LOCALS]). */
-    fun addLocal(mask: LocalMask) = commitLocals("thêm vùng ${mask.kind}") { ls ->
+    override fun addLocal(mask: LocalMask) = commitLocals("thêm vùng ${mask.kind}") { ls ->
         if (ls.size >= LocalMath.MAX_LOCALS) ls else ls + mask.clamped()
     }
 
-    fun removeLocal(index: Int) = commitLocals("bỏ vùng ${index + 1}") { ls -> ls.filterIndexed { i, _ -> i != index } }
+    override fun removeLocal(index: Int) = commitLocals("bỏ vùng ${index + 1}") { ls -> ls.filterIndexed { i, _ -> i != index } }
 
     private fun commitLocals(what: String, f: (List<LocalMask>) -> List<LocalMask>) {
         if (target != EditTarget.PHOTO) return
@@ -937,7 +950,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         app.log("UI: sửa PHOTO $what ảnh $pid")
         viewModelScope.launch(safe) {
             try {
-                repo.update(sessionId) { SessionOps.edit(it, EditTarget.PHOTO, pid) { l -> l.copy(locals = f(l.locals)) } }
+                repo.update(sessionId) { SessionOps.editLocals(it, pid, f) }
             } finally {
                 transient.compareAndSet(layer, null)
             }
@@ -960,18 +973,18 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     /** Lưu chỉnh đang thấy trên ảnh thành combo tên [name] (trùng tên thì ghi đè). */
-    fun saveCombo(name: String) {
+    fun saveCombo(name: String, parts: Set<ComboPart>) {
         val pid = _photoId.value
         val flushed = persist(edits.flush())
         app.scope.launch(safe + Dispatchers.IO) {
             flushed?.join()
             val s = repo.observe(sessionId).value ?: return@launch
             try {
-                app.recipes.save(Recipe(name, Combos.capture(s, pid)))
-                _messages.tryEmit(app.getString(R.string.recipe_saved, name))
+                app.recipes.save(Recipe(name, Combos.capture(s, pid, parts)))
+                app.showMessage(app.getString(R.string.recipe_saved, name))
             } catch (e: Exception) {
                 app.log("Lưu combo lỗi: ${e::class.java.simpleName}")
-                _messages.tryEmit(app.getString(R.string.action_failed))
+                app.showMessage(app.getString(R.string.action_failed))
             }
             refreshCombos()
         }
@@ -991,12 +1004,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         app.log("UI: dùng chỉnh của ảnh $pid cho ảnh chụp tiếp")
         viewModelScope.launch(safe) {
             flushed?.join()
-            repo.update(sessionId) { Combos.useForNext(it, null, Combos.capture(it, pid)) }
+            repo.update(sessionId) { NextPhoto.like(it, pid) }
             _messages.tryEmit(app.getString(R.string.combo_next_set))
         }
     }
 
-    fun clearNextCombo() = change("bỏ combo ảnh chụp tiếp", Combos::clearNext)
+    fun nextOriginal() = change("ảnh chụp tiếp không chỉnh gì", NextPhoto::original)
 
     // --- Dáng người, cọ và xóa vật thể (Task 8 dựng màn hình, gọi các hàm này); chỉ ở bậc Ảnh (spec 5.3) ---
 
@@ -1056,7 +1069,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     }
 
     /**
-     * Luồng chung của xóa vật thể trên máy ([filler] null = PatchMatch) và sửa vùng bằng Gemini: chạy [InpaintRunner],
+     * Luồng chung của xóa vật thể trên máy ([filler] null = `objectFiller`: LaMa hoặc PatchMatch) và sửa vùng bằng Gemini: chạy [InpaintRunner],
      * thêm mảnh vá như MỘT mục lịch sử, báo [_patchAdded]. Trả mảnh đã thêm; thất bại/không có vùng nguồn → báo bằng
      * [report] và trả null. Mảnh luôn được `release` khi xong (dù hủy hay lỗi).
      */
@@ -1071,7 +1084,7 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     ): PatchRef? {
         var savedId: String? = null
         try {
-            when (val r = app.inpaint.runDetailed(sessionId, pid, original, existing, mask, progress, filler ?: PatchMatchFiller(progress))) {
+            when (val r = app.inpaint.runDetailed(sessionId, pid, original, existing, mask, progress, filler ?: app.objectFiller({ report(it) }, progress))) {
                 is InpaintResult.Done -> {
                     savedId = r.ref.id
                     repo.update(sessionId) { s -> if (pid in s.photos) SessionOps.addPatch(s, pid, r.ref) else s }
@@ -1299,6 +1312,22 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         PhotoSaving.save(app, sessionId, pid) { write?.join() }
     }
 
+    private val _toPost = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** Địa chỉ tệp đã lưu của ảnh vừa bấm Đăng. */
+    val toPost: SharedFlow<String> = _toPost.asSharedFlow()
+
+    /** Đăng ảnh đang sửa: bản đã lưu còn đúng chỉnh hiện tại thì dùng luôn, không thì lưu trước. */
+    fun post() {
+        val pid = _photoId.value
+        val write = persist(edits.flush())
+        app.log("UI: đăng ảnh $pid")
+        viewModelScope.launch(safe) {
+            write?.join()
+            PhotoSaving.fresh(app, sessionId, pid)?.let { _toPost.emit(it) }
+        }
+    }
+
     /** Ảnh thu nhỏ của ảnh đang sửa qua LUT [entry] (null = "Gốc"); cache trong bộ nhớ. */
     suspend fun lutThumb(image: PreviewImage, entry: LutEntry?): Bitmap? {
         if (entry == null) return image.small
@@ -1381,12 +1410,12 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
     /** Cache trên đĩa → DONE ngay; chưa có → RUNNING rồi phân tích (DONE hoặc FAILED). Không ném lỗi. */
     private suspend fun scan(pid: String, file: String, needBodies: Boolean, emit: suspend (FaceScan) -> Unit) {
         val cached = app.analysis.cached(sessionId, pid)
-        val usable = cached != null && !(needBodies && cached.first.version < PhotoAnalysis.CURRENT_VERSION)
+        val usable = cached != null && !cached.first.outdated(needBodies)
         if (usable) {
             emit(FaceScan(pid, AnalysisStatus.DONE, cached))
             return
         }
-        if (cached != null) {
+        if (cached != null && cached.first.faces.isNotEmpty()) {
             // Bản v1 cũ còn dùng được (mặt, da): hiện nó ngay, không nháy "đang phân tích" trong lúc lấy dáng người.
             emit(FaceScan(pid, AnalysisStatus.DONE, cached, bodiesPending = needBodies))
         } else {

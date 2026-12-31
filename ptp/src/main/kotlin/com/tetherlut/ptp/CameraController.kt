@@ -1,6 +1,7 @@
 package com.tetherlut.ptp
 
 import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,6 +50,30 @@ class CameraController(
 
     /** Mỗi lần start()/stop()/lỗi tăng số này; vòng lặp cũ không được ghi state hay phát ảnh nữa. */
     private var generation = 0
+
+    @Volatile
+    private var remoteListener: RemoteListener? = null
+    private val commands = ConcurrentLinkedQueue<(RemoteControl) -> Unit>()
+
+    /** Bắt đầu lấy khung hình và nhận lệnh; máy ảnh cắm sau cũng được. */
+    @Synchronized
+    fun startRemote(listener: RemoteListener) {
+        remoteListener = listener
+    }
+
+    /** Lệnh đã xếp trước đó (như dừng quay) vẫn được làm rồi mới thôi. */
+    @Synchronized
+    fun stopRemote(listener: RemoteListener) {
+        if (remoteListener === listener) remoteListener = null // màn mới có thể đã thay chỗ
+    }
+
+    /** Xếp một lệnh vào vòng lặp máy ảnh, kể cả khi không ai xem khung hình. false khi không có máy ảnh nào đang nối. */
+    fun remote(command: (RemoteControl) -> Unit): Boolean {
+        val s = _state.value
+        if (s !is CameraState.Connected && s !is CameraState.Receiving) return false
+        commands.add(command)
+        return true
+    }
 
     @Synchronized
     fun start(transport: PtpTransport, vendorId: Int) {
@@ -114,8 +139,23 @@ class CameraController(
         try {
             d.connect()
             logDeviceInfo(session, logger)
+            // Lệnh của lần kết nối trước (máy ảnh vừa rút ra cắm lại) không còn ý nghĩa.
+            commands.clear()
             if (!setState(gen, CameraState.Connected(d.brand))) throw CancellationException("stale")
+            var refused: RemoteListener? = null
             while (currentCoroutineContext().isActive) {
+                val listener = remoteListener
+                val control = d.remote
+                if (control == null) {
+                    commands.clear()
+                } else if (listener != null || commands.isNotEmpty()) {
+                    remoteLoop(d, control, gen)
+                    continue
+                }
+                if (listener != null && refused !== listener) {
+                    refused = listener
+                    listener.onUnsupported(d.brand)
+                }
                 var found = false
                 while (retryBusy("pendingImages") { d.pendingImages() } > 0) {
                     found = true
@@ -138,6 +178,39 @@ class CameraController(
             // Mọi đường thoát (hủy, lỗi, state cũ, thoát bình thường): ngắt driver đúng một lần.
             disconnectQuietly(d)
         }
+    }
+
+    /** Khung hình liên tục, xen lệnh bấm máy và nhận ảnh, cho tới khi [stopRemote]. */
+    private suspend fun remoteLoop(d: CameraDriver, control: RemoteControl, gen: Int) {
+        retryBusy("bắt đầu điều khiển") { control.begin() }
+        var lastCheck: Long? = null
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            while (true) {
+                val command = commands.poll() ?: break
+                try {
+                    command(control)
+                } catch (e: PtpException) {
+                    logger.log("CameraController: máy ảnh từ chối lệnh từ xa: ${e.message}")
+                }
+            }
+            val listener = remoteListener ?: break
+            val t0 = clock()
+            if (lastCheck == null || t0 - lastCheck >= CHECK_MS) {
+                while (retryBusy("pendingImages") { d.pendingImages() } > 0) {
+                    receiveOne(d, gen)
+                    currentCoroutineContext().ensureActive()
+                }
+                listener.onLook(control.look)
+                retryBusy("waitForActivity") { d.waitForActivity(REMOTE_EVENT_MS) }
+                lastCheck = clock()
+            }
+            val frame = control.liveFrame()
+            if (frame != null) listener.onFrame(frame)
+            // Luôn nhường một nhịp, kể cả khi máy ảnh chậm, để hủy được.
+            delay((FRAME_MS - (clock() - t0)).coerceAtLeast(1))
+        }
+        control.end()
     }
 
     private suspend fun receiveOne(d: CameraDriver, gen: Int) {
@@ -191,6 +264,13 @@ class CameraController(
 
     private companion object {
         const val POLL_MS = 500
+
+        /** Khoảng 25 khung mỗi giây là hết mức cần thiết. */
+        const val FRAME_MS = 40L
+
+        /** Trong lúc xem trực tiếp: bao lâu hỏi ảnh mới và tình trạng máy ảnh một lần. */
+        const val CHECK_MS = 200L
+        const val REMOTE_EVENT_MS = 5
         const val BUSY_RETRIES = 5
         const val BUSY_DELAY_MS = 200L
     }

@@ -13,6 +13,10 @@ import android.text.TextPaint
 import com.tetherlut.edit.video.FitMode
 import com.tetherlut.edit.video.FramePlacement
 import com.tetherlut.edit.video.VideoSpec
+import com.tetherlut.edit.video.VideoTimeline
+import com.tetherlut.edit.video.template.FrameStyle
+import com.tetherlut.edit.video.template.TextFont
+import com.tetherlut.edit.video.template.VideoTemplate
 import com.tetherlut.edit.video.template.TemplateRules
 import com.tetherlut.edit.video.template.TemplateSlot
 import com.tetherlut.edit.video.template.TextPos
@@ -113,48 +117,60 @@ object TemplateOverlays {
         }
     }
 
-    /** Lớp phủ của một ô; null khi ô không có PNG lẫn chữ. */
-    fun forSlot(slot: TemplateSlot, png: File?, w: Int = VideoSpec.WIDTH, h: Int = VideoSpec.HEIGHT): Bitmap? {
-        if (png == null && slot.text.isBlank()) return null
+    /** Hình phủ của một ô (đi theo ảnh); null khi ô không có. */
+    fun forSlot(png: File?, w: Int = VideoSpec.WIDTH, h: Int = VideoSpec.HEIGHT): Bitmap? =
+        png?.let { f -> blank(w, h).also { drawPng(Canvas(it), f) } }
+
+    /** Khung có sẵn, rồi khung PNG của mẫu, rồi logo trên cùng; null khi không có gì. */
+    fun frame(style: FrameStyle, png: File?, logo: Bitmap?, w: Int = VideoSpec.WIDTH, h: Int = VideoSpec.HEIGHT): Bitmap? {
+        if (style == FrameStyle.NONE && png == null && logo == null) return null
         val out = blank(w, h)
         val canvas = Canvas(out)
+        FramePainter.draw(canvas, style)
         png?.let { drawPng(canvas, it) }
-        if (slot.text.isNotBlank()) drawText(canvas, slot)
+        logo?.let { canvas.drawBitmap(it, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG)) }
         return out
     }
 
-    /** Khung viền cả video (PNG) rồi logo đè lên trên; null khi không có gì. */
-    fun frame(png: File?, logo: Bitmap?, w: Int = VideoSpec.WIDTH, h: Int = VideoSpec.HEIGHT): Bitmap? {
-        if (png == null && logo == null) return null
-        val out = blank(w, h)
-        val canvas = Canvas(out)
-        png?.let { drawPng(canvas, it) }
-        logo?.let { canvas.drawBitmap(it, 0f, 0f, null) }
-        return out
+    private fun typeface(font: TextFont): Typeface = when (font) {
+        TextFont.SANS -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        TextFont.SERIF -> Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+        TextFont.CONDENSED -> Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        TextFont.MONO -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
 
-    fun drawText(canvas: Canvas, slot: TemplateSlot) {
-        val w = canvas.width
-        val h = canvas.height
+    /** Lớp chữ của một ô, đúng chỗ sẽ nằm trong khung hình; null khi ô không có chữ. */
+    fun text(slot: TemplateSlot, template: VideoTemplate, w: Int = VideoSpec.WIDTH, h: Int = VideoSpec.HEIGHT): Bitmap? {
+        if (slot.text.isBlank()) return null
+        val out = blank(w, h)
+        val canvas = Canvas(out)
+        // Chữ nằm trên phần giấy trắng của polaroid thì phải là mực đen.
+        val onPaper = template.frameStyle == FrameStyle.POLAROID && slot.textPos == TextPos.BOTTOM
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFFFFF.toInt()
+            color = if (onPaper) 0xFF2B2B2B.toInt() else 0xFFFFFFFF.toInt()
             textSize = w * slot.textSize.perMille / 1000f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setShadowLayer(w * 0.012f, 0f, w * 0.004f, 0xB0000000.toInt())
+            typeface = typeface(template.font)
         }
-        val boxW = (w * 0.86f).toInt()
-        val layout = StaticLayout.Builder.obtain(slot.text, 0, slot.text.length, paint, boxW)
+        val boxW = (w * (1 - 2 * VideoTimeline.CAPTION_LEFT)).toInt()
+        fun layout() = StaticLayout.Builder.obtain(slot.text, 0, slot.text.length, paint, boxW)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setMaxLines(3)
             .build()
-        val top = when (slot.textPos) {
-            TextPos.TOP -> h * 0.10f
-            TextPos.CENTER -> (h - layout.height) / 2f
-            TextPos.BOTTOM -> h * 0.86f - layout.height
+        var layout = layout()
+        // Phần giấy trắng chỉ vừa hai dòng nhỏ: chữ dài thì thu nhỏ lại. Khung điện ảnh thì tránh hai dải đen.
+        val room = h * if (onPaper) 0.105f else if (template.frameStyle == FrameStyle.CINEMA) 0.2f else 0.3f
+        while (layout.height > room && paint.textSize > w * 0.03f) {
+            paint.textSize *= 0.92f
+            layout = layout()
         }
-        canvas.save()
-        canvas.translate((w - boxW) / 2f, top)
+        canvas.translate((w - boxW) / 2f, h * TemplateRules.captionY(slot.textPos, template.frameStyle) - layout.height / 2f)
+        if (!onPaper) {
+            // Quầng tối rộng rồi bóng sát chữ, để chữ trắng vẫn rõ trên áo trắng.
+            paint.setShadowLayer(w * 0.034f, 0f, 0f, 0xA6000000.toInt())
+            layout.draw(canvas)
+            paint.setShadowLayer(w * 0.008f, 0f, w * 0.003f, 0xD9000000.toInt())
+        }
         layout.draw(canvas)
-        canvas.restore()
+        return out
     }
 }

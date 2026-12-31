@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.NetworkCell
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SignalWifiOff
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Warning
@@ -70,21 +70,7 @@ fun TopStatusStrip(app: TetherApp, modifier: Modifier = Modifier) {
     var showGuide by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusPill(Icons.Filled.PhotoCamera, cam.label, cam.tone) { showGuide = true }
-            StatusPill(Icons.Filled.PhotoLibrary, "$pending chờ", if (pending > 0) Tone.WARN else Tone.IDLE)
-            val netIcon = when (kind) {
-                NetKind.NONE -> Icons.Filled.SignalWifiOff
-                NetKind.CELL -> Icons.Filled.NetworkCell
-                else -> Icons.Filled.Wifi
-            }
-            StatusPill(netIcon, net.label, net.tone)
-            driveChip?.let { StatusPill(Icons.Filled.CloudUpload, it.label, it.tone) }
-        }
+        StatusRow(cam, pending, net, kind, driveChip, onCamera = { showGuide = true })
         cam.alert?.let { alert ->
             Row(
                 Modifier
@@ -134,6 +120,32 @@ fun TopStatusStrip(app: TetherApp, modifier: Modifier = Modifier) {
     }
 }
 
+/** Trái: máy ảnh và số ảnh chưa Lưu. Phải: mạng và Drive. */
+@Composable
+internal fun StatusRow(cam: CameraChip, pending: Int, net: Chip, kind: NetKind, drive: Chip?, onCamera: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatusPill(Icons.Filled.Usb, cam.label, cam.tone, onCamera)
+            if (pending > 0) StatusPill(Icons.Filled.Save, "$pending chưa lưu", Tone.WARN)
+        }
+        val netIcon = when (kind) {
+            NetKind.NONE -> Icons.Filled.SignalWifiOff
+            NetKind.CELL -> Icons.Filled.NetworkCell
+            else -> Icons.Filled.Wifi
+        }
+        StatusIcon(netIcon, net)
+        drive?.let { StatusIcon(if (it.tone == Tone.OK) Icons.Filled.CloudDone else Icons.Filled.CloudUpload, it) }
+    }
+}
+
 private val OTG_STEPS = listOf(
     "Cắm đầu OTG vào điện thoại trước, rồi mới cắm cáp máy ảnh vào đầu OTG.",
     "Bật máy ảnh. Trong menu USB của máy chọn PC Remote, PTP hoặc Kết nối máy tính (tùy hãng).",
@@ -141,6 +153,16 @@ private val OTG_STEPS = listOf(
     "Khi điện thoại hỏi quyền dùng USB, chọn Cho phép (tick Luôn mở cho thiết bị này).",
     "Vẫn không nhận: rút ra cắm lại, thử cáp khác, rồi bấm Thử lại.",
 )
+
+/** Mạng và Drive: đang ổn thì chỉ hiện icon, có chuyện mới hiện chữ. */
+@Composable
+private fun StatusIcon(icon: ImageVector, chip: Chip) {
+    if (chip.tone == Tone.OK) {
+        Icon(icon, contentDescription = chip.label, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    } else {
+        StatusPill(icon, chip.label, chip.tone)
+    }
+}
 
 @Composable
 private fun StatusPill(icon: ImageVector, label: String, tone: Tone, onClick: (() -> Unit)? = null) {

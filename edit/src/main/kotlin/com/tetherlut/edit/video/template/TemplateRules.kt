@@ -1,11 +1,16 @@
 package com.tetherlut.edit.video.template
 
+import com.tetherlut.edit.music.BeatGrid
+import com.tetherlut.edit.music.Songs
+import com.tetherlut.edit.video.Caption
 import com.tetherlut.edit.video.FitMode
 import com.tetherlut.edit.video.Segment
 import com.tetherlut.edit.video.Transition
 import com.tetherlut.edit.video.VideoSpec
 import com.tetherlut.edit.video.VideoTimeline
 import kotlinx.serialization.json.Json
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Loại file một mẫu được phép chứa. */
 enum class AssetKind(val extensions: Set<String>) {
@@ -34,6 +39,7 @@ object TemplateRules {
     val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = false
+        coerceInputValues = true
         prettyPrint = true
     }
 
@@ -73,6 +79,7 @@ object TemplateRules {
             frame = asset(t.frame, AssetKind.IMAGE),
             intro = asset(t.intro, AssetKind.VIDEO),
             outro = asset(t.outro, AssetKind.VIDEO),
+            track = t.track?.takeIf { Songs.byId(it) != null },
         )
     }
 
@@ -121,13 +128,53 @@ object TemplateRules {
         fun clip(n: Int) = List(n) { Segment(frameMs, still, FitMode.COVER, Transition.CUT, 0.0, decorate = false) }
         val photos = plan.slots.mapIndexed { i, s ->
             val tr = s.transition ?: t.transition
-            Segment(s.durationMs.toDouble(), s.motion.motion, modes[i], tr, t.transitionMs.toDouble())
+            Segment(
+                s.durationMs.toDouble(), s.motion.motion, modes[i], tr, t.transitionMs.toDouble(),
+                caption = if (s.text.isBlank()) null else Caption(s.textAnim, captionY(s.textPos, t.frameStyle)),
+                window = t.frameStyle.window,
+            )
         }
         return clip(introFrames) + photos + clip(outroFrames)
     }
 
     fun timeline(t: VideoTemplate, plan: TemplatePlan, modes: List<FitMode>, introFrames: Int = 0, outroFrames: Int = 0): VideoTimeline =
         VideoTimeline.of(segments(t, plan, modes, introFrames, outroFrames))
+
+    /** Tâm dòng chữ theo chiều cao khung hình (0..1), tránh phần khung vẽ sẵn che mất. */
+    fun captionY(pos: TextPos, frame: FrameStyle): Float = when (pos) {
+        TextPos.TOP -> when (frame) {
+            FrameStyle.CINEMA, FrameStyle.TET, FrameStyle.NOEL, FrameStyle.PARTY -> 0.22f
+            else -> 0.17f
+        }
+        TextPos.CENTER -> 0.5f
+        TextPos.BOTTOM -> when (frame) {
+            FrameStyle.POLAROID -> 0.94f
+            FrameStyle.CINEMA, FrameStyle.TET, FrameStyle.NOEL -> 0.78f
+            else -> 0.81f
+        }
+    }
+
+    /** Thay chữ của vài ô (khóa = thứ tự ô) mà không đụng tới mẫu gốc. */
+    fun withTexts(t: VideoTemplate, texts: Map<Int, String>): VideoTemplate =
+        if (texts.isEmpty()) t else t.copy(slots = t.slots.mapIndexed { i, s -> texts[i]?.let { s.copy(text = it.trim().take(MAX_TEXT)) } ?: s })
+
+    /**
+     * Kéo dài hoặc rút ngắn từng ô để ảnh đổi đúng phách của [grid]: mỗi ô dài một số phách nguyên gần với mẫu nhất.
+     * Mốc đổi ảnh làm tròn theo tổng dồn nên không trôi khỏi nhạc dù chu kỳ lẻ.
+     */
+    fun onBeat(t: VideoTemplate, grid: BeatGrid): VideoTemplate {
+        val p = grid.periodMs
+        var beats = 0
+        var prev = 0
+        return t.copy(slots = t.slots.map { s ->
+            var n = max(1, (s.durationMs / p).roundToInt())
+            while (n * p < MIN_SLOT_MS) n++
+            while (n > 1 && n * p > MAX_SLOT_MS) n--
+            beats += n
+            val end = (beats * p).roundToInt()
+            s.copy(durationMs = end - prev).also { prev = end }
+        })
+    }
 
     /** Số khung lấy từ một clip MP4 dài [durationMs] (tối đa [MAX_CLIP_MS]). */
     fun clipFrames(durationMs: Long): Int =

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -54,7 +56,9 @@ import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.ui.common.ButtonIcon
 import com.tetherlut.app.video.VideoError
+import com.tetherlut.edit.music.Songs
 import com.tetherlut.edit.video.template.BuiltInTemplates
+import com.tetherlut.edit.video.template.FrameStyle
 import com.tetherlut.edit.video.template.TemplateRules
 import com.tetherlut.edit.video.template.VideoTemplate
 import kotlinx.coroutines.CancellationException
@@ -195,49 +199,53 @@ fun VideoTemplatesScreen(
             }
             items(templates, key = { it.id }) { t ->
                 Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(t.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            if (t.builtIn) Text(stringResource(R.string.vt_builtin), style = MaterialTheme.typography.labelSmall)
-                        }
-                        Text(
-                            stringResource(R.string.vt_info, t.slots.size, t.slots.sumOf { it.durationMs } / 1000, t.transition.labelVi),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        val extras = listOfNotNull(
-                            t.music?.let { stringResource(R.string.vt_has_music) },
-                            t.frame?.let { stringResource(R.string.vt_has_frame) },
-                            t.intro?.let { "Intro" },
-                            t.outro?.let { "Outro" },
-                        )
-                        if (extras.isNotEmpty()) Text(extras.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (t.builtIn) {
-                                TextButton(onClick = { vm.duplicate(t) }, enabled = !busy) {
-                                    ButtonIcon(Icons.Filled.ContentCopy)
-                                    Text(stringResource(R.string.vt_copy_edit))
-                                }
-                            } else {
-                                TextButton(onClick = { onEdit(t.id) }, enabled = !busy) {
-                                    ButtonIcon(Icons.Filled.Edit)
-                                    Text(stringResource(R.string.vt_edit))
-                                }
-                                TextButton(onClick = { vm.duplicate(t) }, enabled = !busy) {
-                                    ButtonIcon(Icons.Filled.ContentCopy)
-                                    Text(stringResource(R.string.vt_copy))
-                                }
-                                TextButton(
-                                    onClick = {
-                                        exporting = t
-                                        exporter.launch(VideoUiLogic.zipName(t.name))
-                                    },
-                                    enabled = !busy,
-                                ) {
-                                    ButtonIcon(Icons.Filled.FileUpload)
-                                    Text(stringResource(R.string.vt_export))
-                                }
-                                IconButton(onClick = { deleting = t }, enabled = !busy) {
-                                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.vt_delete))
+                    Row {
+                        TemplateCover(t, null, app.videoTemplates::asset, Modifier.width(84.dp).aspectRatio(9f / 16f))
+                        Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(t.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                if (t.builtIn) Text(stringResource(R.string.vt_builtin), style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text(
+                                stringResource(R.string.vt_info, t.slots.size, t.slots.sumOf { it.durationMs } / 1000, t.transition.labelVi),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            val extras = listOfNotNull(
+                                (t.musicName?.takeIf { t.music != null } ?: Songs.byId(t.track)?.nameVi)?.let { "Nhạc: $it" },
+                                t.frameStyle.takeIf { it != FrameStyle.NONE }?.let { "Khung: ${it.labelVi}" },
+                                t.frame?.let { stringResource(R.string.vt_has_frame) },
+                                t.intro?.let { "Intro" },
+                                t.outro?.let { "Outro" },
+                            )
+                            if (extras.isNotEmpty()) Text(extras.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (t.builtIn) {
+                                    TextButton(onClick = { vm.duplicate(t) }, enabled = !busy) {
+                                        ButtonIcon(Icons.Filled.ContentCopy)
+                                        Text(stringResource(R.string.vt_copy_edit))
+                                    }
+                                } else {
+                                    TextButton(onClick = { onEdit(t.id) }, enabled = !busy) {
+                                        ButtonIcon(Icons.Filled.Edit)
+                                        Text(stringResource(R.string.vt_edit))
+                                    }
+                                    TextButton(onClick = { vm.duplicate(t) }, enabled = !busy) {
+                                        ButtonIcon(Icons.Filled.ContentCopy)
+                                        Text(stringResource(R.string.vt_copy))
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            exporting = t
+                                            exporter.launch(VideoUiLogic.zipName(t.name))
+                                        },
+                                        enabled = !busy,
+                                    ) {
+                                        ButtonIcon(Icons.Filled.FileUpload)
+                                        Text(stringResource(R.string.vt_export))
+                                    }
+                                    IconButton(onClick = { deleting = t }, enabled = !busy) {
+                                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.vt_delete))
+                                    }
                                 }
                             }
                         }

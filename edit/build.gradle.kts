@@ -22,4 +22,6 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // -PmusicDir=... : ghi các bài nhạc có sẵn ra WAV để nghe thử.
+    systemProperty("musicDir", providers.gradleProperty("musicDir").getOrElse(""))
 }

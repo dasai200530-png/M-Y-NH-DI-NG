@@ -24,9 +24,17 @@ jobs:
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Mặc định chỉ nhánh chính được ghi cache, nên nhánh này lần nào cũng tải lại mọi thư viện và dễ bị Maven Central chặn (429).
+          cache-read-only: false
 
       - name: Kiểm thử và build APK
-        run: ./gradlew --no-daemon :edit:test :ptp:test :app:testDebugUnitTest :app:assembleDebug
+        # Kho trả 429 hoặc lỗi tạm: thử 7 lần, chờ tổng khoảng 1 phút (mặc định 3 lần trong 3 giây).
+        run: >-
+          ./gradlew --no-daemon
+          -Dorg.gradle.internal.repository.max.tentatives=7
+          -Dorg.gradle.internal.repository.initial.backoff=1000
+          :edit:test :ptp:test :app:testDebugUnitTest :app:assembleDebug
 
       - name: Đặt tên APK
         run: cp app/build/outputs/apk/debug/app-debug.apk "TetherLUT-${GITHUB_SHA::7}.apk"

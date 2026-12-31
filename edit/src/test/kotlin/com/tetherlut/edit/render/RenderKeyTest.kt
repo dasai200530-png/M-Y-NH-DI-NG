@@ -35,14 +35,14 @@ class RenderKeyTest {
     }
 
     @Test
-    fun faceBeautyKeyUnchangedFromPlan3() {
+    fun faceBeautyKeyIsStableAndCarriesTheAlgorithmVersion() {
         val p = EditParams(
             "x",
             mapOf(Adjust.SKIN_SMOOTH to 30f, Adjust.FACE_SLIM to 10f),
             mapOf(1 to mapOf(Adjust.FACE_SLIM to 25f), 0 to mapOf(Adjust.CHIN_V to 40f)),
         )
         assertEquals(
-            "lut=h;FACE_SLIM=10.0;SKIN_SMOOTH=30.0;face0.CHIN_V=40.0;face1.FACE_SLIM=25.0;analysis=a1",
+            "lut=h;FACE_SLIM=10.0;SKIN_SMOOTH=30.0;face0.CHIN_V=40.0;face1.FACE_SLIM=25.0;algo=2;analysis=a1",
             RenderKey.of(p, "h", "a1"),
         )
     }
@@ -60,7 +60,7 @@ class RenderKeyTest {
             base.copy(patches = listOf(PatchRef("p1", 0.1f, 0.2f, 0.3f, 0.4f))),
         ).map { RenderKey.of(it, "h", "a1") }
         assertEquals(keys.size, keys.toSet().size, keys.toString())
-        assertEquals("lut=h;BODY_SLIM=40.0;analysis=a1", keys[1])
+        assertEquals("lut=h;BODY_SLIM=40.0;algo=2;analysis=a1", keys[1])
     }
 
     @Test
@@ -111,7 +111,7 @@ class RenderKeyTest {
         val grain = base.copy(values = mapOf(Adjust.GRAIN to 30f))
         assertEquals("lut=h;GRAIN=30.0", RenderKey.of(grain, "h", "a1"))
         val blur = base.copy(values = mapOf(Adjust.BG_BLUR to 30f))
-        assertEquals("lut=h;BG_BLUR=30.0;analysis=a1", RenderKey.of(blur, "h", "a1"))
+        assertEquals("lut=h;BG_BLUR=30.0;algo=2;analysis=a1", RenderKey.of(blur, "h", "a1"))
         assertEquals("lut=h;BG_BLUR=30.0", RenderKey.of(blur, "h", null))
         assertNotEquals(RenderKey.of(base, "h"), RenderKey.of(grain, "h"))
         assertNotEquals(

@@ -1,6 +1,8 @@
 package com.tetherlut.app.beauty
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.ByteBufferExtractor
 import com.google.mediapipe.framework.image.MPImage
@@ -12,8 +14,12 @@ import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.edit.beauty.BodyData
 import com.tetherlut.edit.beauty.CategoryMask
+import com.tetherlut.edit.beauty.CropRect
+import com.tetherlut.edit.beauty.FaceBox
 import com.tetherlut.edit.beauty.FaceData
 import com.tetherlut.edit.beauty.FaceMesh
+import com.tetherlut.edit.beauty.FarFaces
+import com.tetherlut.edit.beauty.MaskRefine
 import com.tetherlut.edit.beauty.PhotoAnalysis
 import com.tetherlut.edit.beauty.PoseMesh
 import com.tetherlut.edit.beauty.sortedLeftToRight
@@ -29,6 +35,7 @@ import kotlinx.coroutines.withContext
 /**
  * Phân tích ảnh trên máy bằng MediaPipe: Face Landmarker (478 điểm, tối đa 6 mặt) và bộ tách nhiều lớp
  * (0 nền, 1 tóc, 2 da cơ thể, 3 da mặt, 4 quần áo, 5 khác). Mô hình đọc từ `assets/models/`.
+ * Người đứng xa ([FarFaces]) được [SmallFaceDetector] tìm ra rồi cắt riêng cho các mô hình trên.
  * Mọi lời gọi MediaPipe chạy trên một luồng riêng; mô hình nạp lười ở lần phân tích đầu
  * (lỗi nạp sẽ thử lại ở lần sau).
  */
@@ -41,6 +48,7 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
     private var landmarker: FaceLandmarker? = null
     private var segmenter: ImageSegmenter? = null
     private var poseLandmarker: PoseLandmarker? = null
+    private val smallFaces = SmallFaceDetector(appContext, log)
     private var closed = false
 
     override suspend fun analyze(original: File): Pair<PhotoAnalysis, CategoryMask> {
@@ -50,11 +58,15 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
                 check(!closed) { "FaceAnalyzer đã đóng" }
                 val image = BitmapImageBuilder(bitmap).build()
                 try {
-                    val faces = detectFaces(image)
-                    val mask = segment(image)
-                    val bodies = detectBodies(image)   // null = lỗi pose (không phải "0 người")
+                    val near = detectFaces(image)
+                    val nearMask = refined(segment(image), bitmap)
+                    val nearBodies = detectBodies(image)   // null = lỗi pose (không phải "0 người")
+                    val far = findFar(original, bitmap, near, nearBodies)
+                    val faces = (near + far?.faces.orEmpty()).sortedLeftToRight()
+                    val bodies = nearBodies?.plus(far?.bodies.orEmpty())?.sortedLeftToRight()
+                    val mask = far?.patch(nearMask) ?: nearMask
                     val analysis = PhotoAnalysis(
-                        version = if (bodies == null) 1 else PhotoAnalysis.CURRENT_VERSION,   // I4: lỗi pose lưu v1 để lần sau thử lại
+                        version = if (bodies == null || far == null) 1 else PhotoAnalysis.CURRENT_VERSION,   // I4: lỗi pose hoặc lỗi tìm người xa thì lưu v1 để lần sau thử lại
                         imageW = bitmap.width,
                         imageH = bitmap.height,
                         faces = faces,
@@ -69,6 +81,80 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
             }
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /** Những người bộ dò chính bỏ sót vì quá nhỏ trong khung hình. */
+    private class Far(
+        val faces: List<FaceData>,
+        val bodies: List<BodyData>,
+        private val patches: List<FarFaces.MaskPatch>,
+        private val w: Int,
+        private val h: Int,
+    ) {
+        fun patch(mask: CategoryMask) = FarFaces.patched(mask, w, h, patches)
+    }
+
+    /** Lỗi (thiếu bộ nhớ, không nạp được mô hình…) thì ghi log và trả null; phần đã phân tích vẫn dùng được. */
+    private fun findFar(original: File, whole: Bitmap, near: List<FaceData>, nearBodies: List<BodyData>?): Far? {
+        val started = System.nanoTime()
+        var large: Bitmap? = null
+        return try {
+            val seen = smallFaces.detect(whole)
+            var w = whole.width
+            var h = whole.height
+            var found = seen
+            val tiled = FarFaces.needsTiles(seen + near.map { FarFaces.boxOf(it, w, h) }, w, h)
+            if (tiled || FarFaces.pick(seen, near.map { FarFaces.boxOf(it, w, h) }, MAX_FACES).isNotEmpty()) {
+                val big = ImageLoader.decodeSampled(original, FAR_LONG_EDGE).also { large = it }
+                val k = big.width.toFloat() / w
+                w = big.width
+                h = big.height
+                found = seen.map { FaceBox(it.x * k, it.y * k, it.w * k, it.h * k, it.score) }
+                if (tiled) found = found + FarFaces.tiles(w, h).flatMap { smallFaces.detect(big, it) }
+            }
+            val picked = FarFaces.pick(found, near.map { FarFaces.boxOf(it, w, h) }, MAX_FACES)
+            val faces = ArrayList<FaceData>()
+            val bodies = ArrayList<BodyData>()
+            val patches = ArrayList<FarFaces.MaskPatch>()
+            for (box in picked) {
+                val source = large ?: break
+                val crop = FarFaces.faceCrop(box, w, h)
+                val measured = onCrop(source, crop, FACE_CROP_EDGE) { detectFaces(it) }.map { FarFaces.toImage(it, crop, w, h) }
+                val face = FarFaces.bestMatch(measured, box, w, h) ?: continue
+                if (faces.any { FarFaces.boxOf(it, w, h).covers(FarFaces.boxOf(face, w, h)) > 0.5f }) continue
+                faces += face
+                val around = FarFaces.personCrop(box, w, h) ?: continue
+                onCrop(source, around, PERSON_CROP_EDGE) { image ->
+                    patches += FarFaces.maskPatch(box, around, segment(image))
+                    val body = detectBodies(image).orEmpty().map { FarFaces.toImage(it, around, w, h) }
+                        .firstOrNull { FarFaces.belongs(it, box, w, h) }
+                    if (body != null && nearBodies.orEmpty().none { FarFaces.belongs(it, box, w, h) }) bodies += body
+                }
+            }
+            if (picked.isNotEmpty() || tiled) {
+                log("Tìm người đứng xa: ${found.size} khung, thêm ${faces.size} mặt, ${(System.nanoTime() - started) / 1_000_000} ms")
+            }
+            Far(faces, bodies, patches, w, h)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            log("Không tìm được người đứng xa: $t")
+            null
+        } finally {
+            large?.recycle()
+        }
+    }
+
+    /** Cắt [crop] khỏi [source], phóng cho cạnh dài ít nhất [minEdge] rồi đưa cho [use]. */
+    private fun <T> onCrop(source: Bitmap, crop: CropRect, minEdge: Int, use: (MPImage) -> T): T {
+        val k = maxOf(1f, minEdge.toFloat() / maxOf(crop.w, crop.h))
+        val cut = Bitmap.createBitmap(source, crop.x, crop.y, crop.w, crop.h, Matrix().apply { setScale(k, k) }, true)
+        val image = BitmapImageBuilder(if (cut === source) source.copy(Bitmap.Config.ARGB_8888, false) else cut).build()
+        return try {
+            use(image)
+        } finally {
+            image.close()
         }
     }
 
@@ -138,6 +224,19 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
         }
     }
 
+    /** Kéo viền người về đúng mép trong ảnh; lỗi (hết bộ nhớ…) thì dùng mặt nạ thô như trước. */
+    private fun refined(mask: CategoryMask, bitmap: Bitmap): CategoryMask = try {
+        val started = System.nanoTime()
+        val px = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(px, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        MaskRefine.refine(mask, px, bitmap.width, bitmap.height).also {
+            log("Chỉnh viền mặt nạ ${mask.w}x${mask.h} -> ${it.w}x${it.h}, ${(System.nanoTime() - started) / 1_000_000} ms")
+        }
+    } catch (t: Throwable) {
+        log("Không chỉnh được viền mặt nạ, dùng bản thô: ${t.javaClass.simpleName}")
+        mask
+    }
+
     private fun createLandmarker(): FaceLandmarker {
         val options = FaceLandmarker.FaceLandmarkerOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath(FACE_MODEL).build())
@@ -174,6 +273,7 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
             landmarker?.close()
             segmenter?.close()
             poseLandmarker?.close()
+            smallFaces.close()
             landmarker = null
             segmenter = null
             poseLandmarker = null
@@ -183,6 +283,11 @@ class FaceAnalyzer(context: Context, private val log: (String) -> Unit) : Analyz
 
     private companion object {
         const val MAX_LONG_EDGE = 1280
+
+        /** Cạnh dài tối thiểu của ảnh để dò và cắt người đứng xa. */
+        const val FAR_LONG_EDGE = 2560
+        const val FACE_CROP_EDGE = 512
+        const val PERSON_CROP_EDGE = 512
         const val MAX_FACES = 6
         const val MIN_FACE_CONFIDENCE = 0.5f
         const val MAX_POSES = 6

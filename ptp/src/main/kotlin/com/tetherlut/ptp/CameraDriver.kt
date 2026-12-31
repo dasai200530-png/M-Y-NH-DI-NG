@@ -23,6 +23,9 @@ class CameraSetupException(val hintVi: String, cause: Throwable? = null) : Excep
 
 interface CameraDriver {
     val brand: String
+
+    /** null khi hãng này chưa điều khiển từ xa được. */
+    val remote: RemoteControl? get() = null
     fun connect()
     fun pendingImages(): Int
     fun downloadNext(onProgress: (Long, Long) -> Unit): CapturedImage

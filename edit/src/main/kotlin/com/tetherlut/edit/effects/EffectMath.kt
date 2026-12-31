@@ -256,6 +256,7 @@ object EffectMath {
         val doDehaze = low != null && hazePlane != null && sHaze > 0f
         val locals = s.locals
         val aspect = fullW.toFloat() / fullH
+        val drawn = LocalRaster.of(locals, fullW, fullH)
         val lc = FloatArray(3)
         val bg1 = low?.bg1
         val bgW = low?.bgWeight
@@ -312,7 +313,7 @@ object EffectMath {
                     lc[0] = r
                     lc[1] = g
                     lc[2] = b
-                    for (m in locals) LocalMath.apply(lc, m, LocalMath.weight(m, u, v, aspect))
+                    for (i in locals.indices) LocalMath.apply(lc, locals[i], LocalMath.weight(locals[i], u, v, aspect, drawn, i))
                     r = lc[0]
                     g = lc[1]
                     b = lc[2]
@@ -407,7 +408,7 @@ object EffectMath {
     private fun to8(v: Float): Int = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
 
     /** hue(h) - luma(hue(h)) where hue(h) = clamp(|mod(h/60 + (0, 4, 2), 6) - 3| - 1, 0, 1). */
-    private fun hueTone(h: Float): FloatArray {
+    internal fun hueTone(h: Float): FloatArray {
         val offs = floatArrayOf(0f, 4f, 2f)
         val c = FloatArray(3) { i ->
             val x = h / 60f + offs[i]

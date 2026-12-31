@@ -2,8 +2,7 @@ package com.tetherlut.app.data
 
 import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.inpaint.PatchStore
-import com.tetherlut.edit.session.Combos
-import com.tetherlut.edit.session.NextLut
+import com.tetherlut.edit.session.NextPhoto
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.SceneRules
 import com.tetherlut.edit.session.Session
@@ -61,7 +60,7 @@ class SessionRepository(
 
     suspend fun create(name: String?): Session = locked { createLocked(name) }
 
-    /** Thêm ảnh qua [SceneRules.addPhoto] với khoảng tách cảnh trong Cài đặt; ảnh trùng id bị bỏ qua. */
+    /** Thêm ảnh qua [SceneRules.addPhoto] với khoảng tách cảnh trong Cài đặt, rồi gắn chỉnh "ảnh sau"; ảnh trùng id bị bỏ qua. */
     suspend fun addPhotos(id: String, photos: List<Photo>) = locked {
         if (photos.isEmpty()) return@locked
         val gapMs = settings.get().sceneGapMinutes * 60_000L
@@ -70,8 +69,8 @@ class SessionRepository(
                 if (p.id in acc.photos) {
                     acc
                 } else {
-                    val added = SceneRules.addPhoto(acc, NextLut.forIncoming(acc, p), gapMs) { UUID.randomUUID().toString() }
-                    Combos.forIncoming(added, p.id)
+                    val added = SceneRules.addPhoto(acc, p, gapMs) { UUID.randomUUID().toString() }
+                    NextPhoto.incoming(added, p.id)
                 }
             }
         }
