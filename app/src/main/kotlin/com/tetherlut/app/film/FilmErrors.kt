@@ -2,6 +2,8 @@ package com.tetherlut.app.film
 
 /** Mã lỗi của Media3 (ExportException và PlaybackException) → câu người dùng hiểu và làm theo được. */
 object FilmErrors {
+    const val BEAUTY = "Điện thoại không làm đẹp được video này. Đóng bớt app khác rồi thử lại, hoặc đưa các thanh Làm đẹp về 0."
+
     /** Lỗi khi tạo video, theo `ExportException.errorCode`. */
     fun messageVi(code: Int): String = when (code) {
         2005 -> "Không tìm thấy một clip hoặc bài nhạc. Tệp đã bị xóa hoặc thẻ nhớ đã rút ra."

@@ -1,5 +1,6 @@
 package com.tetherlut.app.film
 
+import com.tetherlut.app.render.BeautyShaderSource
 import com.tetherlut.app.render.EffectShaderSource
 import com.tetherlut.app.render.ShaderSource
 import com.tetherlut.edit.film.FilmClip
@@ -45,6 +46,7 @@ class FilmPainterTest {
             "film.vert" to FilmShaderSource.VERTEX, "scale.frag" to FilmShaderSource.SCALE, "blur.frag" to FilmShaderSource.BLUR,
             "color.vert" to ShaderSource.VERTEX, "color.frag" to ShaderSource.FRAGMENT,
             "effect.vert" to EffectShaderSource.VERTEX, "effect.frag" to EffectShaderSource.FRAGMENT,
+            "beauty.vert" to BeautyShaderSource.VERTEX, "skin.frag" to BeautyShaderSource.SKIN_FRAGMENT,
         )
         all.values.forEach { assertTrue(it.startsWith("#version 300 es\n")) }
         val dir = System.getProperty("tetherlut.shotDir").orEmpty().ifEmpty { return }

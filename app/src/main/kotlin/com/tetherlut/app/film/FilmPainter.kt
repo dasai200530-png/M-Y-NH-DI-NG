@@ -2,12 +2,19 @@ package com.tetherlut.app.film
 
 import android.graphics.Bitmap
 import android.opengl.GLES30
+import com.tetherlut.app.render.BeautyPasses
+import com.tetherlut.app.render.BeautyShader
+import com.tetherlut.app.render.BeautyUniforms
 import com.tetherlut.app.render.ColorShader
 import com.tetherlut.app.render.EffectShader
 import com.tetherlut.app.render.GlLut
+import com.tetherlut.app.render.GlSkinMasks
 import com.tetherlut.app.render.createRenderTarget
 import com.tetherlut.app.render.createSourceTexture
+import com.tetherlut.app.render.halfFloatRenderable
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.beauty.CropRect
+import com.tetherlut.edit.beauty.LiveSkin
 import com.tetherlut.edit.effects.EffectSettings
 import com.tetherlut.edit.film.FilmFit
 import com.tetherlut.edit.film.FilmPlacement
@@ -29,6 +36,8 @@ data class FilmPaint(
     val focusX: Float,
     val focusY: Float,
     val logo: Bitmap? = null,
+    /** Clip của khung này: đổi clip thì mặt nạ da của clip trước bị bỏ. */
+    val clip: String = "",
 )
 
 /** Mã GLSL ES 3.00 riêng của phim; màu và hiệu ứng dùng lại shader của ảnh. */
@@ -92,7 +101,7 @@ object FilmShaderSource {
 }
 
 /**
- * Vẽ một khung hình của phim vào framebuffer đang gắn: đặt clip vào khung (cắt đầy hoặc nền mờ) → màu và LUT → hiệu ứng →
+ * Vẽ một khung hình của phim vào framebuffer đang gắn: đặt clip vào khung (cắt đầy hoặc nền mờ) → làm đẹp da → màu và LUT → hiệu ứng →
  * logo. Hình nguồn và framebuffer đích theo chiều OpenGL (hàng 0 ở dưới); các bước giữa giữ hàng 0 ở trên như ảnh, để tối
  * góc và lóa sáng nằm đúng chỗ như trên ảnh chụp. Tạo, dùng và [release] trên cùng luồng GL.
  */
@@ -109,8 +118,16 @@ class FilmPainter {
     private var lut: GlLut? = null
     private var logoOf: Bitmap? = null
     private var logo = 0
+    private var beauty: BeautyPasses? = null
+    private var small: Target? = null
+    private var smallBitmap: Bitmap? = null
+    private var smallBytes: ByteBuffer? = null
+    private var skinOf: LiveSkin? = null
+    private var skin: GlSkinMasks? = null
+    private var clip = ""
 
-    fun draw(srcTexture: Int, srcW: Int, srcH: Int, p: FilmPaint) {
+    /** [skins] cho mặt nạ da khi [p] có chỉnh làm đẹp; null = bỏ qua bước đó. */
+    fun draw(srcTexture: Int, srcW: Int, srcH: Int, p: FilmPaint, skins: FilmSkin? = null) {
         val back = IntArray(1)
         GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, back, 0)
         GLES30.glDisable(GLES30.GL_BLEND)
@@ -148,6 +165,7 @@ class FilmPainter {
         val tex = floatArrayOf(r.x0, 1 - r.y0, r.x1, 1 - r.y1)
         scale(srcTexture, ndc(place.dst, p.outW, p.outH), tex, srcW, srcH, place.dst.w, place.dst.h)
 
+        val clean = if (skins == null) a.texture else beautify(a, place.dst, p, skins)
         val eff = EffectSettings.from(p.params)
         val texels = floatArrayOf(0f, 0f, p.outW.toFloat(), p.outH.toFloat())
         fun bindOutput() {
@@ -156,11 +174,11 @@ class FilmPainter {
         }
         if (eff.isIdentity) {
             bindOutput()
-            color.draw(a.texture, lut, p.params, FLIPPED, texels)
+            color.draw(clean, lut, p.params, FLIPPED, texels)
         } else {
             val c = target(colored, p.outW, p.outH, linear = false).also { colored = it }
             c.bind()
-            color.draw(a.texture, lut, p.params, FULL, texels)
+            color.draw(clean, lut, p.params, FULL, texels)
             bindOutput()
             val e = effects ?: EffectShader().also { effects = it }
             e.draw(c.texture, null, eff, 0, 0, p.outW, p.outH, FLIPPED, texels)
@@ -168,6 +186,55 @@ class FilmPainter {
         drawLogo(p)
         val err = GLES30.glGetError()
         check(err == GLES30.GL_NO_ERROR) { "Lỗi GL 0x${Integer.toHexString(err)} khi vẽ khung phim" }
+    }
+
+    /** Khung [a] sau bước làm đẹp da (texture cùng cỡ, hàng 0 ở trên); chưa có mặt nạ thì trả chính nó. */
+    private fun beautify(a: Target, dst: PxRect, p: FilmPaint, skins: FilmSkin): Int {
+        if (!LiveSkin.wanted(p.params)) return a.texture
+        if (p.clip != clip) {
+            clip = p.clip
+            skins.drop()
+        }
+        val now = if (skins.wants()) skins.update(readSmall(a), smallArea(dst, p)) else skins.current()
+        if (now == null) return a.texture
+        val plan = now.plan(p.params)
+        if (plan.isIdentity) return a.texture
+        val masks = skin
+        if (now !== skinOf || masks == null) {
+            if (masks != null && masks.fits(now.masks)) {
+                masks.update(now.masks)
+            } else {
+                masks?.delete()
+                skin = null
+                skin = GlSkinMasks.upload(now.masks)
+            }
+            skinOf = now
+        }
+        val passes = beauty ?: BeautyPasses(BeautyShader(), halfFloatRenderable()) {}.also { beauty = it }
+        return passes.run(BeautyUniforms(plan, p.outW, p.outH), skin, null, a.texture, 0, 0, 0, 0, p.outW, p.outH)
+    }
+
+    private fun smallArea(dst: PxRect, p: FilmPaint): CropRect {
+        val (w, h) = FilmSkin.size(p.outW, p.outH)
+        return FilmSkin.scaled(CropRect(dst.x, dst.y, dst.w, dst.h), p.outW, p.outH, w, h)
+    }
+
+    /** Bản thu nhỏ của [a] về CPU để dò mặt và da, hàng trên trước như bitmap. */
+    private fun readSmall(a: Target): Bitmap {
+        val (w, h) = FilmSkin.size(a.w, a.h)
+        val t = target(small, w, h, linear = false).also { small = it }
+        t.bind()
+        scale(a.texture, FULL, UNIT, a.w, a.h, w, h)
+        val bytes = smallBytes?.takeIf { it.capacity() == w * h * 4 }
+            ?: ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder()).also { smallBytes = it }
+        val bitmap = smallBitmap?.takeIf { it.width == w && it.height == h }
+            ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { smallBitmap = it }
+        bytes.position(0)
+        GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
+        GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, bytes)
+        bytes.position(0)
+        bitmap.copyPixelsFromBuffer(bytes)
+        return bitmap
     }
 
     private fun drawLogo(p: FilmPaint) {
@@ -214,7 +281,9 @@ class FilmPainter {
         effects?.release()
         scale.release()
         blur?.release()
-        listOf(placed, colored, smallA, smallB).forEach { it?.delete() }
+        beauty?.release()
+        skin?.delete()
+        listOf(placed, colored, smallA, smallB, small).forEach { it?.delete() }
         lut?.delete()
         if (logo != 0) GLES30.glDeleteTextures(1, intArrayOf(logo), 0)
     }

@@ -71,7 +71,7 @@ class FilmExportTest {
     @Test
     fun `tieng big-endian cua may Sony ra dung, cat va noi dung do dai`() {
         val p = FilmProject(clips = listOf(clip("a", 500, 1500), clip("b", 0, 500)))
-        val pcm = export(FilmComposer.compose(p, null, ::paint))
+        val pcm = export(FilmComposer.compose(p, null, paint = ::paint))
         assertEquals(1500.0, pcm.ms, 60.0)
         // Sin 440 Hz biên độ 0,5. Đọc ngược byte sẽ thành tiếng rè: RMS lệch hẳn và đổi dấu loạn xạ.
         assertEquals(0.5 / sqrt(2.0), pcm.rms(100, 900), 0.02)
@@ -83,7 +83,7 @@ class FilmExportTest {
     fun `nhac phat lai cho du phim va nho dan o cuoi, tieng clip nhan do to`() {
         val song = File(context.cacheDir, "song.wav").apply { writeBytes(WavWriter.sine(48000, 2, 1, 1000)) }
         val quiet = FilmProject(clips = listOf(clip("a"), clip("b")), clipVolume = 0f)
-        val pcm = export(FilmComposer.compose(quiet.copy(music = FilmMusic(track = "x")), FilmTrack(song, 1000, 0, 0.5f), ::paint))
+        val pcm = export(FilmComposer.compose(quiet.copy(music = FilmMusic(track = "x")), FilmTrack(song, 1000, 0, 0.5f), paint = ::paint))
         assertEquals(4000.0, pcm.ms, 60.0)
         // Tiếng clip đã tắt nên chỉ còn nhạc 1000 Hz, có ở mọi lượt phát lại.
         assertEquals(1000.0, pcm.hz(200, 900), 30.0)
@@ -92,7 +92,7 @@ class FilmExportTest {
         assertEquals(pcm.rms(200, 900), pcm.rms(1200, 1900), 0.02)
         assertTrue("cuối phim phải nhỏ dần", pcm.rms(3850, 3950) < pcm.rms(200, 900) * 0.2)
 
-        val half = export(FilmComposer.compose(quiet.copy(clipVolume = 0.5f), null, ::paint))
+        val half = export(FilmComposer.compose(quiet.copy(clipVolume = 0.5f), null, paint = ::paint))
         assertEquals(0.25 / sqrt(2.0), half.rms(200, 1800), 0.02)
     }
 

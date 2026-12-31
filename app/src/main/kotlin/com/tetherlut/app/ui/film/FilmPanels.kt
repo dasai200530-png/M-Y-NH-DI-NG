@@ -250,7 +250,7 @@ internal fun FilmPanel(
             val ui = ColorUi(library, missing, overridden = film.look.lutId != null, inherited = null, image = image, matching = false)
             ColorPanel(scope, ui, vm::lutThumb, vm::pickLut, onOpenLuts, onMatch = null, inheritable = false)
         }
-        FilmTab.ADJUST -> FilmAdjustPanel(scope, picks, vm::resetHsl)
+        FilmTab.ADJUST -> FilmAdjustPanel(vm, scope, picks)
         FilmTab.COMBO -> {
             val combos by vm.combos.collectAsState()
             Column {
@@ -348,15 +348,27 @@ private fun CutSection(vm: FilmViewModel, film: FilmProject, c: FilmClip, index:
 
 /** Thẻ Chỉnh của phim: chỉ gồm các mục video dùng được. */
 @Composable
-private fun FilmAdjustPanel(scope: SliderScope, picks: PanelPicks, onResetHsl: () -> Unit) {
-    val section = picks[ADJUST].coerceIn(0, 2)
-    EditorPanel(sections = { SectionPills(listOf("Cơ bản", "Từng màu", "Hiệu ứng"), section) { picks[ADJUST] = it } }) {
+private fun FilmAdjustPanel(vm: FilmViewModel, scope: SliderScope, picks: PanelPicks) {
+    val section = picks[ADJUST].coerceIn(0, 3)
+    EditorPanel(sections = { SectionPills(listOf("Cơ bản", "Làm đẹp", "Từng màu", "Hiệu ứng"), section) { picks[ADJUST] = it } }) {
         when (section) {
             0 -> AdjustPicker(scope, FilmLook.basic, picks["film.basic"], { picks["film.basic"] = it })
-            1 -> HslSection(scope, picks, onResetHsl)
+            1 -> {
+                val noSkin by vm.noSkin.collectAsState()
+                AdjustPicker(scope, FilmLook.beauty, picks["film.beauty"], { picks["film.beauty"] = it })
+                val on = FilmLook.beauty.any { scope.params[it] != 0f }
+                NoteText(
+                    when {
+                        on && noSkin -> "Khung này không thấy da hay mặt người. Kéo tới chỗ có người để xem."
+                        on -> "Tạo video sẽ lâu hơn vì phải dò mặt từng khung hình."
+                        else -> "Áp cho mọi người trong phim. Thon mặt, thon dáng chỉ có cho ảnh."
+                    },
+                )
+            }
+            2 -> HslSection(scope, picks, vm::resetHsl)
             else -> {
                 AdjustPicker(scope, FilmLook.effects, picks["film.effect"], { picks["film.effect"] = it })
-                NoteText("Làm đẹp, xóa phông, bloom và rõ nét chỉ có cho ảnh.")
+                NoteText("Xóa phông, bloom và rõ nét chỉ có cho ảnh.")
             }
         }
     }

@@ -552,6 +552,27 @@ class GlSkinMasks private constructor(
     val teethTexture: Int,
     val eyesTexture: Int,
 ) {
+    private var w = 0
+    private var h = 0
+    private var staging: ByteBuffer? = null
+
+    fun fits(m: SkinMasks): Boolean = m.w == w && m.h == h
+
+    /** Video: thay mặt nạ da, răng, mắt bằng của khung hình kế tiếp cùng cỡ ([fits]); các mặt nạ khác giữ nguyên. */
+    fun update(m: SkinMasks) {
+        require(fits(m)) { "mặt nạ da khác cỡ" }
+        val buf = staging ?: ByteBuffer.allocateDirect(w * h).order(ByteOrder.nativeOrder()).also { staging = it }
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
+        for ((id, data) in listOf(skinTexture to m.skin, teethTexture to m.teeth, eyesTexture to m.eyes)) {
+            buf.position(0)
+            buf.put(data, 0, w * h)
+            buf.position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, id)
+            GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, w, h, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, buf)
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    }
+
     fun delete() {
         GLES30.glDeleteTextures(
             7, intArrayOf(skinTexture, faceIdTexture, faceWeightTexture, personTexture, clothesTexture, teethTexture, eyesTexture), 0,
@@ -581,7 +602,10 @@ class GlSkinMasks private constructor(
                 GLES30.glDeleteTextures(7, ids, 0)
                 throw IllegalStateException("Tải mặt nạ da ${m.w}x${m.h} lên GPU lỗi (GL 0x${Integer.toHexString(err)})")
             }
-            return GlSkinMasks(ids[0], ids[1], ids[2], ids[3], ids[4], ids[5], ids[6])
+            return GlSkinMasks(ids[0], ids[1], ids[2], ids[3], ids[4], ids[5], ids[6]).also {
+                it.w = m.w
+                it.h = m.h
+            }
         }
 
         private fun uploadR8(id: Int, w: Int, h: Int, data: ByteArray, filter: Int) {

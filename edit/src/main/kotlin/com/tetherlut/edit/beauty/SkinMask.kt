@@ -107,7 +107,7 @@ object SkinMask {
                 convexHull(pts(FaceMesh.LEFT_BROW)),
                 pts(FaceMesh.LIPS_OUTER),
             )
-            for (poly in holes) fillPolygon(enlarge(poly), w, h) { excl[it] = 1f }
+            for (poly in holes) fillPolygon(scaled(poly, ENLARGE), w, h) { excl[it] = 1f }
             fillPolygon(pts(FaceMesh.LIPS_INNER), w, h) { teethF[it] = 1f }
             fillPolygon(pts(FaceMesh.RIGHT_EYE), w, h) { eyesF[it] = 1f }
             fillPolygon(pts(FaceMesh.LEFT_EYE), w, h) { eyesF[it] = 1f }
@@ -143,15 +143,16 @@ object SkinMask {
         return convexHull(oval + oval.map { it + shift })
     }
 
-    private fun enlarge(poly: List<Vec2>): List<Vec2> {
+    /** Phóng đa giác quanh trung bình các đỉnh. */
+    internal fun scaled(poly: List<Vec2>, k: Float): List<Vec2> {
         if (poly.isEmpty()) return poly
         val cx = poly.sumOf { it.x.toDouble() }.toFloat() / poly.size
         val cy = poly.sumOf { it.y.toDouble() }.toFloat() / poly.size
-        return poly.map { Vec2(cx + (it.x - cx) * ENLARGE, cy + (it.y - cy) * ENLARGE) }
+        return poly.map { Vec2(cx + (it.x - cx) * k, cy + (it.y - cy) * k) }
     }
 
     /** Andrew's monotone chain. */
-    private fun convexHull(points: List<Vec2>): List<Vec2> {
+    internal fun convexHull(points: List<Vec2>): List<Vec2> {
         val p = points.sortedWith(compareBy({ it.x }, { it.y }))
         if (p.size < 3) return p
         fun cross(o: Vec2, a: Vec2, b: Vec2) = (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
@@ -171,7 +172,7 @@ object SkinMask {
     }
 
     /** Even-odd scanline fill sampled at pixel centers (x+0.5, y+0.5). */
-    private fun fillPolygon(poly: List<Vec2>, w: Int, h: Int, set: (Int) -> Unit) {
+    internal fun fillPolygon(poly: List<Vec2>, w: Int, h: Int, set: (Int) -> Unit) {
         if (poly.size < 3) return
         val minY = max(0, floor(poly.minOf { it.y } - 0.5f).toInt())
         val maxY = min(h - 1, ceil(poly.maxOf { it.y } - 0.5f).toInt())

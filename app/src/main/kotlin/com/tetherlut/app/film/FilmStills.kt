@@ -8,7 +8,10 @@ import android.util.LruCache
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.logo.LogoPainter
 import com.tetherlut.app.render.RenderInput
+import com.tetherlut.app.beauty.SkinModels
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.beauty.CropRect
+import com.tetherlut.edit.beauty.LiveSkin
 import com.tetherlut.edit.film.FilmClip
 import com.tetherlut.edit.film.FilmPlacement
 import com.tetherlut.edit.film.FilmProject
@@ -64,10 +67,19 @@ class FilmStills(private val app: TetherApp, private val probe: FilmProbe) {
         out
     }
 
-    /** [placed] sau màu, LUT, hiệu ứng và logo; không dựng được thì trả chính nó. */
-    suspend fun paint(placed: Bitmap, params: EditParams, lut: CubeLut?, logo: Bitmap?): Bitmap = withContext(Dispatchers.Default) {
+    /** Mặt nạ da của khung [placed] do [place] trả về; [area] từ hàm [area]. Ném lỗi khi máy không chạy được bộ nhận dạng. */
+    suspend fun skin(models: SkinModels, placed: Bitmap, area: CropRect): LiveSkin? =
+        withContext(Dispatchers.Default) { FilmSkin.still(models, placed, area) }
+
+    /** Phần thật của clip trong khung [placed], ngoài đó là nền mờ. */
+    fun area(raw: Bitmap, placed: Bitmap, clip: FilmClip, p: FilmProject): CropRect =
+        FilmPlacement.place(raw.width, raw.height, placed.width, placed.height, p.fit, clip.focusX, clip.focusY).dst
+            .let { CropRect(it.x, it.y, it.w, it.h) }
+
+    /** [placed] sau làm đẹp, màu, LUT, hiệu ứng và logo; không dựng được thì trả chính nó. */
+    suspend fun paint(placed: Bitmap, params: EditParams, lut: CubeLut?, logo: Bitmap?, skin: LiveSkin? = null): Bitmap = withContext(Dispatchers.Default) {
         val out = try {
-            app.renderer().render(placed, RenderInput(params, lut, null))
+            app.renderer().render(placed, RenderInput(params, lut, skin?.plan(params)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

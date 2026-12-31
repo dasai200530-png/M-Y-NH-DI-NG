@@ -109,8 +109,8 @@ class BeautyPlan(
 }
 
 object BeautyPlanner {
-    private const val RHO_FACE = 0.015f
-    private const val RHO_NO_FACE = 0.004f
+    internal const val RHO_FACE = 0.015f
+    internal const val RHO_NO_FACE = 0.004f
     const val RHO_CLOTHES = 0.012f
     const val MAX_PUSH = 64
     const val MAX_RESTORES = 256

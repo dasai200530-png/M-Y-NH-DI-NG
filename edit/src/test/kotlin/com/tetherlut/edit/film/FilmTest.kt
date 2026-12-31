@@ -132,18 +132,18 @@ class FilmTest {
     }
 
     @Test
-    fun `combo anh dung cho video chi giu muc tinh tung diem anh`() {
+    fun `combo anh dung cho video giu mau va lam dep da, bo bop mat va muc can lam mo`() {
         val look = EditLayer(
             lutId = LutRef.Use("l1"),
             values = mapOf(
                 Adjust.EXPOSURE to 10f, Adjust.GRAIN to 20f, Adjust.CLARITY to 30f, Adjust.BLOOM to 5f,
-                Adjust.DEHAZE to 40f, Adjust.VIGNETTE to 15f,
+                Adjust.DEHAZE to 40f, Adjust.VIGNETTE to 15f, Adjust.SKIN_SMOOTH to 30f, Adjust.FACE_SLIM to 25f,
             ),
         )
         val p = FilmLook.params(look)
         assertEquals("l1", p.lutId)
-        assertEquals(setOf(Adjust.EXPOSURE, Adjust.GRAIN, Adjust.VIGNETTE), p.values.keys)
-        assertEquals(setOf(Adjust.CLARITY, Adjust.BLOOM, Adjust.DEHAZE), FilmLook.dropped(look).toSet())
+        assertEquals(setOf(Adjust.EXPOSURE, Adjust.GRAIN, Adjust.VIGNETTE, Adjust.SKIN_SMOOTH), p.values.keys)
+        assertEquals(setOf(Adjust.CLARITY, Adjust.BLOOM, Adjust.DEHAZE, Adjust.FACE_SLIM), FilmLook.dropped(look).toSet())
         assertTrue(FilmLook.note(look)!!.startsWith("Video không dùng được: "))
         assertNull(FilmLook.note(EditLayer(values = mapOf(Adjust.CLARITY to 0f, Adjust.DEHAZE to -20f))))
         assertEquals(-20f, FilmLook.params(EditLayer(values = mapOf(Adjust.DEHAZE to -20f)))[Adjust.DEHAZE], 0f)

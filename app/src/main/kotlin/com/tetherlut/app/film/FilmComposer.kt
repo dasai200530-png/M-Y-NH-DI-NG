@@ -36,14 +36,14 @@ object FilmComposer {
         )
         .build()
 
-    /** [paint] cho màu, khung và logo của từng clip. */
-    fun compose(p: FilmProject, track: FilmTrack?, paint: (FilmClip) -> FilmPaint): Composition {
+    /** [beauty] = null khi phim không làm đẹp. [paint] cho màu, khung và logo của từng clip. */
+    fun compose(p: FilmProject, track: FilmTrack?, beauty: FilmEffect.Beauty? = null, paint: (FilmClip) -> FilmPaint): Composition {
         val clips = p.clips.map { c ->
             val look = paint(c)
             val video = buildList<Effect> {
                 if (c.speed != 1f) add(SpeedChangeEffect(c.speed))
                 if (FilmRules.dropsFrames(c)) add(FrameDropEffect.createDefaultFrameDropEffect(FilmRules.FPS.toFloat()))
-                add(FilmEffect { look })
+                add(FilmEffect(beauty) { look })
             }
             val audio = if (c.audible && p.clipVolume != 1f) listOf(GainProcessor { p.clipVolume }) else emptyList()
             EditedMediaItem.Builder(mediaItem(c)).setRemoveAudio(!c.audible).setEffects(Effects(audio, video)).build()

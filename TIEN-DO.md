@@ -144,8 +144,15 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Nhạc: bài có sẵn hoặc tệp của bạn, chỉnh độ to nhạc và tiếng clip; nhạc ngắn thì tự phát lại, cuối phim nhỏ dần.
   - Khung 9:16, 4:5, 1:1, 16:9; "Đầy khung" (kéo để giữ người trong hình) hoặc "Nền mờ"; in logo.
   - Xuất MP4 H.264, cạnh ngắn 1080, 30 hình/giây, 12 Mbps. Xong thì gửi khách bằng QR như video từ ảnh.
-  - Giới hạn: tối đa 60 đoạn và 5 phút; làm đẹp, xóa phông, bloom, rõ nét không áp cho video; clip HDR không phát thử được; app chỉ nhớ đường dẫn clip, xóa clip gốc hoặc rút thẻ thì không tạo được nữa.
+  - Giới hạn: tối đa 60 đoạn và 5 phút; thon mặt, thon dáng, xóa phông, bloom, rõ nét không áp cho video; clip HDR không phát thử được; app chỉ nhớ đường dẫn clip, xóa clip gốc hoặc rút thẻ thì không tạo được nữa.
   - Đã chạy thử phần tiếng bằng Media3 thật và phần hình (shader) bằng WebGL. Giải mã, mã hóa video trên điện thoại thật thì chưa.
+
+- **Làm đẹp cho video** (31/12/2026):
+  - Phim từ clip → Chỉnh → Làm đẹp: Mịn da, Đều màu, Trắng da, Trắng răng, Sáng mắt. Cùng thang số và cùng shader với ảnh, combo của ảnh dùng được luôn (thon mặt, thon dáng trong combo thì bỏ qua và có ghi rõ).
+  - Mặt được đo ở từng khung hình; vùng da tách vài khung một lần, viền lấy theo màu của từng khung nên bám người đang chuyển động. Mắt, mày, môi, tóc, nền không bị làm mịn. Đổi cảnh thì đo lại từ đầu.
+  - Hình đứng: dừng tay khoảng nửa giây thì hiện bản đã làm đẹp. Phát thử: mặt nạ đo trên luồng riêng nên có thể trễ hơn hình một chút. Video tạo ra thì khung nào cũng đo xong mới vẽ.
+  - Giới hạn: áp cho mọi người trong khung; tạo video lâu hơn hẳn (chưa đo trên điện thoại); mặt rất nhỏ hoặc nghiêng hẳn thì chỉ mịn theo vùng da, không có trắng răng, sáng mắt; vật màu giống da nằm sát người có thể bị dính.
+  - Đã kiểm: mặt nạ trên chuỗi khung giả lập, shader bằng WebGL với hình vẽ. Chưa chạy trên điện thoại thật.
 
 ## Thanh dưới mở đâu
 
@@ -161,9 +168,7 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-Đã xong Đợt 1 đến 7. Còn chờ thử trên điện thoại và máy ảnh thật (mục Cách thử bên dưới). Để dành, chưa làm:
-
-- Làm đẹp cho video (mịn da, sáng da).
+Đã xong Đợt 1 đến 7. Còn chờ thử trên điện thoại và máy ảnh thật (mục Cách thử bên dưới). Chưa có việc nào khác để dành.
 
 ## Lấy APK
 
@@ -173,6 +178,13 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
 
 ## Cách thử
+
+### Làm đẹp cho video
+- [ ] Clip có người nói, quay đầu, đưa tay lên mặt. Chỉnh → Làm đẹp → Mịn da 40, tạo video: da có nhấp nháy không, viền tóc và tay có quầng không, vân da còn không.
+- [ ] Cùng clip, tạo một lần tắt và một lần bật làm đẹp: ghi lại độ dài clip và thời gian tạo của từng lần.
+- [ ] Phát thử lúc bật làm đẹp: hình có khựng không, máy có nóng không.
+- [ ] Clip cảnh không có người: ghi "Khung này không thấy da hay mặt người", hình không đổi.
+- [ ] Kéo Mịn da lên 100: ghi lại mức nào bắt đầu thấy giả.
 
 ### Phim từ clip (Đợt 7)
 - [ ] Thêm 3 clip từ Thư viện, trong đó có một clip của máy ảnh (XAVC S) chép qua đầu đọc thẻ: hiện đủ hình nhỏ và độ dài.

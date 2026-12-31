@@ -27,11 +27,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.beauty.SkinModels
 import com.tetherlut.app.film.FilmProbe
 import com.tetherlut.app.ui.theme.TetherTheme
 import com.tetherlut.app.video.VideoState
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.beauty.FaceBox
+import com.tetherlut.edit.beauty.FaceData
+import com.tetherlut.edit.beauty.SkinProb
 import com.tetherlut.edit.film.FilmClip
 import com.tetherlut.edit.film.FilmFit
 import com.tetherlut.edit.film.FilmFrame
@@ -111,10 +115,26 @@ class FilmScreenTest {
         }
     }
 
+    /** Bộ nhận dạng giả: không thấy mặt; [person] thì coi cả khung là da. */
+    private class FakeModels(private val person: Boolean) : SkinModels {
+        @Volatile var asked = 0
+        override fun warm() = Unit
+        override fun boxes(frame: Bitmap) = emptyList<FaceBox>()
+        override fun face(frame: Bitmap, near: FaceBox): FaceData? = null
+        override fun skin(square: Bitmap): SkinProb {
+            asked++
+            return SkinProb(256, 256, FloatArray(256 * 256) { if (person) 1f else 0f })
+        }
+
+        override fun release() = Unit
+    }
+
+    private var models = FakeModels(person = false)
+
     private fun open(start: FilmProject?, wait: Boolean = true): FilmViewModel {
         sessionId = runBlocking { app.repository.create("Đà Lạt").id }
         if (start != null) FilmStore(app.store.sessionDir(sessionId)).save(start)
-        val vm = FilmViewModel(app, SavedStateHandle(mapOf("sessionId" to sessionId)), FakeProbe(app))
+        val vm = FilmViewModel(app, SavedStateHandle(mapOf("sessionId" to sessionId)), FakeProbe(app), models)
         compose.setContent {
             root = LocalView.current
             TetherTheme(false) { FilmScreen(app, onBack = {}, onOpenLuts = {}, onOpenQr = { _, id -> qr = id }, vm = vm) }
@@ -244,7 +264,7 @@ class FilmScreenTest {
 
     @Test
     fun `mau, chinh, combo cua anh dung lai cho phim`() {
-        app.recipes.save(Recipe("Da đẹp", EditLayer(values = mapOf(Adjust.EXPOSURE to 12f, Adjust.SKIN_SMOOTH to 40f))))
+        app.recipes.save(Recipe("Da đẹp", EditLayer(values = mapOf(Adjust.EXPOSURE to 12f, Adjust.SKIN_SMOOTH to 40f, Adjust.FACE_SLIM to 30f))))
         val vm = open(film(1, 2))
         tab("Màu")
         compose.onNodeWithText("Mặc định").assertDoesNotExist()
@@ -269,9 +289,49 @@ class FilmScreenTest {
         compose.waitUntilAtLeastOneExists(hasText("Da đẹp"), 5_000)
         compose.onNodeWithText("Da đẹp").performClick()
         assertEquals(12f, vm.params.value[Adjust.EXPOSURE])
-        assertEquals(0f, vm.params.value[Adjust.SKIN_SMOOTH]) // làm đẹp không áp cho video
-        compose.onNode(hasText("Video không dùng được", substring = true)).assertExists()
+        assertEquals(40f, vm.params.value[Adjust.SKIN_SMOOTH])
+        assertEquals(0f, vm.params.value[Adjust.FACE_SLIM]) // bóp mặt không áp cho video
+        compose.onNode(hasText("Video không dùng được: Thon mặt", substring = true)).assertExists()
         shot("phim-combo")
+    }
+
+    @Test
+    fun `lam dep - chi do khung dang dung, noi ro khi khung khong co nguoi`() {
+        val vm = open(film(1, 2))
+        assertEquals("chưa bật thì không chạy bộ nhận dạng", 0, models.asked)
+        tab("Chỉnh")
+        tab("Làm đẹp")
+        compose.onNode(hasText("chỉ có cho ảnh", substring = true)).assertExists()
+        shot("phim-lam-dep")
+        act { vm.drag(Adjust.SKIN_SMOOTH, 45f) }
+        act { vm.commitDrag() }
+        until { vm.noSkin.value }
+        compose.onNode(hasText("không thấy da hay mặt người", substring = true)).assertExists()
+        val once = models.asked
+        // Kéo thêm thì dùng lại kết quả đã đo của khung này.
+        act { vm.drag(Adjust.SKIN_WHITEN, 20f) }
+        act { vm.commitDrag() }
+        val end = System.nanoTime() + 600_000_000L
+        until { System.nanoTime() > end }
+        assertEquals(once, models.asked)
+        act { vm.seek(1000) }
+        until { models.asked > once && vm.noSkin.value }
+        shot("phim-lam-dep-khong-nguoi")
+        compose.waitUntil(5_000) { disk().look.values[Adjust.SKIN_SMOOTH] == 45f }
+    }
+
+    @Test
+    fun `lam dep - khung co nguoi thi nhac tao video lau hon`() {
+        models = FakeModels(person = true)
+        val vm = open(film(1))
+        tab("Chỉnh")
+        tab("Làm đẹp")
+        act { vm.drag(Adjust.SKIN_SMOOTH, 45f) }
+        act { vm.commitDrag() }
+        until { models.asked > 0 }
+        compose.waitForIdle()
+        assertFalse(vm.noSkin.value)
+        compose.onNode(hasText("Tạo video sẽ lâu hơn", substring = true)).assertExists()
     }
 
     @Test

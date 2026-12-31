@@ -17,12 +17,15 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.beauty.MediaPipeSkinModels
+import com.tetherlut.app.beauty.SkinModels
 import com.tetherlut.app.media.ExportNaming
 import com.tetherlut.app.media.MediaStoreWriter
 import com.tetherlut.app.video.VideoCodecSupport
 import com.tetherlut.app.video.VideoError
 import com.tetherlut.app.video.VideoProgress
 import com.tetherlut.app.video.VideoState
+import com.tetherlut.edit.beauty.LiveSkin
 import com.tetherlut.edit.film.FilmLook
 import com.tetherlut.edit.film.FilmMusic
 import com.tetherlut.edit.film.FilmProject
@@ -71,11 +74,19 @@ class FilmJob(private val app: TetherApp) {
             withContext(Dispatchers.IO) { app.withLuts { it.get(id) } } ?: throw VideoError("LUT đang chọn đã bị xóa, chọn LUT khác")
         }
         val logo = if (p.withLogo) FilmLogo.layer(app, p.frame.w, p.frame.h) else null
-        val composition = FilmComposer.compose(p, track) { c ->
-            FilmPaint(p.frame.w, p.frame.h, params, lut, p.fit, c.focusX, c.focusY, logo)
-        }
         val out = File(jobDir, "film.mp4")
-        export(composition, out) { progress(VideoProgress.Encoding(it, wholeJob = true)) }
+        val models = if (LiveSkin.wanted(params)) MediaPipeSkinModels(app, app::log) else null
+        try {
+            // Nạp trước khi mã hóa: lỗi thì báo ngay, và khung đầu của clip không phải chờ.
+            models?.let { warm(it) }
+            val beauty = models?.let { FilmEffect.Beauty(it, live = false, log = app::log) }
+            val composition = FilmComposer.compose(p, track, beauty) { c ->
+                FilmPaint(p.frame.w, p.frame.h, params, lut, p.fit, c.focusX, c.focusY, logo, c.id)
+            }
+            export(composition, out) { progress(VideoProgress.Encoding(it, wholeJob = true)) }
+        } finally {
+            if (models != null) withContext(NonCancellable + Dispatchers.Default) { models.release() }
+        }
         app.log("Phim: đã mã hóa ${out.length() / 1_000_000} MB")
 
         // Từ đây không hủy giữa chừng: tránh mục lưu dở trong thư viện / Buổi.
@@ -104,6 +115,15 @@ class FilmJob(private val app: TetherApp) {
             app.repository.update(sessionId) { SessionOps.addVideo(it, clip) }
             app.log("Phim: đã lưu")
             VideoState.Done(sessionId, clip, 0)
+        }
+    }
+
+    private suspend fun warm(models: SkinModels) = withContext(Dispatchers.Default) {
+        try {
+            models.warm()
+        } catch (e: Throwable) {
+            app.log("Phim: không nạp được bộ nhận dạng da: ${e.javaClass.simpleName}")
+            throw VideoError(FilmErrors.BEAUTY)
         }
     }
 
@@ -168,6 +188,7 @@ class FilmJob(private val app: TetherApp) {
     @OptIn(UnstableApi::class)
     private fun problem(e: ExportException): String {
         app.log("Phim: Media3 lỗi ${e.errorCodeName} (${e.cause?.javaClass?.simpleName})")
+        if (generateSequence<Throwable>(e) { it.cause }.any { it is SkinFailure }) return FilmErrors.BEAUTY
         return FilmErrors.messageVi(e.errorCode)
     }
 

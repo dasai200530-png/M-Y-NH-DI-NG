@@ -44,7 +44,7 @@ class FilmPlayer(private val context: Context, private val log: (String) -> Unit
     }
 
     /** [paint] được hỏi ở mỗi khung hình nên đổi màu lúc đang phát thấy ngay. [alone] = không có nhạc phát cùng. */
-    fun start(p: FilmProject, from: FilmSpot, alone: Boolean, paint: () -> FilmPaint, events: Events) {
+    fun start(p: FilmProject, from: FilmSpot, alone: Boolean, beauty: FilmEffect.Beauty?, paint: () -> FilmPaint, events: Events) {
         stop()
         film = p
         val player = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true)).build()
@@ -79,7 +79,7 @@ class FilmPlayer(private val context: Context, private val log: (String) -> Unit
                 if (exo === player) block()
             }
         })
-        player.setVideoEffects(listOf(FilmEffect(paint)))
+        player.setVideoEffects(listOf(FilmEffect(beauty, paint)))
         player.setMediaItems(p.clips.map(FilmComposer::mediaItem), from.index, from.sourceMs - p.clips[from.index].inMs)
         apply(player, p.clips[from.index])
         player.setVideoTextureView(view)

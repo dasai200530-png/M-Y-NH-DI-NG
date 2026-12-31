@@ -11,7 +11,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.beauty.MediaPipeSkinModels
+import com.tetherlut.app.beauty.SkinModels
 import com.tetherlut.edit.drive.DriveError
+import com.tetherlut.app.film.FilmEffect
 import com.tetherlut.app.film.FilmErrors
 import com.tetherlut.app.film.FilmLogo
 import com.tetherlut.app.film.FilmPaint
@@ -36,6 +39,8 @@ import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.LutRef
+import com.tetherlut.edit.beauty.CropRect
+import com.tetherlut.edit.beauty.LiveSkin
 import com.tetherlut.edit.film.FilmClip
 import com.tetherlut.edit.film.FilmFit
 import com.tetherlut.edit.film.FilmFrame
@@ -91,6 +96,8 @@ class FilmViewModel(
     savedState: SavedStateHandle,
     /** Test thay bằng nguồn hình giả; null = đọc tệp thật. */
     source: FilmProbe?,
+    /** Test thay bằng bộ nhận dạng giả; null = MediaPipe. */
+    models: SkinModels? = null,
 ) : AndroidViewModel(application), EditSliders {
     /** Hàm tạo mà `viewModel()` của Android tìm. */
     constructor(application: Application, savedState: SavedStateHandle) : this(application, savedState, null)
@@ -101,6 +108,7 @@ class FilmViewModel(
     private val store = FilmStore(app.store.sessionDir(sessionId))
     private val probe = source ?: FilmProbe(app, app::log)
     private val stills = FilmStills(app, probe)
+    private val models = models ?: MediaPipeSkinModels(app, app::log)
 
     // --- Phim và hoàn tác ---
 
@@ -542,15 +550,52 @@ class FilmViewModel(
             if (key == last) return@collect
             last = key
             val full = stills.place(raw, c, p)
+            placedArea = stills.area(raw, full, c, p)
             val k = SMALL_EDGE.toFloat() / maxOf(full.width, full.height)
             val small = Bitmap.createScaledBitmap(full, (full.width * k).toInt(), (full.height * k).toInt(), true)
             _placed.value = PreviewImage(key.joinToString("|"), full, small)
         }
     }
 
+    // --- Làm đẹp trên hình đứng ---
+
+    private var placedArea = CropRect(0, 0, 1, 1)
+
+    /** Mặt nạ da của khung đang xem: khóa của khung và kết quả. */
+    private val _skin = MutableStateFlow<Pair<String, LiveSkin?>?>(null)
+
+    /** Đang bật làm đẹp mà khung đang xem không có da hay mặt người nào. */
+    val noSkin: StateFlow<Boolean> = combine(_skin, _placed) { s, img ->
+        img != null && s?.first == img.photoId && s.second?.masks?.skin?.all { it.toInt() == 0 } == true
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Dừng ở một khung thì mới đo da của khung đó; lúc đang kéo hình lên ngay, chưa làm đẹp. */
+    private suspend fun findSkin() {
+        combine(_placed, params) { img, prm -> img?.takeIf { LiveSkin.wanted(prm) } }
+            .distinctUntilChanged { a, b -> a?.photoId == b?.photoId }
+            .collectLatest { img ->
+                if (img == null || _skin.value?.first == img.photoId) return@collectLatest
+                val area = placedArea
+                delay(SKIN_SETTLE_MS)
+                val found = try {
+                    stills.skin(models, img.full, area)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    app.log("Phim: không đo được da: ${(e.cause ?: e).javaClass.simpleName}")
+                    _messages.tryEmit(FilmErrors.BEAUTY)
+                    null
+                }
+                _skin.value = img.photoId to found
+            }
+    }
+
     private suspend fun paintStills() {
-        combine(_placed, params, lut, _comparing, combine(film.map { it.withLogo }, app.logoRevision) { on, rev -> on to rev }) { img, prm, l, raw, logo ->
-            Look(img, prm, l, raw, logo.first)
+        combine(
+            _placed, combine(params, _skin, ::Pair), lut, _comparing,
+            combine(film.map { it.withLogo }, app.logoRevision) { on, rev -> on to rev },
+        ) { img, (prm, skin), l, raw, logo ->
+            Look(img, prm, l, raw, logo.first, skin?.takeIf { it.first == img?.photoId }?.second)
         }.conflate().collect { k ->
             val img = k.image
             _still.value = when {
@@ -558,12 +603,19 @@ class FilmViewModel(
                 k.raw -> img.full
                 // LUT vừa đổi mà chưa nạp xong: chờ, đừng nháy sang hình không LUT.
                 k.params.lutId != k.lut?.first -> return@collect
-                else -> stills.paint(img.full, k.params, k.lut?.second, if (k.logo) FilmLogo.file(app) else null)
+                else -> stills.paint(img.full, k.params, k.lut?.second, if (k.logo) FilmLogo.file(app) else null, k.skin)
             }
         }
     }
 
-    private class Look(val image: PreviewImage?, val params: EditParams, val lut: Pair<String, CubeLut?>?, val raw: Boolean, val logo: Boolean)
+    private class Look(
+        val image: PreviewImage?,
+        val params: EditParams,
+        val lut: Pair<String, CubeLut?>?,
+        val raw: Boolean,
+        val logo: Boolean,
+        val skin: LiveSkin?,
+    )
 
     // --- Phát thử ---
 
@@ -607,7 +659,8 @@ class FilmViewModel(
             }
         }
         val start = live ?: return stopPlaying()
-        player.start(p, from, alone = p.music == null, paint = { live ?: start }, events = events)
+        val beauty = FilmEffect.Beauty(models, live = true, log = app::log) { _messages.tryEmit("Phát thử không làm đẹp được trên máy này") }
+        player.start(p, from, alone = p.music == null, beauty = beauty, paint = { live ?: start }, events = events)
         ticker = viewModelScope.launch(safe) {
             launch { playMusic(p) }
             while (true) {
@@ -671,7 +724,7 @@ class FilmViewModel(
         val l = lut.value?.takeIf { it.first == prm.lutId }?.second
         if (prm.lutId != null && l == null && live != null && !lutMissing.value) return // LUT đang nạp, giữ màu cũ
         val (w, h) = FilmStills.size(p, PLAY_EDGE)
-        live = FilmPaint(w, h, prm, l, p.fit, c.focusX, c.focusY, liveLogo.takeIf { p.withLogo })
+        live = FilmPaint(w, h, prm, l, p.fit, c.focusX, c.focusY, liveLogo.takeIf { p.withLogo }, c.id)
     }
 
     // --- Tạo video ---
@@ -696,6 +749,7 @@ class FilmViewModel(
         commitNow(edits.flush())
         val p = _project.value
         if (problem(p, state.value, VideoSelfCheck.active.value) != null) return false
+        freeModels() // nhường bộ nhớ cho việc dựng
         return app.video.startWork(VideoProgress.Encoding(0f, wholeJob = true)) { dir, progress -> app.film.run(sessionId, p, dir, progress) }
     }
 
@@ -740,6 +794,7 @@ class FilmViewModel(
         refreshCombos()
         viewModelScope.launch(safe) { trackHead() }
         viewModelScope.launch(safe) { placeShots() }
+        viewModelScope.launch(safe) { findSkin() }
         viewModelScope.launch(safe) { paintStills() }
         viewModelScope.launch(safe) {
             combine(film.map { FilmStills.size(it, PLAY_EDGE) }.distinctUntilChanged(), app.logoRevision) { size, _ -> size }.collectLatest { (w, h) ->
@@ -754,12 +809,20 @@ class FilmViewModel(
         commitNow(edits.flush())
         quiet()
         writes.close()
+        freeModels()
+    }
+
+    private fun freeModels() {
+        app.scope.launch(Dispatchers.Default + safe) { models.release() }
     }
 
     private companion object {
         const val MAX_UNDO = 30
         const val TAP_DELAY_MS = 350L
         const val SETTLE_MS = 120L
+
+        /** Dài hơn lúc giải mã khung chính xác, để không đo da hai lần cho một chỗ dừng. */
+        const val SKIN_SETTLE_MS = 350L
         const val LAST_FRAME_MS = 40L
         const val TICK_MS = 80L
         const val LISTEN_MS = 20_000

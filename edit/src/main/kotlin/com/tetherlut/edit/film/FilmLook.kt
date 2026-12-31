@@ -3,19 +3,21 @@ package com.tetherlut.edit.film
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.beauty.LiveSkin
 import com.tetherlut.edit.resolve
 
 /**
- * Màu của phim từ một bộ chỉnh ảnh (combo). Video chỉ dùng được các mục tính riêng từng điểm ảnh: LUT, chỉnh màu, HSL và
- * hiệu ứng không cần bản làm mờ. Làm đẹp, xóa phông, ánh sáng lan, viền sáng, rõ nét và khử mờ cần phân tích từng khung
- * hình nên bị bỏ qua ([dropped] cho biết để nói với người dùng).
+ * Màu của phim từ một bộ chỉnh ảnh (combo). Video dùng được LUT, chỉnh màu, HSL, hiệu ứng tính riêng từng điểm
+ * ảnh và phần làm đẹp da, răng, mắt ([LiveSkin]). Bóp mặt và dáng bị bỏ qua vì sai một chút giữa hai khung là nền rung theo;
+ * xóa phông, ánh sáng lan, viền sáng, rõ nét và khử mờ cần bản làm mờ của từng khung nên cũng bị bỏ qua ([dropped] cho biết để nói với người dùng).
  */
 object FilmLook {
     private val NEEDS_BLUR = setOf(Adjust.BG_BLUR, Adjust.BLOOM, Adjust.HALATION, Adjust.CLARITY)
-    private val usable: Set<Adjust> = (Adjust.color + Adjust.effects).toSet() - NEEDS_BLUR
+    private val usable: Set<Adjust> = (Adjust.color + Adjust.effects + LiveSkin.ADJUSTS).toSet() - NEEDS_BLUR
 
     /** Thanh chỉnh màu và hiệu ứng dùng được cho video, theo thứ tự hiện trên màn hình (HSL tách riêng). */
     val basic: List<Adjust> = Adjust.basicColor.filter { it in usable && it != Adjust.LUT_STRENGTH }
+    val beauty: List<Adjust> = LiveSkin.ADJUSTS
     val effects: List<Adjust> = Adjust.effects.filter { it in usable }
 
     private fun works(a: Adjust, v: Float) = a in usable && !(a == Adjust.DEHAZE && v > 0f)
