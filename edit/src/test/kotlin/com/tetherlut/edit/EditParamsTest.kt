@@ -1,0 +1,82 @@
+package com.tetherlut.edit
+
+import kotlinx.serialization.encodeToString
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class EditParamsTest {
+    @Test
+    fun resolveWithNoLayersIsDefault() {
+        val p = resolve()
+        assertEquals(EditParams.DEFAULT, p)
+        assertNull(p.lutId)
+        Adjust.entries.forEach { assertEquals(it.default, p[it]) }
+    }
+
+    @Test
+    fun laterLayersOverrideEarlierPerItem() {
+        val recipe = EditLayer().with(Adjust.EXPOSURE, 20f).withLut(LutRef.Use("a"))
+        val scene = EditLayer().with(Adjust.EXPOSURE, -10f)
+        val photo = EditLayer().with(Adjust.CONTRAST, 5f)
+        val p = resolve(recipe, scene, photo)
+        assertEquals(-10f, p[Adjust.EXPOSURE])
+        assertEquals(5f, p[Adjust.CONTRAST])
+        assertEquals("a", p.lutId)
+    }
+
+    @Test
+    fun explicitNoneLutOverridesInheritedLut() {
+        val scene = EditLayer().withLut(LutRef.Use("a"))
+        val photo = EditLayer().withLut(LutRef.None)
+        assertNull(resolve(scene, photo).lutId)
+        assertEquals("a", resolve(scene, EditLayer()).lutId)
+    }
+
+    @Test
+    fun withClampsToRange() {
+        assertEquals(100f, EditLayer().with(Adjust.EXPOSURE, 250f).values[Adjust.EXPOSURE])
+        assertEquals(0f, EditLayer().with(Adjust.SHARPNESS, -5f).values[Adjust.SHARPNESS])
+    }
+
+    @Test
+    fun withoutRestoresInheritance() {
+        val scene = EditLayer().with(Adjust.EXPOSURE, 30f)
+        val photo = EditLayer().with(Adjust.EXPOSURE, 10f)
+        assertEquals(10f, resolve(scene, photo)[Adjust.EXPOSURE])
+        assertEquals(30f, resolve(scene, photo.without(Adjust.EXPOSURE))[Adjust.EXPOSURE])
+        assertTrue(photo.without(Adjust.EXPOSURE).isEmpty)
+    }
+
+    @Test
+    fun jsonRoundTrip() {
+        val layer = EditLayer()
+            .with(Adjust.EXPOSURE, 12.5f)
+            .withLut(LutRef.Use("x"))
+        assertEquals(layer, EditJson.decodeFromString<EditLayer>(EditJson.encodeToString(layer)))
+        val none = EditLayer().withLut(LutRef.None)
+        assertEquals(none, EditJson.decodeFromString<EditLayer>(EditJson.encodeToString(none)))
+    }
+
+    @Test
+    fun lutRefUsesStableJsonDiscriminators() {
+        val json = EditJson.encodeToString(EditLayer().withLut(LutRef.Use("x")))
+        assertTrue(json.contains("\"type\":\"use\""), json)
+        val none = EditJson.encodeToString(EditLayer().withLut(LutRef.None))
+        assertTrue(none.contains("\"type\":\"none\""), none)
+    }
+
+    @Test
+    fun withIgnoresNaN() {
+        val layer = EditLayer().with(Adjust.EXPOSURE, 10f)
+        assertEquals(layer, layer.with(Adjust.EXPOSURE, Float.NaN))
+        assertEquals(EditLayer(), EditLayer().with(Adjust.CONTRAST, Float.NaN))
+    }
+
+    @Test
+    fun jsonIgnoresUnknownKeys() {
+        val layer = EditJson.decodeFromString<EditLayer>("""{"values":{},"future":1}""")
+        assertTrue(layer.isEmpty)
+    }
+}
