@@ -1,6 +1,7 @@
 package com.tetherlut.edit.session
 
 import com.tetherlut.edit.Adjust
+import com.tetherlut.edit.EditJson
 import com.tetherlut.edit.EditLayer
 import com.tetherlut.edit.LutRef
 import com.tetherlut.edit.PatchRef
@@ -246,5 +247,41 @@ class SessionOpsTest {
         assertNull(s.photos.getValue("d").layer.lutId)
         assertTrue(s.photos.getValue("d").history.states.none { it.lutId == LutRef.Use("a") })
         assertEquals(LutRef.Use("other"), s.photos.getValue("e").layer.lutId)
+    }
+
+    @Test
+    fun removePhotosEmptiesCollageSlots() {
+        val c = Collage(
+            id = "c1", templateId = "grid-4", createdAtMs = 0L,
+            slots = mapOf(0 to CollageSlot("a"), 1 to CollageSlot("b"), 2 to CollageSlot("a", zoom = 2f)),
+        )
+        val s = SessionOps.removePhotos(SessionOps.addCollage(base(), c), setOf("a"))
+        assertEquals(setOf(1), s.collages.single().slots.keys)
+        assertEquals("b", s.collages.single().slots.getValue(1).photoId)
+    }
+
+    @Test
+    fun collageAddUpdateRemove() {
+        val c = Collage(id = "c1", templateId = "grid-4", createdAtMs = 5L)
+        var s = SessionOps.addCollage(base(), c)
+        s = SessionOps.updateCollage(s, "c1") { it.copy(texts = mapOf("date" to "x")) }
+        assertEquals(mapOf("date" to "x"), s.collages.single().texts)
+        s = SessionOps.removeCollage(s, "c1")
+        assertTrue(s.collages.isEmpty())
+    }
+
+    @Test
+    fun collageSurvivesJsonRoundTrip() {
+        val c = Collage("c1", "booth-3", mapOf(2 to CollageSlot("a", 1.5f, 0.2f, -0.3f)), mapOf("t" to "Hi"), 9L)
+        val s = SessionOps.addCollage(Session(id = "x", name = "x", createdAtMs = 0L), c)
+        val back = EditJson.decodeFromString(Session.serializer(), EditJson.encodeToString(Session.serializer(), s))
+        assertEquals(s, back)
+    }
+
+    @Test
+    fun plan4SessionJsonStillDecodes() {
+        val json = """{"id":"x","name":"Buổi","createdAtMs":1,"scenes":[],"photos":{}}"""
+        val s = EditJson.decodeFromString(Session.serializer(), json)
+        assertTrue(s.collages.isEmpty())
     }
 }

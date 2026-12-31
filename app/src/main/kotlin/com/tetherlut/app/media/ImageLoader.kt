@@ -24,6 +24,23 @@ object ImageLoader {
         return decode(file, sample, true, mutable) to sample
     }
 
+    /** Cỡ ảnh gốc sau khi xoay theo EXIF (chỉ đọc đầu tệp, không giải mã); null nếu không đọc được. */
+    fun orientedSize(file: File): Pair<Int, Int>? {
+        val (w, h) = try {
+            bounds(file)
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+        val orientation = try {
+            ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } catch (e: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        val swap = orientation == ExifInterface.ORIENTATION_ROTATE_90 || orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+            orientation == ExifInterface.ORIENTATION_TRANSPOSE || orientation == ExifInterface.ORIENTATION_TRANSVERSE
+        return if (swap) h to w else w to h
+    }
+
     private fun bounds(file: File): Pair<Int, Int> {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, o)

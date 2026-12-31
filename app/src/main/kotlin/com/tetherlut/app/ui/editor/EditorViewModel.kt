@@ -16,6 +16,7 @@ import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.beauty.PatchLayers
 import com.tetherlut.app.media.ImageLoader
+import com.tetherlut.app.media.PhotoRenderer
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.BeautyScope
@@ -31,9 +32,12 @@ import com.tetherlut.edit.beauty.BeautyPlanner
 import com.tetherlut.edit.beauty.BodyWarpPlanner
 import com.tetherlut.edit.beauty.sortedLeftToRight
 import com.tetherlut.edit.beauty.CategoryMask
+import com.tetherlut.edit.beauty.PersonMask
 import com.tetherlut.edit.beauty.PhotoAnalysis
 import com.tetherlut.edit.beauty.SkinMask
 import com.tetherlut.edit.beauty.SkinMasks
+import com.tetherlut.edit.effects.EffectPreset
+import com.tetherlut.edit.effects.EffectPresets
 import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.lut.LutGroup
@@ -308,8 +312,17 @@ private data class PreviewKey(val photoId: String, val file: String, val patches
 /**
  * Thông số đưa vào PreviewRenderer kèm LUT đã nạp (null = không LUT hoặc LUT đã bị xóa) và kế hoạch làm đẹp.
  * [beauty] giữ nguyên đối tượng khi chỉ đổi màu, nên PreviewRenderer không chạy lại lượt làm đẹp.
+ * [person] = mặt nạ người cho Xóa phông (chỉ khi `BG_BLUR ≠ 0` và phân tích xong; cùng đối tượng cho tới khi phân tích
+ * hoặc kế hoạch đổi, nên PreviewRenderer không dựng lại bản nhỏ); [analysisFailed] = phân tích ảnh này lỗi.
  */
-data class PreviewState(val params: EditParams, val lut: CubeLut?, val beauty: BeautyFor? = null)
+data class PreviewState(
+    val params: EditParams,
+    val lut: CubeLut?,
+    val beauty: BeautyFor? = null,
+    val person: PersonMask? = null,
+    val analysisFailed: Boolean = false,
+    val analysisDone: Boolean = false,
+)
 
 /**
  * Đầu vào của kế hoạch làm đẹp: chỉ phần làm đẹp của thông số hiệu lực ([params]: giá trị làm đẹp, theo mặt, theo
@@ -460,9 +473,40 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
         .flowOn(Dispatchers.IO)
 
     /** Chỉ phát khi LUT của thông số đã nạp xong (giữ khung cũ thay vì nháy ảnh không LUT). */
-    val previewState: StateFlow<PreviewState?> = combine(params.filterNotNull(), loadedLut, beautyFor) { p, (id, lut), b ->
-        if (p.lutId == id) PreviewState(p, lut, b) else null
+    val previewState: StateFlow<PreviewState?> = combine(params.filterNotNull(), loadedLut, beautyFor, faceScan) { p, (id, lut), b, scan ->
+        if (p.lutId != id) return@combine null
+        val mine = scan?.takeIf { it.photoId == b.photoId }
+        val person = if (p[Adjust.BG_BLUR] != 0f) mine?.result?.let { (a, m) -> personFor(a, m, b.plan) } else null
+        PreviewState(p, lut, b, person, analysisFailed = mine?.status == AnalysisStatus.FAILED, analysisDone = mine?.result != null)
     }.filterNotNull().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * Có người trong ảnh để xóa phông: null = chưa biết (phân tích chưa xong, hoặc Xóa phông đang 0); false = phân tích
+     * xong mà không có người, hoặc phân tích lỗi (Xóa phông bị bỏ qua, màn hình hiện gợi ý).
+     */
+    val bgBlurHasPerson: StateFlow<Boolean?> = previewState
+        .map { st ->
+            when {
+                st == null || st.params[Adjust.BG_BLUR] == 0f -> null
+                st.person != null -> true
+                st.analysisFailed || st.analysisDone -> false
+                else -> null
+            }
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    @Volatile private var personCache: Triple<Pair<PhotoAnalysis, CategoryMask>, Any?, PersonMask?>? = null
+
+    /**
+     * Mặt nạ người của (phân tích, kế hoạch), dùng lại cùng một đối tượng khi chúng không đổi: PreviewRenderer so
+     * sánh theo đối tượng nên không dựng lại bản nhỏ vô ích. Chỉ khác khi kế hoạch có mặt nạ da khác.
+     */
+    private fun personFor(analysis: PhotoAnalysis, mask: CategoryMask, plan: BeautyPlan?): PersonMask? {
+        val source: Any? = plan?.masks
+        personCache?.let { (k, src, built) -> if (k.first === analysis && k.second === mask && src === source) return built }
+        return BeautyNeeds.personMask(plan, analysis, mask).also { personCache = Triple(analysis to mask, source, it) }
+    }
 
     /**
      * Câu gợi ý của Kéo chân ("Không đủ khoảng trống dưới chân để kéo") khi kế hoạch hiện tại bị chặn; null khi không.
@@ -570,6 +614,9 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
 
     /** `null` = "Theo bậc trên": bỏ LUT của bậc này. */
     fun setLut(ref: LutRef?) = edit("chọn LUT ${ref ?: "theo bậc trên"}") { it.withLut(ref) }
+
+    /** Chạm một nhóm hiệu ứng sẵn: một mục lịch sử ở bậc đang sửa (giữ Xóa phông, xem `EffectPresets.apply`). */
+    fun applyEffectPreset(preset: EffectPreset) = edit("nhóm hiệu ứng ${preset.nameVi}") { EffectPresets.apply(it, preset) }
 
     fun undo() = change("hoàn tác") { SessionOps.undo(it, _photoId.value) }
 
@@ -685,9 +732,11 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
                 val s = repo.observe(sessionId).value ?: throw IllegalStateException("Không còn buổi này")
                 val photo = s.photos[pid] ?: throw IllegalStateException("Không còn ảnh này")
                 val params = SessionOps.resolvedParams(s, pid)
-                // Có làm đẹp: cần kết quả phân tích (chưa có thì phân tích trước); lỗi → vẫn Lưu không làm đẹp.
-                val beauty = if (BeautyLogic.hasBeauty(params)) beautyForSave(pid, photo.file, params) else null
-                val result = app.exporter().save(s, photo, params, beauty?.second, beauty?.first)
+                // Có làm đẹp hoặc xóa phông: cần kết quả phân tích (chưa có thì phân tích trước); lỗi → vẫn Lưu, không
+                // làm đẹp / không xóa phông.
+                val analysis = if (BeautyNeeds.needAnalysis(params)) analysisForSave(s, photo, params) else null
+                val beauty = analysis?.plan
+                val result = app.exporter().save(s, photo, params, beauty, analysis?.key, analysis?.person)
                 repo.update(sessionId) { cur ->
                     val p = cur.photos[pid] ?: return@update cur
                     cur.copy(photos = cur.photos + (pid to p.copy(saved = result.saved)))
@@ -851,21 +900,13 @@ class EditorViewModel(application: Application, private val savedState: SavedSta
             .also { masksCache = Triple(analysis, mask, it) }
     }
 
-    /** (khóa phân tích, kế hoạch) để Lưu có làm đẹp; null khi phân tích hoặc dựng kế hoạch lỗi (đã log). */
-    private suspend fun beautyForSave(pid: String, file: String, params: EditParams): Pair<String, BeautyPlan>? {
-        savingDetectIds.update { it + pid }
+    /** Phân tích cho Lưu (logic ở [PhotoRenderer.analysisFor]); null khi phân tích hoặc dựng kế hoạch lỗi (đã log). */
+    private suspend fun analysisForSave(s: Session, photo: Photo, params: EditParams): PhotoRenderer.SaveAnalysis? {
+        savingDetectIds.update { it + photo.id }
         return try {
-            // R5: cùng quy tắc cần dáng người với màn sửa và ảnh thu nhỏ.
-            app.analysis.get(sessionId, pid, File(app.store.sessionDir(sessionId), file), BeautyNeeds.needBodies(params))?.let { (analysis, mask) ->
-                withContext(Dispatchers.Default) { analysis.key to BeautyPlanner.plan(analysis, mask, params) }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            app.log("Lưu ảnh $pid: không dựng được làm đẹp: $t")
-            null
+            app.photoRenderer.analysisFor(s, photo, params)
         } finally {
-            savingDetectIds.update { it - pid }
+            savingDetectIds.update { it - photo.id }
         }
     }
 

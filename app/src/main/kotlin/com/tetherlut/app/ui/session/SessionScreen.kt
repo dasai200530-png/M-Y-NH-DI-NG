@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,14 +64,15 @@ import com.tetherlut.app.ui.common.CameraStatusBar
 import com.tetherlut.app.ui.common.PhotoThumbnail
 import com.tetherlut.app.ui.sessions.NameDialog
 import com.tetherlut.app.ui.settings.shareFiles
+import com.tetherlut.edit.session.Collage
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Scene
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.session.SessionOps
 import kotlinx.coroutines.launch
 
-private val SAVED_GREEN = Color(0xFF2E7D32)
-private val UNSAVED_ORANGE = Color(0xFFEF6C00)
+internal val SAVED_GREEN = Color(0xFF2E7D32)
+internal val UNSAVED_ORANGE = Color(0xFFEF6C00)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,10 +80,14 @@ fun SessionScreen(
     app: TetherApp,
     onBack: () -> Unit,
     onEdit: (sessionId: String, photoId: String, target: EditTarget) -> Unit,
+    onPickTemplate: (sessionId: String) -> Unit,
+    onOpenCollage: (sessionId: String, collageId: String) -> Unit,
     vm: SessionViewModel = viewModel(),
 ) {
     val session by vm.session.collectAsState()
     val unsaved by vm.unsaved.collectAsState()
+    val collageKeys by vm.collageKeys.collectAsState()
+    var deletingCollage by remember { mutableStateOf<Collage?>(null) }
     val selected by vm.selectedPhotoId.collectAsState()
     val importing by vm.importing.collectAsState()
     val context = LocalContext.current
@@ -146,13 +152,20 @@ fun SessionScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             CameraStatusBar(app.camera)
             val s = session ?: return@Column
-            RecipeRow(
-                vm = vm,
-                session = s,
-                onSaveCurrent = { namingRecipe = true },
-                onEditRecipe = { firstPhotoId(s)?.let { onEdit(s.id, it, EditTarget.SESSION) } },
-            )
-            if (s.scenes.isEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RecipeRow(
+                    vm = vm,
+                    session = s,
+                    onSaveCurrent = { namingRecipe = true },
+                    onEditRecipe = { firstPhotoId(s)?.let { onEdit(s.id, it, EditTarget.SESSION) } },
+                    // Tên công thức dài bị cắt bớt, nút "Ghép mẫu" luôn hiện.
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                TextButton(enabled = s.photos.isNotEmpty(), onClick = { onPickTemplate(s.id) }, modifier = Modifier.padding(end = 8.dp)) {
+                    Text(stringResource(R.string.btn_collage))
+                }
+            }
+            if (s.scenes.isEmpty() && s.collages.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.session_empty))
                 }
@@ -164,6 +177,32 @@ fun SessionScreen(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 88.dp),
                 ) {
+                    if (s.collages.isNotEmpty()) {
+                        item(key = "collages-h") {
+                            Text(
+                                stringResource(R.string.collages_title, s.collages.size),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                            )
+                        }
+                        itemsIndexed(s.collages.chunked(columns), key = { i, _ -> "collages-$i" }) { _, row ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                row.forEach { c ->
+                                    CollageCell(
+                                        app = app,
+                                        session = s,
+                                        collage = c,
+                                        keyKnown = c.id in collageKeys,
+                                        currentKey = collageKeys[c.id],
+                                        onClick = { onOpenCollage(s.id, c.id) },
+                                        onLongClick = { deletingCollage = c },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
                     s.scenes.forEachIndexed { index, scene ->
                         item(key = "h-${scene.id}") {
                             SceneHeader(
@@ -199,6 +238,20 @@ fun SessionScreen(
         }
     }
 
+    deletingCollage?.let { c ->
+        AlertDialog(
+            onDismissRequest = { deletingCollage = null },
+            text = { Text(stringResource(R.string.delete_collage_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deletingCollage = null
+                    app.log("UI: xóa ảnh ghép ${c.id}")
+                    vm.deleteCollage(c.id)
+                }) { Text(stringResource(R.string.menu_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { deletingCollage = null }) { Text(stringResource(R.string.dialog_cancel)) } },
+        )
+    }
     renamingScene?.let { scene ->
         NameDialog(
             title = stringResource(R.string.rename_scene_title),
@@ -226,10 +279,16 @@ fun SessionScreen(
 private fun firstPhotoId(s: Session): String? = s.scenes.firstOrNull()?.photoIds?.firstOrNull()
 
 @Composable
-private fun RecipeRow(vm: SessionViewModel, session: Session, onSaveCurrent: () -> Unit, onEditRecipe: () -> Unit) {
+private fun RecipeRow(
+    vm: SessionViewModel,
+    session: Session,
+    onSaveCurrent: () -> Unit,
+    onEditRecipe: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val recipes by vm.recipes.collectAsState()
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.padding(horizontal = 8.dp)) {
+    Box(modifier.padding(horizontal = 8.dp)) {
         TextButton(onClick = {
             vm.refreshRecipes()
             open = true
@@ -237,6 +296,8 @@ private fun RecipeRow(vm: SessionViewModel, session: Session, onSaveCurrent: () 
             val name = session.recipeName
             Text(
                 (if (name != null) stringResource(R.string.recipe_button, name) else stringResource(R.string.recipe_button_empty)) + " ▾",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

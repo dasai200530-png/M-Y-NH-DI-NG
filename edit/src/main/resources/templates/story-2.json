@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "id": "story-2",
+  "name": "Story 2 ảnh",
+  "category": "Story",
+  "width": 1080,
+  "height": 1920,
+  "background": "#F4EFE8",
+  "cells": [
+    {
+      "x": 0.0556,
+      "y": 0.0312,
+      "w": 0.8889,
+      "h": 0.4271,
+      "slot": 0,
+      "radius": 0.03
+    },
+    {
+      "x": 0.0556,
+      "y": 0.4792,
+      "w": 0.8889,
+      "h": 0.4271,
+      "slot": 1,
+      "radius": 0.03
+    }
+  ],
+  "shapes": [],
+  "texts": [
+    {
+      "id": "date",
+      "text": "{ngay}",
+      "x": 0.0556,
+      "y": 0.9219,
+      "w": 0.8889,
+      "h": 0.0469,
+      "size": 0.02,
+      "color": "#6B5E50"
+    }
+  ]
+}

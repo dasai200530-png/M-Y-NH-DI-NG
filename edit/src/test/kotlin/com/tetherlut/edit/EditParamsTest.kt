@@ -51,7 +51,8 @@ class EditParamsTest {
 
     @Test
     fun adjustGroups() {
-        assertEquals(22, Adjust.entries.size)
+        assertEquals(33, Adjust.entries.size)
+        assertEquals(11, Adjust.effects.size)
         assertEquals(11, Adjust.color.size)
         assertEquals(11, Adjust.beauty.size)
         assertTrue(Adjust.beauty.all { it.group == AdjustGroup.BEAUTY && it.min == 0f && it.max == 100f && it.default == 0f })
@@ -123,7 +124,8 @@ class EditParamsTest {
 
     @Test
     fun adjustCountsAndScopes() {
-        assertEquals(22, Adjust.entries.size)
+        assertEquals(33, Adjust.entries.size)
+        assertEquals(11, Adjust.effects.size)
         assertEquals(11, Adjust.color.size)
         assertEquals(11, Adjust.beauty.size)
         assertNull(Adjust.EXPOSURE.scope)
@@ -209,5 +211,35 @@ class EditParamsTest {
     fun jsonIgnoresUnknownKeys() {
         val layer = EditJson.decodeFromString<EditLayer>("""{"values":{},"future":1}""")
         assertTrue(layer.isEmpty)
+    }
+
+    @Test
+    fun effectItemsInOrderWithRangesAndLabels() {
+        val got = Adjust.effects.map { listOf(it.name, it.min, it.max, it.default, it.labelVi) }
+        assertEquals(
+            listOf(
+                listOf("GRAIN", 0f, 100f, 0f, "Hạt film"),
+                listOf("VIGNETTE", -100f, 100f, 0f, "Tối góc"),
+                listOf("LIGHT_LEAK", 0f, 100f, 0f, "Lóa sáng"),
+                listOf("BG_BLUR", 0f, 100f, 0f, "Xóa phông"),
+                listOf("BLOOM", 0f, 100f, 0f, "Phát sáng"),
+                listOf("HALATION", 0f, 100f, 0f, "Viền sáng"),
+                listOf("BW", 0f, 100f, 0f, "Đen trắng"),
+                listOf("BW_TONE", -100f, 100f, 0f, "Tông đen trắng"),
+                listOf("SPLIT_AMOUNT", 0f, 100f, 0f, "Tách tông"),
+                listOf("SPLIT_SHADOW_HUE", 0f, 360f, 210f, "Màu vùng tối"),
+                listOf("SPLIT_HIGHLIGHT_HUE", 0f, 360f, 40f, "Màu vùng sáng"),
+            ),
+            got,
+        )
+        assertTrue(Adjust.effects.all { it.group == AdjustGroup.EFFECT && it.scope == null })
+    }
+
+    @Test
+    fun plan4JsonWithoutEffectsStillReads() {
+        val old = EditJson.decodeFromString<EditLayer>("""{"values":{"SKIN_SMOOTH":30.0,"EXPOSURE":5.0},"restores":[{"cx":1.0,"cy":2.0,"r":0.1}]}""")
+        assertEquals(30f, old.values[Adjust.SKIN_SMOOTH])
+        assertEquals(0f, resolve(old)[Adjust.GRAIN])
+        assertEquals(210f, resolve(old)[Adjust.SPLIT_SHADOW_HUE])
     }
 }

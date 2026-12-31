@@ -11,9 +11,14 @@ import android.opengl.GLES30
 import android.os.Handler
 import android.os.HandlerThread
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.effects.EffectLow
+import com.tetherlut.edit.effects.EffectMath
+import com.tetherlut.edit.effects.EffectSettings
 import com.tetherlut.edit.lut.CubeLut
 import com.tetherlut.edit.render.Tile
 import com.tetherlut.edit.render.TilePlanner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
@@ -28,7 +33,9 @@ import kotlin.coroutines.coroutineContext
  * seamless across tiles) with the same shader as the preview. With a beauty plan the margin grows by
  * `BeautyPlan.marginPx` (warp + smoothing reach) and each tile first runs [BeautyPasses] (warp, then smooth +
  * whiten) over the tile plus 1 px into an intermediate texture, which the color pass then reads; all beauty
- * coordinates are full-image pixels.
+ * coordinates are full-image pixels. When the effect sliders are not all zero, a last stage ([applyEffects]) runs
+ * [EffectShader] over the finished result in place, block by block (the blur-based effects read a low-resolution
+ * copy built from rows of that result).
  *
  * The constructor initializes EGL synchronously (short). If that fails the error is logged, [maxTextureSize] is 0
  * and [render] throws with the reason.
@@ -43,6 +50,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
     private var context: EGLContext = EGL14.EGL_NO_CONTEXT
     private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var shader: ColorShader? = null
+    private var effectShader: EffectShader? = null
     private var beautyPasses: BeautyPasses? = null // shaders compiled, RGBA16F support checked on first beauty render
 
     @Volatile
@@ -88,7 +96,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
         try {
             return withContext(dispatcher) {
                 check(!closed) { "OffscreenRenderer đã đóng" }
-                renderOnGlThread(argb, input, TilePlanner.plan(argb.width, argb.height, maxTile, margin))
+                renderOnGlThread(argb, input, TilePlanner.plan(argb.width, argb.height, maxTile, margin), maxTile)
             }
         } finally {
             if (argb !== src) argb.recycle()
@@ -116,7 +124,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
         }
     }
 
-    private suspend fun renderOnGlThread(src: Bitmap, input: RenderInput, tiles: List<Tile>): Bitmap {
+    private suspend fun renderOnGlThread(src: Bitmap, input: RenderInput, tiles: List<Tile>, maxTile: Int): Bitmap {
         val s = shader ?: error("shader chưa sẵn sàng")
         val beauty = input.activeBeauty
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
@@ -193,6 +201,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
                 piece.recycle()
                 out.setPixels(px, 0, t.w, t.x, t.y, t.w, t.h)
             }
+            applyEffects(out, input, maxTile)
             return out
         } catch (e: Throwable) {
             out.recycle()
@@ -207,6 +216,84 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
             warpData?.delete()
             glLut?.delete()
         }
+    }
+
+    /**
+     * Effects stage (plan 5): runs over the finished color result [out] in place, block by block (margin 0, blocks of
+     * at most [maxTile] px), so no second full-size buffer exists. The low-resolution planes are built first from rows
+     * of [out] off the GL thread. Without a person mask the background blur is skipped (the rest still runs). Any
+     * failure throws; cancelling the coroutine stops between blocks.
+     */
+    private suspend fun applyEffects(out: Bitmap, input: RenderInput, maxTile: Int) {
+        var eff = EffectSettings.from(input.params)
+        if (input.person == null && eff.bgBlur != 0f) eff = eff.copy(bgBlur = 0f)
+        if (eff.isIdentity) return
+        val shader = effectShader ?: EffectShader().also { effectShader = it } // compiled on first use, like beautyPasses
+        val w = out.width
+        val h = out.height
+        val low: EffectLow? = if (eff.needsLow) withContext(Dispatchers.Default) { buildEffectLow(out, eff, input) } else null
+        coroutineContext.ensureActive()
+
+        var glLow: GlEffectLow? = null
+        val fbo = IntArray(1)
+        val target = IntArray(1)
+        var srcTexture = 0
+        try {
+            glLow = low?.let { GlEffectLow.upload(it) }
+            val tiles = TilePlanner.plan(w, h, maxTile, 0)
+            val tileW = tiles.maxOf { it.w }
+            val tileH = tiles.maxOf { it.h }
+            createRenderTarget(tileW, tileH, target, fbo)
+            GLES30.glDisable(GLES30.GL_DITHER)
+            GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
+            val readBuf = ByteBuffer.allocateDirect(tileW * tileH * 4).order(ByteOrder.nativeOrder())
+            for (t in tiles) {
+                coroutineContext.ensureActive()
+                val region = Bitmap.createBitmap(out, t.x, t.y, t.w, t.h)
+                srcTexture = createSourceTexture(region)
+                if (region !== out) region.recycle()
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
+                GLES30.glViewport(0, 0, t.w, t.h)
+                shader.draw(
+                    srcTexture, glLow, eff, t.x, t.y, w, h,
+                    posRect = floatArrayOf(-1f, -1f, 1f, 1f),
+                    texRect = floatArrayOf(0f, 0f, t.w.toFloat(), t.h.toFloat()),
+                )
+                readBuf.position(0)
+                GLES30.glReadPixels(0, 0, t.w, t.h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, readBuf)
+                val err = GLES30.glGetError()
+                check(err == GLES30.GL_NO_ERROR) { "Lỗi GL 0x${Integer.toHexString(err)} ở lượt hiệu ứng, khối (${t.x},${t.y})" }
+                GLES30.glDeleteTextures(1, intArrayOf(srcTexture), 0)
+                srcTexture = 0
+                readBuf.position(0)
+                val piece = Bitmap.createBitmap(t.w, t.h, Bitmap.Config.ARGB_8888)
+                piece.copyPixelsFromBuffer(readBuf)
+                val px = IntArray(t.w * t.h)
+                piece.getPixels(px, 0, t.w, 0, 0, t.w, t.h)
+                piece.recycle()
+                out.setPixels(px, 0, t.w, t.x, t.y, t.w, t.h)
+            }
+        } finally {
+            if (srcTexture != 0) GLES30.glDeleteTextures(1, intArrayOf(srcTexture), 0)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            if (fbo[0] != 0) GLES30.glDeleteFramebuffers(1, fbo, 0)
+            if (target[0] != 0) GLES30.glDeleteTextures(1, target, 0)
+            glLow?.delete()
+        }
+    }
+
+    /** Low image from rows of [out] (never copied whole), person plane on its grid, then the blur planes. Any thread. */
+    private suspend fun buildEffectLow(out: Bitmap, eff: EffectSettings, input: RenderInput): EffectLow {
+        val job = coroutineContext[Job]
+        val w = out.width
+        val img = EffectMath.downscale(w, out.height) { y, line ->
+            if (y and 63 == 0) job?.ensureActive()
+            out.getPixels(line, 0, w, 0, y, w, 1)
+        }
+        val person = input.person?.let { EffectMath.personLow(it, img.w, img.h, input.activeBeauty) }
+        job?.ensureActive()
+        return EffectMath.buildLow(img, eff, person)
     }
 
     private fun initGl(): Int {
@@ -251,6 +338,8 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
     private fun releaseGl() {
         shader?.release()
         shader = null
+        effectShader?.release()
+        effectShader = null
         beautyPasses?.release()
         beautyPasses = null
         if (display != EGL14.EGL_NO_DISPLAY) {

@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-enum class AdjustGroup { COLOR, BEAUTY }
+enum class AdjustGroup { COLOR, BEAUTY, EFFECT }
 
 enum class Adjust(
     val min: Float,
@@ -36,11 +36,23 @@ enum class Adjust(
     ARM_SLIM(0f, 100f, 0f, "Thon tay", AdjustGroup.BEAUTY, BeautyScope.PERSON),
     LEG_LENGTHEN(0f, 100f, 0f, "Kéo chân", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
     CLOTHES_SMOOTH(0f, 100f, 0f, "Là phẳng áo", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
+    GRAIN(0f, 100f, 0f, "Hạt film", AdjustGroup.EFFECT),
+    VIGNETTE(-100f, 100f, 0f, "Tối góc", AdjustGroup.EFFECT),
+    LIGHT_LEAK(0f, 100f, 0f, "Lóa sáng", AdjustGroup.EFFECT),
+    BG_BLUR(0f, 100f, 0f, "Xóa phông", AdjustGroup.EFFECT),
+    BLOOM(0f, 100f, 0f, "Phát sáng", AdjustGroup.EFFECT),
+    HALATION(0f, 100f, 0f, "Viền sáng", AdjustGroup.EFFECT),
+    BW(0f, 100f, 0f, "Đen trắng", AdjustGroup.EFFECT),
+    BW_TONE(-100f, 100f, 0f, "Tông đen trắng", AdjustGroup.EFFECT),
+    SPLIT_AMOUNT(0f, 100f, 0f, "Tách tông", AdjustGroup.EFFECT),
+    SPLIT_SHADOW_HUE(0f, 360f, 210f, "Màu vùng tối", AdjustGroup.EFFECT),
+    SPLIT_HIGHLIGHT_HUE(0f, 360f, 40f, "Màu vùng sáng", AdjustGroup.EFFECT),
     ;
 
     companion object {
         val color: List<Adjust> = entries.filter { it.group == AdjustGroup.COLOR }
         val beauty: List<Adjust> = entries.filter { it.group == AdjustGroup.BEAUTY }
+        val effects: List<Adjust> = entries.filter { it.group == AdjustGroup.EFFECT }
     }
 }
 

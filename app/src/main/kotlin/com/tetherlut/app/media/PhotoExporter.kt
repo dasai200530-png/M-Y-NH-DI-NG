@@ -2,14 +2,11 @@ package com.tetherlut.app.media
 
 import android.Manifest
 import android.app.ActivityManager
-import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import com.tetherlut.app.beauty.PatchApplier
@@ -19,6 +16,7 @@ import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.beauty.BeautyPlan
+import com.tetherlut.edit.beauty.PersonMask
 import com.tetherlut.edit.inpaint.PatchStore
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.render.ExportSizing
@@ -26,11 +24,14 @@ import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.store.SessionStore
+import com.tetherlut.edit.store.SettingsStore
+import com.tetherlut.edit.logo.LogoLayout
+import com.tetherlut.app.logo.LogoPainter
+import com.tetherlut.app.logo.LogoStore
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -56,8 +57,11 @@ object ExportNaming {
         return "$base ($n)$ext"
     }
 
+    /** Tên Buổi bỏ ký tự cấm trong tên tệp/thư mục (có thể rỗng). */
+    fun cleanName(sessionName: String): String = sessionName.replace(FORBIDDEN, "").trim().trimEnd('.')
+
     fun relativePath(sessionName: String): String {
-        val clean = sessionName.replace(FORBIDDEN, "").trim().trimEnd('.')
+        val clean = cleanName(sessionName)
         return if (clean.isEmpty()) "Pictures/TetherLUT" else "Pictures/TetherLUT/$clean"
     }
 }
@@ -69,15 +73,18 @@ class PhotoExporter(
     private val renderer: OffscreenRenderer,
     private val luts: LutLibrary,
     private val store: SessionStore,
+    private val settings: SettingsStore,
+    private val logos: LogoStore,
     private val log: (String) -> Unit,
 ) {
     /** Một lần xuất tại một thời điểm cho cả app: mỗi lần tính cỡ ảnh từ bộ nhớ trống lúc nó thực sự chạy. */
-    private val exportGate = Mutex()
+    private val exportGate = ExportGate.mutex
 
     /**
      * Xuất [photo] với [params] và kế hoạch làm đẹp [beauty] (null = không làm đẹp) dựng từ kết quả phân tích có
      * khóa [analysisKey]. Nếu lượt làm đẹp lỗi khi dựng, ảnh được dựng lại không làm đẹp và
-     * [ExportResult.beautyDropped] = true (khóa ghi lại khi đó không có khóa phân tích).
+     * [ExportResult.beautyDropped] = true (khóa ghi lại khi đó không có khóa phân tích). [person] = mặt nạ người cho
+     * Xóa phông (null = bỏ qua xóa phông); [analysisKey] có khi đã có kết quả phân tích, dù chỉ để xóa phông.
      */
     suspend fun save(
         session: Session,
@@ -85,7 +92,8 @@ class PhotoExporter(
         params: EditParams,
         beauty: BeautyPlan? = null,
         analysisKey: String? = null,
-    ): ExportResult = exportGate.withLock { saveLocked(session, photo, params, beauty, analysisKey) }
+        person: PersonMask? = null,
+    ): ExportResult = exportGate.withLock { saveLocked(session, photo, params, beauty, analysisKey, person) }
 
     private suspend fun saveLocked(
         session: Session,
@@ -93,6 +101,7 @@ class PhotoExporter(
         params: EditParams,
         beauty: BeautyPlan?,
         analysisKey: String?,
+        person: PersonMask?,
     ): ExportResult {
         val original = File(store.sessionDir(session.id), photo.file)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
@@ -131,17 +140,33 @@ class PhotoExporter(
             }
             val rendered: Bitmap = try {
                 try {
-                    renderer.render(src, RenderInput(params, lut, beauty))
+                    renderer.render(src, RenderInput(params, lut, beauty, person))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
                     if (beauty == null || beauty.isIdentity) throw t
                     log("Lưu ${photo.displayName}: lượt làm đẹp lỗi, lưu không làm đẹp: $t")
                     beautyDropped = true
-                    renderer.render(src, RenderInput(params, lut, null))
+                    renderer.render(src, RenderInput(params, lut, null, person))
                 }
             } finally {
                 src.recycle()
+            }
+            // Logo vẽ lên ảnh đã dựng, trước khi nén JPEG; không có logo (tắt, chưa chọn, tệp hỏng) thì khóa cũng không có.
+            var logoKey: String? = null
+            val logoSettings = settings.get().logo
+            if (logoSettings.onSave) {
+                try {
+                    val logo = withContext(Dispatchers.IO) { logos.load() }
+                    if (logo != null) {
+                        LogoPainter.draw(rendered, logo, logoSettings)
+                        logoKey = LogoLayout.key(logoSettings)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    log("Lưu ${photo.displayName}: không in được logo: $e")
+                }
             }
             try {
                 if (sample > 1) {
@@ -163,7 +188,7 @@ class PhotoExporter(
                 rendered.recycle()
             }
             val uri = withContext(Dispatchers.IO) { writeToMediaStore(session, photo, tmp) }
-            val renderKey = RenderKeys.of(params, luts.entries) { if (beautyDropped || beauty == null) null else analysisKey }
+            val renderKey = RenderKeys.of(params, luts.entries, logoKey) { RenderKeys.savedAnalysisKey(beautyDropped, person != null, analysisKey) }
             val info = SavedInfo(uri.toString(), renderKey, System.currentTimeMillis())
             log("Đã lưu ${photo.displayName} -> $uri")
             return ExportResult(info, downscaled, beautyDropped)
@@ -187,52 +212,11 @@ class PhotoExporter(
         dst.saveAttributes()
     }
 
-    private fun writeToMediaStore(session: Session, photo: Photo, file: File): Uri {
-        val resolver = context.contentResolver
-        photo.saved?.uri?.let { s ->
-            val existing = Uri.parse(s)
-            try {
-                resolver.openOutputStream(existing, "wt")?.use { out -> file.inputStream().use { it.copyTo(out) } }
-                    ?: throw java.io.FileNotFoundException()
-                return existing
-            } catch (e: Exception) {
-                log("Không ghi đè được $s (${e.message}), tạo mục mới")
-            }
-        }
-        var name = ExportNaming.fileName(photo.displayName)
-        val rel = ExportNaming.relativePath(session.name)
-        var dir: File? = null
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            // API 28 MediaProvider does not auto-rename on a clashing DATA path.
-            val d = File(Environment.getExternalStorageDirectory(), rel).also { it.mkdirs() }
-            dir = d
-            name = ExportNaming.uniqueName(name) { File(d, it).exists() }
-        }
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.DATE_TAKEN, photo.captureTimeMs)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, rel)
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            } else {
-                @Suppress("DEPRECATION")
-                put(MediaStore.Images.Media.DATA, File(dir!!, name).path)
-            }
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("Không tạo được mục ảnh trong thư viện")
-        try {
-            resolver.openOutputStream(uri, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-            }
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
-        }
-        return uri
-    }
+    private fun writeToMediaStore(session: Session, photo: Photo, file: File): Uri =
+        MediaStoreWriter.write(
+            context.contentResolver, file, ExportNaming.fileName(photo.displayName),
+            ExportNaming.relativePath(session.name), photo.captureTimeMs, photo.saved?.uri, log,
+        )
 
     private companion object {
         val COPIED_TAGS = listOf(

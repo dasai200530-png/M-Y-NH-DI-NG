@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "id": "story-1",
+  "name": "Story viền trắng",
+  "category": "Story",
+  "width": 1080,
+  "height": 1920,
+  "background": "#FFFFFF",
+  "cells": [
+    {
+      "x": 0.0556,
+      "y": 0.0312,
+      "w": 0.8889,
+      "h": 0.8,
+      "slot": 0,
+      "radius": 0.02
+    }
+  ],
+  "shapes": [
+    {
+      "type": "rect",
+      "x": 0.4444,
+      "y": 0.8688,
+      "w": 0.1111,
+      "h": 0.0021,
+      "color": "#C9C9C9"
+    }
+  ],
+  "texts": [
+    {
+      "id": "date",
+      "text": "{ngay}",
+      "x": 0.0556,
+      "y": 0.8854,
+      "w": 0.8889,
+      "h": 0.0521,
+      "size": 0.022,
+      "color": "#555555"
+    }
+  ]
+}
