@@ -32,6 +32,9 @@ import com.tetherlut.app.ui.sessions.SessionsScreen
 import com.tetherlut.app.ui.settings.SettingsScreen
 import com.tetherlut.app.ui.share.ClientPickScreen
 import com.tetherlut.app.ui.share.QrScreen
+import com.tetherlut.app.ui.remote.RemoteCameraScreen
+import com.tetherlut.app.ui.remote.RemoteControlScreen
+import com.tetherlut.app.ui.remote.RemoteHomeScreen
 import com.tetherlut.app.ui.tablet.TabletScreen
 import com.tetherlut.app.ui.video.VideoScreen
 import com.tetherlut.edit.session.EditTarget
@@ -52,6 +55,9 @@ object Routes {
     const val QR = "qr/{sessionId}/{shareId}"
     const val TABLET = "tablet"
     const val PHOTOS = "photos/{sessionId}"
+    const val REMOTE = "remote"
+    const val REMOTE_CAMERA = "remote/camera"
+    const val REMOTE_CONTROL = "remote/control"
 
     fun photos(sessionId: String) = "photos/$sessionId"
 
@@ -109,6 +115,7 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
                 onVideo = { nav.navigate(Routes.video(it)) },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
                 onTablet = { nav.navigate(Routes.TABLET) },
+                onRemote = { nav.navigate(Routes.REMOTE) },
             )
         }
         composable(Routes.PICK, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
@@ -191,6 +198,15 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
         composable(Routes.TABLET) {
             TabletScreen(app = app, onBack = { nav.popBackStack() })
         }
+        composable(Routes.REMOTE) {
+            RemoteHomeScreen(
+                onBack = { nav.popBackStack() },
+                onCamera = { nav.navigate(Routes.REMOTE_CAMERA) },
+                onControl = { nav.navigate(Routes.REMOTE_CONTROL) },
+            )
+        }
+        composable(Routes.REMOTE_CAMERA) { RemoteCameraScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.REMOTE_CONTROL) { RemoteControlScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.LUTS) {
             LutLibraryScreen(onBack = { nav.popBackStack() })
         }

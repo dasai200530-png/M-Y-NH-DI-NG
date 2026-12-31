@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Tune
@@ -128,6 +129,7 @@ class ShootActions(
     val collage: () -> Unit = {},
     val video: () -> Unit = {},
     val tablet: () -> Unit = {},
+    val remote: () -> Unit = {},
 )
 
 /** Các ô có ảnh thật; tách ra để test dựng bố cục bằng ảnh giả. */
@@ -270,6 +272,7 @@ private fun MoreMenu(ui: ShootUi, actions: ShootActions) {
             item(Icons.Filled.Dashboard, "Ghép ảnh", onClick = actions.collage)
             item(Icons.Filled.Movie, "Video", ui.canSend, actions.video)
             item(Icons.Filled.TabletAndroid, "Màn khách", onClick = actions.tablet)
+            item(Icons.Filled.SettingsRemote, "Hai điện thoại", onClick = actions.remote)
         }
     }
 }

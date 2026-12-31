@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -112,6 +113,7 @@ fun SessionScreen(
     onVideo: (sessionId: String) -> Unit,
     onOpenQr: (sessionId: String, shareId: String) -> Unit,
     onTablet: () -> Unit,
+    onRemote: () -> Unit,
     vm: SessionViewModel = viewModel(),
 ) {
     val session by vm.session.collectAsState()
@@ -162,6 +164,7 @@ fun SessionScreen(
                     collage = { onPickTemplate(s.id) },
                     video = { onVideo(s.id) },
                     tablet = onTablet,
+                    remote = onRemote,
                 ),
                 Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             )
@@ -272,6 +275,11 @@ fun SessionScreen(
                     icon = Icons.Filled.TabletAndroid,
                     label = "Màn khách",
                     onClick = onTablet,
+                )
+                IconLabelButton(
+                    icon = Icons.Filled.SettingsRemote,
+                    label = "Hai máy",
+                    onClick = onRemote,
                 )
             }
             qualityProgress?.let { p ->

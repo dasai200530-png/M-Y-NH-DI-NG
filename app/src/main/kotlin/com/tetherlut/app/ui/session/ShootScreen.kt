@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -56,6 +57,7 @@ class ShootNav(
     val collage: () -> Unit,
     val video: () -> Unit,
     val tablet: () -> Unit,
+    val remote: () -> Unit,
 )
 
 /**
@@ -139,6 +141,7 @@ private fun Shoot(app: TetherApp, session: Session, vm: SessionViewModel, nav: S
         collage = nav.collage,
         video = nav.video,
         tablet = nav.tablet,
+        remote = nav.remote,
     )
     val slots = ShootSlots(
         hero = { m ->
@@ -177,6 +180,10 @@ private fun EmptyShoot(importing: Boolean, nav: ShootNav) {
         Button(onClick = nav.import, enabled = !importing) {
             ButtonIcon(Icons.Filled.AddPhotoAlternate)
             Text(if (importing) "Đang nhập…" else "Nhập ảnh có sẵn")
+        }
+        OutlinedButton(onClick = nav.remote) {
+            ButtonIcon(Icons.Filled.SettingsRemote)
+            Text("Hai điện thoại")
         }
         OutlinedButton(onClick = nav.manage) {
             ButtonIcon(Icons.Filled.Collections)

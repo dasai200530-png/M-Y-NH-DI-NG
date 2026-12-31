@@ -113,6 +113,15 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Nhận được mặt khách đứng xa: mặt cao từ khoảng 2% cạnh ngắn của ảnh (72 px trên ảnh 4000 px). Người đó cũng có mặt nạ da và dáng riêng, đo trên ảnh phóng to. Người qua đường phía sau (mặt dưới 1/4 mặt lớn nhất) thì bỏ qua. Ảnh cũ từng báo không thấy mặt sẽ tự phân tích lại khi mở.
   - Thư viện LUT có thêm nhóm "Thiên nhiên" 10 kiểu: Rừng xanh, Biển trong, Trời xanh, Hoàng hôn, Bình minh, Sương núi, Mùa thu, Đồng lúa, Đồng hoa, Trời sao. Màu da giữ tông.
 
+- **Đợt 5, hai điện thoại** (31/12/2026):
+  - Chụp → ⋮ → Hai điện thoại. Máy đặt trên tripod chọn "Máy quay", máy cầm tay chọn "Máy điều khiển" rồi quét QR (hoặc gõ địa chỉ và mã).
+  - Máy cầm tay: xem khung hình trực tiếp, chạm để lấy nét, zoom, đổi camera trước/sau, đèn, lưới 1/3, hẹn giờ 3 hoặc 10 giây, chụp, quay, dừng. Máy quay kêu bíp khi đếm.
+  - Ảnh vừa chụp hiện ngay ở máy cầm tay, chụm hai ngón để soi nét, "Lưu về máy này" để lấy bản gốc. Clip cũng vậy.
+  - Ảnh vào buổi đang mở của máy quay (tự gắn combo như ảnh từ máy ảnh), bản gốc có thêm ở Thư viện `Pictures/TetherLUT/Ảnh gốc`. Clip ở `Movies/TetherLUT`.
+  - Mất mạng thì tự nối lại, đang quay vẫn quay tiếp, ảnh chụp lúc mất mạng được báo lại.
+  - Hai máy nói chuyện thẳng qua Wi-Fi hoặc điểm phát sóng, dữ liệu mã hóa bằng mã ghép. Không cần Internet.
+  - App xin thêm quyền Camera và Micro (chỉ hỏi khi vào màn này). Máy quay phải mở app và sáng màn hình; có nút làm tối để đỡ pin.
+
 ## Thanh dưới mở đâu
 
 | Nút | Mở |
@@ -127,7 +136,10 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-Đã xong bốn đợt thiết kế lại. Còn chờ thử trên điện thoại thật (mục Cách thử bên dưới).
+Đã xong Đợt 1 đến 5. Còn chờ thử trên điện thoại thật (mục Cách thử bên dưới). Đang tính tiếp:
+
+- Đợt 6: xem khung hình, chụp và quay Sony a6400 từ điện thoại; máy cầm tay điều khiển qua điện thoại cắm cáp.
+- Đợt 7: dịch vụ quay video (nhập clip, cắt nối, LUT, nhạc, logo, 9:16, gửi khách).
 
 ## Lấy APK
 
@@ -137,6 +149,15 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
 
 ## Cách thử
+
+### Hai điện thoại (Đợt 5)
+- [ ] Bật Điểm phát sóng trên một máy, máy kia nối vào. Máy quay hiện QR, máy điều khiển quét là vào. Thử đổi: máy kia phát sóng.
+- [ ] Khung hình ở máy cầm tay: ghi lại trễ khoảng bao nhiêu giây, đi xa bao nhiêu mét thì giật.
+- [ ] Hẹn giờ 3 giây rồi chụp: máy quay kêu bíp, ảnh hiện ở góc trái máy cầm tay. Ảnh lưu ra đúng khung đã thấy, không bị xoay ngang.
+- [ ] Chạm vào mặt mình trên khung hình: máy quay lấy nét đúng chỗ đó. Thử cả camera trước, cả khi máy nằm ngang.
+- [ ] Đổi sang Video, quay 30 giây, dừng: clip có hình, có tiếng, nằm trong Thư viện máy quay. Bấm Lưu về máy này: xem được ở máy cầm tay.
+- [ ] Đang quay thì tắt Wi-Fi máy cầm tay rồi bật lại: tự nối lại, đồng hồ quay vẫn chạy, dừng được.
+- [ ] Máy quay bấm nút mặt trăng: màn hình đen, vẫn chụp quay được. Quay 10 phút: ghi lại máy có nóng không, hao bao nhiêu pin.
 
 ### Khách đứng xa, LUT thiên nhiên
 - [ ] Mở ảnh khách đứng xa mà trước đây báo không thấy mặt: chờ 1-3 giây, mục Mặt hiện khuôn mặt để chỉnh.

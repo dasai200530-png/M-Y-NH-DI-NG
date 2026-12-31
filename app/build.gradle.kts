@@ -201,6 +201,11 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.mediapipe:tasks-vision:0.10.26.1")
+    // Camera của điện thoại đặt trên tripod (điều khiển từ xa) và quét QR ghép máy.
+    val camerax = "1.4.2"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-video:$camerax")
     // Chạy LaMa trên máy. Giữ 1.22: các bản mới hơn kèm bộ gửi thống kê (provider + quyền INTERNET) và to gấp đôi.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation("com.google.android.gms:play-services-auth:21.3.0")

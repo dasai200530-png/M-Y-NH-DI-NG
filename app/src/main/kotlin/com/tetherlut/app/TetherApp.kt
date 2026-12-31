@@ -346,6 +346,11 @@ class TetherApp : Application() {
     /** Ảnh nhỏ của mẫu và của ảnh ghép (rộng 240), giữ trong bộ nhớ. */
     val collageThumbnails: CollageThumbnails by lazy { CollageThumbnails(this) }
 
+    /** Cất ảnh, clip chụp bằng điện thoại (điều khiển từ xa). */
+    val shotKeeper: com.tetherlut.app.remote.ShotKeeper by lazy {
+        com.tetherlut.app.remote.ShotKeeper(repository, store, contentResolver, ::log)
+    }
+
     /** Tăng mỗi khi cài đặt logo đổi, để màn buổi tính lại "chưa lưu thay đổi". */
     val logoRevision = MutableStateFlow(0)
 
