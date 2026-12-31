@@ -483,4 +483,28 @@ class DriveSyncTest {
         assertTrue(drive.requests.isEmpty())
         assertFalse(store.load("s1") != null)
     }
+
+    private fun clip(savedAt: Long) = com.tetherlut.edit.session.VideoClip(
+        "v1", 0, "Lan_video_20261213_101500.mp4", 15_000, com.tetherlut.edit.video.VideoStyle.NHE_NHANG, listOf("p:1"),
+        withMusic = false, withLogo = false, saved = SavedInfo("content://media/v1", "rk", savedAt),
+    )
+
+    @Test
+    fun savedVideoUploadsAsMp4AndShareCopiesIt() {
+        val starts = CopyOnWriteArrayList<String>()
+        drive.hook = { req ->
+            if ("uploadType=resumable" in req.url) starts += req.body!!.open().use { String(it.readBytes(), Charsets.UTF_8) }
+            null
+        }
+        sessions = listOf(session(photo("1", null)).copy(videos = listOf(clip(1000))))
+        run()
+        assertEquals(1, drive.count("POST /files [resumable]"))
+        assertTrue(starts.single().contains(".mp4\""))
+        assertNotNull(item("v:v1")!!.driveId)
+        assertEquals(ItemUpload.Done, sync.itemStatus("s1", "v:v1"))
+        val share = runBlocking { sync.createShare("s1", listOf("v:v1")) }
+        run()
+        assertEquals(setOf("v:v1"), store.load("s1")!!.shares.single { it.id == share.id }.copied)
+        assertEquals(1, drive.requests.count { it.endsWith("/copy") })
+    }
 }

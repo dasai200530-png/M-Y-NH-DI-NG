@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.opengl.GLES30
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.render.HslBand
+import com.tetherlut.edit.render.HslMath
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -31,6 +33,12 @@ object ShaderSource {
             gl_Position = vec4(mix(uPosRect.xy, uPosRect.zw, aCorner), 0.0, 1.0);
         }
     """.trimIndent() + "\n"
+
+    private fun hslArray(pick: (HslBand) -> Adjust): String =
+        "float[8](" + HslBand.entries.joinToString(", ") { uniformName(pick(it)) + " / 100.0" } + ")"
+
+    private val HSL_CENTERS: String =
+        "float[8](" + HslBand.entries.joinToString(", ") { "${it.centerDeg}" } + ")"
 
     val FRAGMENT: String = """
         #version 300 es
@@ -61,6 +69,59 @@ object ShaderSource {
         float srgbToLinear(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
 
         float linearToSrgb(float v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1.0 / 2.4) - 0.055; }
+
+        // Step 7b helpers: HSL (port of HslMath).
+        float hueDeg(vec3 c, float mx, float ch) {
+            float h;
+            if (mx == c.r) { float x = (c.g - c.b) / ch; h = x - 6.0 * floor(x / 6.0); }
+            else if (mx == c.g) { h = (c.b - c.r) / ch + 2.0; }
+            else { h = (c.r - c.g) / ch + 4.0; }
+            return h * 60.0;
+        }
+
+        vec3 hsvChroma(float h, float ch, float mx) {
+            float hp = h / 60.0;
+            float x = ch * (1.0 - abs(hp - 2.0 * floor(hp / 2.0) - 1.0));
+            vec3 c;
+            if (hp < 1.0) c = vec3(ch, x, 0.0);
+            else if (hp < 2.0) c = vec3(x, ch, 0.0);
+            else if (hp < 3.0) c = vec3(0.0, ch, x);
+            else if (hp < 4.0) c = vec3(0.0, x, ch);
+            else if (hp < 5.0) c = vec3(x, 0.0, ch);
+            else c = vec3(ch, 0.0, x);
+            return c + (mx - ch);
+        }
+
+        vec3 applyHsl(vec3 c, float hh[8], float hs[8], float hl[8]) {
+            float centers[8] = $HSL_CENTERS;
+            float mx = max(c.r, max(c.g, c.b));
+            float mn = min(c.r, min(c.g, c.b));
+            float ch = mx - mn;
+            if (ch <= 1e-5) return c;
+            float h = hueDeg(c, mx, ch);
+            int i = 7;
+            for (int k = 0; k < 7; k++) {
+                if (h >= centers[k] && h < centers[k + 1]) i = k;
+            }
+            float c0 = centers[i];
+            float c1 = i == 7 ? 360.0 : centers[i + 1];
+            float t = clamp((h - c0) / (c1 - c0), 0.0, 1.0);
+            float wl = 0.5 + 0.5 * cos(${Math.PI} * t);
+            float wr = 1.0 - wl;
+            int j = i == 7 ? 0 : i + 1;
+            float st = clamp(ch / ${HslMath.CHROMA_FULL}, 0.0, 1.0);
+            float strength = st * st * (3.0 - 2.0 * st);
+            float dh = (wl * hh[i] + wr * hh[j]) * strength;
+            float ds = (wl * hs[i] + wr * hs[j]) * strength;
+            float dl = (wl * hl[i] + wr * hl[j]) * strength;
+            if (dh != 0.0) {
+                float nh = h + dh * ${HslMath.MAX_SHIFT_DEG};
+                nh -= 360.0 * floor(nh / 360.0);
+                c = hsvChroma(nh, ch, mx);
+            }
+            float g = luma(c);
+            return (g + (c - g) * (1.0 + ds)) * (1.0 + ${HslMath.LUM_GAIN} * dl);
+        }
 
         vec3 fetchClamped(ivec2 p, ivec2 maxP) { return texelFetch(uSrc, clamp(p, ivec2(0), maxP), 0).rgb; }
 
@@ -123,6 +184,18 @@ object ShaderSource {
 
             // Step 7: clamp.
             c = clamp(c, 0.0, 1.0);
+
+            // Step 7b: HSL per color band, then clamp again.
+            float hh[8] = ${hslArray { it.hue }};
+            float hs[8] = ${hslArray { it.sat }};
+            float hl[8] = ${hslArray { it.lum }};
+            bool hslOn = false;
+            for (int k = 0; k < 8; k++) {
+                if (hh[k] != 0.0 || hs[k] != 0.0 || hl[k] != 0.0) hslOn = true;
+            }
+            if (hslOn) {
+                c = clamp(applyHsl(c, hh, hs, hl), 0.0, 1.0);
+            }
 
             // Step 8: LUT (domain normalization, hardware trilinear on an N^3 grid).
             if (uHasLut == 1) {

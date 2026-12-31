@@ -8,6 +8,11 @@ object BodyWarpPlanner {
     /** Trần số phép thân/tay (R2); vượt thì bỏ cả người, thân ngắn nhất trước. */
     const val MAX_OPS = 128
 
+    /** Lực tối đa ở mức 100 theo bề rộng tại chỗ (bản tự nhiên; cũ 4 %, 5 %, 6 %). */
+    const val SLIM_LEN = 0.03f
+    const val WAIST_LEN = 0.035f
+    const val ARM_LEN = 0.045f
+
     fun plan(
         bodies: List<BodyData>,
         cat: CategoryMask,
@@ -171,8 +176,8 @@ object BodyWarpPlanner {
             sides[1] += sc.move(e2, -n, r * wLoc, n * l)
             for (i in 0..1) if (l > sideLen[i]) sideLen[i] = l
         }
-        if (slim > 0f) for (tt in floatArrayOf(0.35f, 0.62f, 0.9f)) at(tt, 0.04f * slim, 0.5f)
-        if (waist > 0f) at(0.62f, 0.05f * waist, 0.35f)
+        if (slim > 0f) for (tt in floatArrayOf(0.35f, 0.62f, 0.9f)) at(tt, SLIM_LEN * slim, 0.5f)
+        if (waist > 0f) at(0.62f, WAIST_LEN * waist, 0.35f)
         return (0..1).flatMap { WarpPlanner.normalized(sides[it], sideLen[it]) }
     }
 
@@ -200,7 +205,7 @@ object BodyWarpPlanner {
                 minOf(2f * (e - pt).length(), 0.4f * len)
             }
             if (!(wLoc > 0f)) return
-            val l = 0.06f * arm * wLoc
+            val l = ARM_LEN * arm * wLoc
             if (e1 != null) group += sc.move(e1, n, 0.6f * wLoc, -n * l)
             if (e2 != null) group += sc.move(e2, -n, 0.6f * wLoc, n * l)
             if (l > gl) gl = l

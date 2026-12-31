@@ -145,7 +145,9 @@ class InpaintRunner(
             val sh = if (scale < 1f) (rh * scale).roundToInt().coerceAtLeast(1) else rh
             var workPixels: IntArray? = if (scale < 1f) Resample.downColors(pixels!!, rw, rh, sw, sh) else pixels
             pixels = null
-            val workMask = if (scale < 1f) Resample.downMask(fullMask, rw, rh, sw, sh) else fullMask
+            val tight = if (scale < 1f) Resample.downMask(fullMask, rw, rh, sw, sh) else fullMask
+            // Nở vùng vá vài điểm ảnh: viền mờ và bóng sát vật không còn sót lại thành quầng.
+            val workMask = InpaintRegion.grow(tight, sw, sh, InpaintRegion.growPx(sw, sh))
             ensureActive()
 
             var inpainted: IntArray? = filler.fill(workPixels!!, sw, sh, workMask)

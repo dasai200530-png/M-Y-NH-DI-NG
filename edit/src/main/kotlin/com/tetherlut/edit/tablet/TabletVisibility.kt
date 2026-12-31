@@ -1,5 +1,6 @@
 package com.tetherlut.edit.tablet
 
+import com.tetherlut.edit.session.Cull
 import com.tetherlut.edit.quality.QualityFlag
 import com.tetherlut.edit.session.Session
 
@@ -22,6 +23,7 @@ object TabletVisibility {
                 key.startsWith("p:") -> {
                     val id = key.substring(2)
                     val saved = session.photos[id]?.saved ?: continue
+                    if (session.photos[id]?.cull == Cull.REJECT) continue
                     if (hideFlagged && !flags[id].isNullOrEmpty()) continue
                     out.add(TabletItem(key, saved.savedAtMs))
                 }

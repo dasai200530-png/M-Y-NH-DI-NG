@@ -29,7 +29,7 @@ class ShaderSourceTest {
     @Test
     fun `so muc Adjust khop voi shader`() {
         // Adding a slider must come with its formula in the shader (and in ColorMath): update this count then.
-        assertEquals(11, Adjust.color.size)
+        assertEquals(35, Adjust.color.size)
     }
 
     @Test

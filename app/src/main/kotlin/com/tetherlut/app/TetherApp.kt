@@ -67,6 +67,10 @@ import com.tetherlut.edit.store.RecipeStore
 import com.tetherlut.edit.store.SessionStore
 import com.tetherlut.edit.store.SettingsStore
 import com.tetherlut.app.logo.LogoStore
+import com.tetherlut.app.video.VideoCache
+import com.tetherlut.app.video.VideoController
+import com.tetherlut.app.video.VideoJob
+import com.tetherlut.app.video.VideoService
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -309,6 +313,26 @@ class TetherApp : Application() {
         CollageExporter(this, templates, photoRenderer, logos, settings, store, { luts.entries }, { sid, pid -> analysis.cachedKey(sid, pid) }, ::log)
     }
 
+    /** Kho mẫu video (dựng sẵn + mẫu người dùng tự tạo/nhập). */
+    val videoTemplates: com.tetherlut.app.video.VideoTemplateStore by lazy {
+        com.tetherlut.app.video.VideoTemplateStore(filesDir, ::log)
+    }
+
+    /** Thư mục tạm của video (`cache/video/`): job đang dựng và nhạc đã chọn. */
+    val videoCache: VideoCache by lazy { VideoCache(File(cacheDir, "video")) }
+
+    /** Dựng video ngắn 9:16 nền; một việc tại một thời điểm. */
+    val video: VideoController by lazy {
+        val job = VideoJob(this)
+        VideoController(
+            scope = scope,
+            runner = { req, dir, progress -> job.run(req, dir, progress) },
+            cache = videoCache,
+            onRunning = { running -> if (running) VideoService.start(this) },
+            log = ::log,
+        )
+    }
+
     /** Ảnh nhỏ của mẫu và của ảnh ghép (rộng 240), giữ trong bộ nhớ. */
     val collageThumbnails: CollageThumbnails by lazy { CollageThumbnails(this) }
 
@@ -343,6 +367,13 @@ class TetherApp : Application() {
             log("Khởi động: dọn $removed ảnh chưa lưu quá hạn")
         }
         scope.launch { lutsJob.await() }
+        scope.launch(Dispatchers.IO) {
+            try {
+                videoCache.sweep()
+            } catch (e: Exception) {
+                log("Dựng video: dọn thư mục tạm lỗi: ${e.javaClass.simpleName}")
+            }
+        }
         scope.launch(Dispatchers.IO) {
             try {
                 tabletSettings.ensureLoaded()

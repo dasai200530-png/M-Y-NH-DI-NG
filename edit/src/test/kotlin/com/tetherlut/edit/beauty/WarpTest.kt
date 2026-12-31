@@ -32,7 +32,7 @@ class WarpTest {
         val ops = WarpPlanner.plan(listOf(face), params(Adjust.EYE_ENLARGE to 100f), w, h)
         assertEquals(2, ops.size)
         val scales = ops.map { it as WarpOp.Scale }
-        scales.forEach { assertEquals(0.18f, it.a, 1e-6f) }
+        scales.forEach { assertEquals(WarpPlanner.EYE_A, it.a, 1e-6f) }
         assertEquals(1.6f * 90f, scales[0].r, 1e-2f)
         assertEquals(1.6f * 90f, scales[1].r, 1e-2f)
         val s = scales[0]
@@ -67,7 +67,7 @@ class WarpTest {
         val wf = face.widthPx(w, h)
         val ops = WarpPlanner.plan(listOf(face), params(Adjust.FACE_SLIM to 100f), w, h)
         assertEquals(6, ops.size)
-        ops.forEach { assertInward(face, it as WarpOp.Move, 0.06f * wf, 0.22f * wf, normalized = true) }
+        ops.forEach { assertInward(face, it as WarpOp.Move, WarpPlanner.SLIM_LEN * wf, 0.22f * wf, normalized = true) }
         val half = WarpPlanner.plan(listOf(face), params(Adjust.FACE_SLIM to 50f), w, h)
         for (i in ops.indices) {
             assertEquals((ops[i] as WarpOp.Move).v.length() / 2f, (half[i] as WarpOp.Move).v.length(), 1e-3f)
@@ -80,7 +80,7 @@ class WarpTest {
         val wf = tilted.widthPx(w, h)
         val ops = WarpPlanner.plan(listOf(tilted), params(Adjust.FACE_SLIM to 100f), w, h)
         assertEquals(6, ops.size)
-        ops.forEach { assertInward(tilted, it as WarpOp.Move, 0.06f * wf, 0.22f * wf, normalized = true) }
+        ops.forEach { assertInward(tilted, it as WarpOp.Move, WarpPlanner.SLIM_LEN * wf, 0.22f * wf, normalized = true) }
     }
 
     /** Largest |d| on a 2 px grid over the face oval's box grown by [pad] px. */
@@ -107,11 +107,11 @@ class WarpTest {
         val wf = face.widthPx(w, h)
         val slim = WarpPlanner.plan(listOf(face), params(Adjust.FACE_SLIM to 100f), w, h)
         val slimMax = maxDisplacement(slim, 0.3f * wf)
-        assertTrue(slimMax <= 0.065f * wf, "face slim max |d| ${slimMax / wf} Wf")
-        assertTrue(slimMax >= 0.05f * wf, "face slim still slims: ${slimMax / wf} Wf")
+        assertTrue(slimMax <= (WarpPlanner.SLIM_LEN + 0.005f) * wf, "face slim max |d| ${slimMax / wf} Wf")
+        assertTrue(slimMax >= (WarpPlanner.SLIM_LEN - 0.01f) * wf, "face slim still slims: ${slimMax / wf} Wf")
         val chin = WarpPlanner.plan(listOf(face), params(Adjust.CHIN_V to 100f), w, h)
         val chinMax = maxDisplacement(chin, 0.3f * wf)
-        assertTrue(chinMax <= 0.055f * wf, "chin V max |d| ${chinMax / wf} Wf")
+        assertTrue(chinMax <= (WarpPlanner.CHIN_LEN + 0.005f) * wf, "chin V max |d| ${chinMax / wf} Wf")
     }
 
     @Test
@@ -122,9 +122,9 @@ class WarpTest {
         val a = FloatArray(2).also { WarpField.displacement(c.x - 0.5f, c.y, ops, it) }
         val b = FloatArray(2).also { WarpField.displacement(c.x + 0.5f, c.y, ops, it) }
         val magnification = 1f / (1f + (b[0] - a[0]))
-        assertTrue(magnification > 1.15f, "magnification $magnification")
-        // a = 0.18 gives 1 / (1 - 0.18) = 1.2195 at the exact centre.
-        assertTrue(magnification <= 1f / (1f - 0.18f) + 1e-3f, "magnification $magnification")
+        assertTrue(magnification > 1.09f, "magnification $magnification")
+        // a = EYE_A gives 1 / (1 - a) at the exact centre (0.11: 1.1236).
+        assertTrue(magnification <= 1f / (1f - WarpPlanner.EYE_A) + 1e-3f, "magnification $magnification")
     }
 
     @Test
@@ -165,10 +165,10 @@ class WarpTest {
         val wf = face.widthPx(w, h)
         val chin = WarpPlanner.plan(listOf(face), params(Adjust.CHIN_V to 100f), w, h)
         assertEquals(2, chin.size)
-        chin.forEach { assertInward(face, it as WarpOp.Move, 0.05f * wf, 0.25f * wf, normalized = true) }
+        chin.forEach { assertInward(face, it as WarpOp.Move, WarpPlanner.CHIN_LEN * wf, 0.25f * wf, normalized = true) }
         val nose = WarpPlanner.plan(listOf(face), params(Adjust.NOSE_SLIM to 100f), w, h)
         assertEquals(2, nose.size)
-        nose.forEach { assertInward(face, it as WarpOp.Move, 0.03f * wf, 0.12f * wf) }
+        nose.forEach { assertInward(face, it as WarpOp.Move, WarpPlanner.NOSE_LEN * wf, 0.12f * wf) }
     }
 
     @Test

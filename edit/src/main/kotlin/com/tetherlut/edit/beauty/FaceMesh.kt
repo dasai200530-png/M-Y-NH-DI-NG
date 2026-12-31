@@ -28,6 +28,10 @@ object FaceMesh {
     val LIPS_OUTER = intArrayOf(
         61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146,
     )
+    /** Viền trong của môi (miệng mở thấy răng). */
+    val LIPS_INNER = intArrayOf(
+        78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
+    )
     const val IRIS_R = 468
     const val IRIS_L = 473
     const val EYE_CORNER_R_OUTER = 33

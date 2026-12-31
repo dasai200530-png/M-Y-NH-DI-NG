@@ -30,10 +30,13 @@ object EffectPresets {
         ),
     )
 
-    /** Bỏ mọi mục hiệu ứng của [layer] trừ `BG_BLUR` (xóa phông là lựa chọn riêng), rồi đặt giá trị của nhóm. */
+    /** Mục hiệu ứng mà nhóm sẵn không đụng tới: xóa phông, rõ nét, khử mờ là lựa chọn riêng của từng ảnh. */
+    val independent: Set<Adjust> = setOf(Adjust.BG_BLUR, Adjust.CLARITY, Adjust.DEHAZE)
+
+    /** Bỏ mọi mục hiệu ứng của [layer] trừ [independent], rồi đặt giá trị của nhóm. */
     fun apply(layer: EditLayer, preset: EffectPreset): EditLayer {
         var out = layer
-        for (a in Adjust.effects) if (a != Adjust.BG_BLUR) out = out.without(a)
+        for (a in Adjust.effects) if (a !in independent) out = out.without(a)
         for ((a, v) in preset.values) out = out.with(a, v)
         return out
     }

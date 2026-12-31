@@ -19,6 +19,7 @@ import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.beauty.BeautyNeeds
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.media.ImageLoader
+import com.tetherlut.app.render.PhotoCrops
 import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.Adjust
@@ -140,11 +141,13 @@ class Thumbnails(private val app: TetherApp) {
         } catch (e: Exception) {
             logOnce("Dựng ảnh thu nhỏ lỗi: $e")
             // Làm đẹp lỗi: thử chỉ chỉnh màu; GPU hỏng hẳn: vẫn hiện ảnh gốc thu nhỏ. Không ghi cache đĩa.
-            return if (beauty == null && person == null) src else colorOnly(src, params, lut)
+            val fallback = if (beauty == null && person == null) src else colorOnly(src, params, lut)
+            return PhotoCrops.apply(fallback, params.activeCrop)
         }
         src.recycle()
-        target?.let { write(out, it) }
-        return out
+        val cropped = PhotoCrops.apply(out, params.activeCrop)
+        target?.let { write(cropped, it) }
+        return cropped
     }
 
     private suspend fun colorOnly(src: Bitmap, params: EditParams, lut: CubeLut?): Bitmap = try {

@@ -6,7 +6,6 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,6 +13,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.tetherlut.app.ui.AppNav
+import com.tetherlut.app.ui.theme.TetherTheme
+import com.tetherlut.app.ui.theme.UiPrefs
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -21,6 +22,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UiPrefs.init(this)
         if (savedInstanceState == null) app.camera.onNewUsbIntent(intent)
         // Thông báo cấp app (kết quả Lưu...): chỉ hiện khi Activity đang hiển thị, phần còn lại chờ trong kênh.
         lifecycleScope.launch {
@@ -36,7 +38,8 @@ class MainActivity : ComponentActivity() {
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
-            MaterialTheme {
+            val sunlight by UiPrefs.sunlight.collectAsState()
+            TetherTheme(sunlight = sunlight) {
                 AppNav(app)
             }
         }

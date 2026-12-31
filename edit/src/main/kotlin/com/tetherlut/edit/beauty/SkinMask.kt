@@ -19,6 +19,10 @@ class SkinMasks(
     val faceWeight: ByteArray,
     val person: ByteArray,
     val clothes: ByteArray = ByteArray(w * h),
+    /** Trong viền môi (răng), làm mềm 1 ô. */
+    val teeth: ByteArray = ByteArray(w * h),
+    /** Trong viền mắt (lòng trắng, mống mắt), làm mềm 1 ô. */
+    val eyes: ByteArray = ByteArray(w * h),
 )
 
 object SkinMask {
@@ -61,6 +65,8 @@ object SkinMask {
         val faceId = ByteArray(w * h)
         val best = FloatArray(w * h)
         val region = FloatArray(w * h)
+        val teethF = FloatArray(w * h)
+        val eyesF = FloatArray(w * h)
         faces.forEachIndexed { k, face ->
             fun pts(ids: IntArray) = ids.map { face.point(it, w, h) }
             // Per-face weight: oval extended down over the neck, feathered like the skin; the largest weight wins
@@ -83,6 +89,9 @@ object SkinMask {
                 pts(FaceMesh.LIPS_OUTER),
             )
             for (poly in holes) fillPolygon(enlarge(poly), w, h) { excl[it] = 1f }
+            fillPolygon(pts(FaceMesh.LIPS_INNER), w, h) { teethF[it] = 1f }
+            fillPolygon(pts(FaceMesh.RIGHT_EYE), w, h) { eyesF[it] = 1f }
+            fillPolygon(pts(FaceMesh.LEFT_EYE), w, h) { eyesF[it] = 1f }
         }
 
         repeat(BLUR_PASSES) { boxBlur(m, w, h, BLUR_RADIUS) }
@@ -92,7 +101,11 @@ object SkinMask {
         val person = PersonMask.from(cat, imageW, imageH).values
         boxBlur(cm, w, h, CLOTHES_BLUR_RADIUS)
         val clothes = ByteArray(w * h) { (cm[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
-        return SkinMasks(w, h, skin, faceId, faceWeight, person, clothes)
+        boxBlur(teethF, w, h, 1)
+        boxBlur(eyesF, w, h, 1)
+        val teeth = ByteArray(w * h) { (teethF[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
+        val eyes = ByteArray(w * h) { (eyesF[it].coerceIn(0f, 1f) * 255f).roundToInt().toByte() }
+        return SkinMasks(w, h, skin, faceId, faceWeight, person, clothes, teeth, eyes)
     }
 
     /**

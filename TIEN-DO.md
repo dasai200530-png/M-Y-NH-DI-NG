@@ -1,0 +1,234 @@
+# Tiến độ TetherLUT
+
+Cập nhật: 13/12/2026 · Nhánh: `claude/hoan-thien-giao-dien` (tách từ `feat/video`)
+
+## Đã xong
+
+- **Bản 1–8**: kết nối máy ảnh, LUT, buổi khách, ghép ảnh, logo, làm đẹp AI, Drive + QR, màn khách trên tablet.
+- **Bản 9 – video ngắn 9:16**: đủ 6 phần, đã sửa các lỗi review cuối (commit `e9c9df0`).
+- **Phần cuối còn dở**: Android 9 (API 28) chưa xin quyền ghi bộ nhớ khi bấm "Tạo video" nên video không lưu được. Đã thêm bước xin quyền (`01ea72d`).
+- **Build trên GitHub**: mỗi lần đẩy lên nhánh `feat/**` hoặc `claude/**`, GitHub tự chạy test và tạo APK.
+- **Giao diện (mục 1–5)** (`6f78862`):
+  1. Nền tối #000–#121212, chữ trắng / xám nhạt.
+  2. Nút icon + 1–2 chữ ở màn Buổi, Khách, Cài đặt.
+  3. Thanh icon dưới: Chụp, Ảnh, Khách, Gửi, Cài đặt.
+  4. Một màu nhấn xanh #2D8CFF cho nút chính, icon đang chọn; góc bo tròn.
+  5. Công tắc "Chế độ ngoài nắng" (Cài đặt, hoặc icon mặt trời ở màn Khách): tương phản cao, chữ và icon to hơn ~15%.
+  - Thêm màn **Ảnh**: lưới ảnh lớn, lọc Tất cả / Đã Lưu / Chưa Lưu / Cần xem, nhấn giữ để xem to.
+- **Mục 6 – thanh trạng thái trên cùng** (luôn hiện ở 5 màn chính):
+  - Máy ảnh: tên máy / đang nhận % / chưa cắm / lỗi. Chạm để xem cách cắm OTG.
+  - Số ảnh chưa Lưu của buổi đang mở.
+  - Mạng: Wi-Fi, 4G, mạng yếu, mất mạng.
+  - Drive: chờ tải, đang tải, dừng, lỗi, xong (ẩn khi chưa đăng nhập Drive).
+  - Rút cáp giữa buổi: dòng đỏ "Mất kết nối máy ảnh" với nút Cách cắm và Thử lại; bấm "Đã rút có chủ ý" để ẩn.
+- **Mục 7 – khu Chụp** (đầu màn buổi, cuộn cùng lưới ảnh):
+  - Ảnh mới nhất hiện to; máy ảnh gửi ảnh mới về thì tự nhảy sang ảnh mới. Chạm ảnh to để sửa.
+  - Dải ảnh gần đây (40 ảnh), chạm để xem to; dấu tích xanh là ảnh đã Lưu.
+  - Dải LUT một chạm: Gốc + LUT trong thư viện (yêu thích trước). Từ mục 8, chạm là chọn màu cho ảnh tiếp theo.
+  - Nút LƯU to: LƯU / Đang lưu… / Đã Lưu / Lưu lại (khi đã sửa sau lần Lưu). Lưu giống hệt nút Lưu trong màn sửa.
+- **Mục 8 – màu cho ảnh tiếp theo**:
+  - Dòng "Màu ảnh tiếp theo: <tên LUT>" trên dải LUT.
+  - Chạm một LUT: ảnh đang xem đổi màu ngay, các ảnh chụp sau tự mang màu đó; ảnh cũ giữ màu cũ.
+  - "Áp cả buổi": mọi ảnh trong buổi dùng màu đang chọn (bỏ màu riêng của từng ảnh, từng cảnh).
+  - Nút ổ khóa: khóa màu cho cả buổi, dải LUT và "Áp cả buổi" không bấm được cho đến khi mở khóa.
+- **Mục 9 – lọc nhanh Giữ/Bỏ** (tab Ảnh):
+  - Mỗi ô ảnh có hai nút tròn: dấu X (Bỏ) và ngón cái (Giữ). Bấm lại nút đang sáng để bỏ đánh dấu.
+  - Ảnh đã Bỏ mờ đi, biến khỏi Tất cả / Đã Lưu / Chưa Lưu / Cần xem, nằm riêng ở mục "Đã bỏ".
+  - Chạm giữ một ảnh: xem to với ba nút Bỏ / Giữ / Sửa.
+  - Khách (màn chọn ảnh, QR, tablet) chỉ thấy ảnh đã Lưu và không bị Bỏ.
+- **Mục 10 – Gửi cho khách một chạm** (tab Gửi):
+  - Mở ra là đã chọn sẵn mọi ảnh đã Lưu; bỏ chọn ảnh nào thì chạm ảnh đó.
+  - Nút to "Tạo QR (n ảnh)": tạo thư mục Drive và hiện QR.
+  - Nút Zalo và Gửi gần: gửi thẳng file gốc qua Zalo hoặc bảng chia sẻ của Android (có Quick Share), không cần Drive.
+  - Màn QR: thanh tiến độ "Đã có 5/8 ảnh", số ngày còn lại trước khi link tự xóa, nút Zalo (gửi link), Copy link, Khác.
+- **Mục 11 – SĐT khách và hàng đợi khi mất mạng**:
+  - Tab Gửi có dòng "SĐT/Zalo khách": Thêm / Sửa số, nút "Chat Zalo" mở khung chat với khách để gửi lại sau. Số chỉ lưu trong máy.
+  - Màn QR: có số khách thì thêm nút "Nhắn link cho 0912 345 678" (mở tin nhắn SMS có sẵn link).
+  - Hàng đợi tải Drive vẫn nằm trong máy khi mất mạng; có mạng lại thì tự tải tiếp, kể cả khi app đã tắt.
+- **Mục 12 – Logo và khung cắt ở tab Gửi**:
+  - Đã chọn tệp logo thì có nút "Logo: bật/tắt" và 4 góc (trên trái, trên phải, dưới trái, dưới phải). Đủ 9 vị trí vẫn ở Cài đặt → Logo.
+  - Khung cắt Gốc / 4:5 / 9:16, cắt giữa ảnh. Ảnh ngang thì cắt 5:4 / 16:9 để không mất quá nửa ảnh. Logo in vào góc của ảnh đã cắt.
+  - Đổi lựa chọn thì ảnh đã lưu hiện "Chưa lưu" để lưu lại theo kiểu mới. Ảnh ghép không bị cắt.
+- **Mục 13 – Màn khách trên tablet**:
+  - Đầu trang ghi "Ảnh của bạn" và cách chọn; chỉ hiện ảnh đã Lưu, không bị Bỏ của buổi đang mở.
+  - Nút "Lấy n ảnh" to (cao 88px), nút "Chọn hết / Bỏ hết", dòng "Đã chọn 3/12 ảnh".
+  - Không ai chạm 45 giây thì tự chiếu ảnh lớn (5 giây một ảnh, chuyển mờ dần); chạm bất kỳ đâu là về lưới.
+  - Điện thoại: thẻ "Bước 4: Ghim màn hình trên tablet" có cách làm cho Android và iPad; trang PIN trên tablet cũng nhắc.
+- **Mục 14 – Cài đặt chia nhóm có icon**:
+  - Mỗi nhóm là một thẻ có icon, tên và dòng mô tả; chạm để mở hoặc gập: Giao diện, Máy ảnh, Màu (LUT), Gửi ảnh, Logo, AI, Bộ nhớ máy, Nhật ký lỗi.
+  - Máy ảnh gồm tách cảnh và cách nối Sony / Canon / Nikon; Gửi ảnh là Drive và số ngày tự xóa; Logo thêm chọn khung cắt.
+  - Nhật ký lỗi: nút gửi log đặt đầu, kiểm tra video, số phiên bản ở cuối trang.
+- **Icon cho các màn còn lại**:
+  - Chỉnh ảnh: tab Màu / Chỉnh / Làm đẹp / Hiệu ứng / AI có icon; nút hoàn tác, làm lại là icon; nút Lưu, Áp cho cả cảnh, Thư viện LUT, Lấy màu theo ảnh có icon.
+  - Ghép ảnh, Video ngắn, Tablet: các nút chính có icon đứng trước chữ ngắn.
+- **Làm đẹp tự nhiên (sửa theo phản hồi 13/12)**:
+  - Da: làm mịn giữ lại vân da và lỗ chân lông (60 % chi tiết nhỏ), chỉ làm đều vết loang lớn; vẫn chỉ trên vùng da.
+  - Mặt: lực tối đa nhẹ hơn (mắt 11 % thay 18 %, gọn mặt 4 % thay 6 %, cằm 3,5 %, mũi 2 %); nền cạnh má vẫn thẳng.
+  - Dáng: gọn người 3 %, eo 3,5 %, tay 4,5 % (cũ 4/5/6 %); chỉ dời người, nền giữ thẳng.
+  - Áo: là áo giữ sợi vải, lực 0,6 thay 0,7.
+  - Cọ đẩy: hết lỗi đẩy đầu ra nền thì đầu bị nền đè mất; mỗi nét dời tối đa nửa vòng cọ (cũ 0,8), cọ to nhất 48 dp.
+  - Xóa vật thể: vùng vá nở thêm vài điểm ảnh để không sót viền mờ quanh vật; gợi ý dùng AI cho vật lớn.
+- **Combo (bộ chỉnh lưu sẵn)**:
+  - Màn sửa ảnh có hàng Combo trên các tab: chạm một combo là áp cho ảnh (LUT + mọi thanh chung), vẫn kéo thanh chỉnh tay tiếp được; hoàn tác được.
+  - "Lưu combo" lưu đúng chỉnh đang thấy trên ảnh; giữ lâu một combo để xóa. Chỉnh riêng từng mặt, nét đẩy, vùng xóa không vào combo.
+  - "Ảnh chụp tiếp": các ảnh mới về tự có chỉnh như ảnh đang sửa, ảnh đã chụp không đổi. Ở khu Chụp có hàng "Chỉnh ảnh tiếp theo" để chọn combo đã lưu hoặc Bỏ.
+  - "Công thức" cũ đổi tên thành "Combo cả buổi" (áp cho mọi ảnh của buổi), dùng chung kho combo.
+- **Chấm mụn**: Làm đẹp → Công cụ → Chấm mụn. Chạm lên nốt mụn hoặc vết thâm, nhấc tay là vá ngay bằng bộ vá của Xóa vật thể (vùng nhỏ nên nhanh và tự nhiên). Vào công cụ là cọ tự nhỏ lại, thoát ra thì trả cỡ cọ cũ.
+- **Cắt và xoay thẳng**: tab Cắt ở màn sửa ảnh (chỉ khi sửa một ảnh). Chọn tỉ lệ (Tự do, Gốc, 1:1, 4:5, 3:2, 2:3, 16:9, 9:16), kéo trong khung để dời, kéo góc để đổi cỡ, thanh Xoay thẳng ±15°. Ảnh lưu, ảnh thu nhỏ, ghép, video và gửi khách đều theo khung đã cắt; khung cắt 4:5/9:16 lúc Lưu (Cài đặt logo) cắt tiếp từ ảnh đã cắt. Xem trước ở các tab khác vẫn hiện cả ảnh, có nhãn "Đã cắt".
+- **Mẫu video**: ở màn Video chọn mẫu (Cưới, Du lịch, Kỷ yếu, Phố, Nhịp nhanh, hoặc mẫu tự tạo). Ảnh chọn tự lấp vào các ô theo thứ tự; nút Xem trước chạy thử ngay trên máy. "Quản lý mẫu" để tạo, sửa, sao chép, xoá, nhập và xuất gói mẫu (.zip). Trong màn sửa mẫu: mỗi ô có thời lượng, chuyển động (phóng, lùi, lia), chuyển cảnh riêng, chữ (vị trí, cỡ) và ảnh PNG phủ riêng; cả mẫu có chuyển cảnh chung, nhạc (MP3/M4A của bạn), khung PNG phủ cả video, đoạn mở đầu và kết thúc MP4 tối đa 5 giây. Sau khi dựng có nút "Mở trong CapCut" để gửi video sang CapCut chỉnh tiếp. Mẫu của CapCut không nhập được vào app.
+- **HSL chỉnh từng màu**: tab Chỉnh, dưới các thanh cơ bản có mục "HSL – chỉnh từng màu" với 8 chấm màu (Đỏ, Cam, Vàng, Xanh lá, Xanh ngọc, Xanh dương, Tím, Hồng). Mỗi màu có Sắc độ (xoay màu tối đa 30°), Bão hòa và Độ sáng. Các dải màu chuyển mềm sang nhau, màu xám và trắng không bị ảnh hưởng. Chấm có dấu trắng là màu đã chỉnh; "Đặt lại HSL" bỏ hết trong một bước hoàn tác. Lưu vào combo và áp cho cả cảnh như các thanh khác.
+- **Trắng răng, sáng mắt**: tab Làm đẹp → mục "Da, răng, mắt", chỉnh chung hoặc riêng từng mặt. Trắng răng chỉ tác động trong viền môi trong và chỉ lên điểm sáng không đỏ (răng), nên môi, lợi và khoảng tối trong miệng giữ nguyên: bớt vàng, bớt bão hòa, sáng nhẹ. Sáng mắt: lòng trắng sáng hơn, bớt tia đỏ; mống mắt đậm màu và trong hơn. Mặt nạ vẽ từ điểm mốc khuôn mặt, đi theo các phép bóp mặt.
+- **Rõ nét, Khử mờ**: tab Hiệu ứng → nhóm "Chi tiết". Rõ nét (−100..100) tăng hoặc giảm tương phản vùng so với độ sáng trung bình xung quanh, mạnh ở vùng trung tính, nhẹ ở vùng rất sáng và rất tối để không cháy. Khử mờ dương lấy đi lớp sương theo kênh tối (dark channel), nền trắng giữ trắng; âm phủ một lớp sương xám nhẹ. Hai thanh này không bị nhóm hiệu ứng sẵn xóa đi.
+- **Chỉnh theo vùng**: tab Chỉnh → "Theo vùng". Thêm tối đa 4 vùng, mỗi vùng là vùng tròn (elip, có viền mềm) hoặc vùng dải (chuyển dần từ chấm A tới chấm B). Mỗi vùng có Phơi sáng, Tương phản, Bão hòa, Nhiệt độ và công tắc "Chỉnh phía ngoài". Kéo chấm giữa để dời, chấm viền hoặc hai chấm đầu dải để đổi cỡ; ảnh xem trước đổi ngay khi kéo, thả tay mới ghi lịch sử (hoàn tác được). Vùng là của riêng tấm ảnh, không bị "Áp cho cả cảnh" hay combo xóa; khung cắt cũng được giữ khi áp cho cả cảnh.
+
+## Thanh dưới mở đâu
+
+| Nút | Mở |
+|---|---|
+| Chụp | Buổi đang mở (màn chụp hiện có) |
+| Ảnh | Lưới ảnh của buổi đang mở |
+| Khách | Danh sách buổi (mỗi buổi là một khách) |
+| Gửi | Chọn ảnh gửi khách → QR |
+| Cài đặt | Cài đặt |
+
+Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, mẫu ghép).
+
+## Còn lại (theo thứ tự)
+
+Đã xong toàn bộ bản yêu cầu sắp xếp lại giao diện.
+
+Lỗi nhỏ để sau (bản 9): thông báo "xong" của video thứ nhất không hiện nếu video thứ hai bắt đầu ngay sau đó.
+
+## Lấy APK
+
+1. Mở repo trên GitHub → tab **Actions** → workflow **Build APK**.
+2. Chọn lần chạy mới nhất của nhánh `claude/hoan-thien-giao-dien` (dấu tích xanh).
+3. Kéo xuống **Artifacts** → tải `TetherLUT-apk` (file zip, trong có `TetherLUT-<mã>.apk`). Giữ 14 ngày.
+4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
+
+## Cách thử
+
+### Giao diện
+- [ ] Mở app: nền đen, nút chính màu xanh, không còn màn trắng.
+- [ ] Thanh dưới có 5 icon; bấm từng cái, icon đang chọn sáng xanh.
+- [ ] Chưa mở buổi nào: bấm Chụp/Ảnh/Gửi → về màn Khách (không lỗi).
+- [ ] Màn Ảnh: đổi bộ lọc, số trên chip đúng; nhấn giữ ảnh → xem to; chạm → chỉnh ảnh.
+- [ ] Bật "Chế độ ngoài nắng": chữ, icon to hơn, tương phản rõ; tắt app mở lại vẫn giữ.
+- [ ] Android 15 (S24): thanh dưới không bị thanh điều hướng hệ thống che.
+
+### Thanh trạng thái (mục 6)
+- [ ] Chưa cắm máy: ô máy ảnh ghi "Chưa cắm", không có dòng đỏ.
+- [ ] Cắm máy qua OTG: ô đổi thành tên máy, màu xanh lá; chụp thì hiện "Đang nhận %".
+- [ ] Rút cáp: hiện dòng đỏ "Mất kết nối máy ảnh"; Cách cắm mở hướng dẫn; cắm lại thì dòng đỏ tự mất.
+- [ ] Số "chờ" giảm khi bấm Lưu ảnh.
+- [ ] Tắt Wi-Fi để dùng 4G: ô mạng ghi "4G". Bật chế độ máy bay: "Mất mạng", ô Drive chuyển "Drive dừng".
+
+### Khu Chụp (mục 7)
+- [ ] Cắm máy, chụp 3 tấm: ảnh to tự đổi sang tấm mới nhất, dải ảnh có đủ 3 tấm.
+- [ ] Chạm ảnh cũ trong dải: ảnh to đổi theo; chụp thêm tấm mới thì tự quay về tấm mới.
+- [ ] Chạm một LUT: ảnh to đổi màu, dòng "Màu ảnh tiếp theo" đổi tên; chụp tấm mới thì tấm mới cũng mang màu đó, tấm cũ không đổi.
+- [ ] Bấm "Áp cả buổi": mọi ảnh đổi sang màu đang chọn.
+- [ ] Bấm ổ khóa: dải LUT mờ đi, chạm không đổi được; chụp tiếp vẫn đúng màu đã khóa. Bấm lại để mở.
+- [ ] Bấm LƯU: nút thành "Đang lưu…" rồi "Đã Lưu", ảnh có trong thư viện điện thoại.
+- [ ] Sửa ảnh đã Lưu rồi quay lại: nút ghi "Lưu lại".
+
+### Lọc nhanh Giữ/Bỏ (mục 9)
+- [ ] Tab Ảnh: bấm X ở một ảnh, ảnh mờ đi và chuyển sang mục "Đã bỏ"; bấm X lần nữa ảnh quay lại.
+- [ ] Bấm ngón cái: nút sáng xanh lá.
+- [ ] Chạm giữ một ảnh: hiện ảnh to và ba nút Bỏ / Giữ / Sửa; Sửa mở màn chỉnh ảnh.
+- [ ] Lưu một ảnh rồi Bỏ nó: màn chọn ảnh của khách và tablet không còn ảnh đó.
+
+### Gửi cho khách (mục 10)
+- [ ] Tab Gửi: mọi ảnh đã Lưu được chọn sẵn, nút ghi "Tạo QR (n ảnh)".
+- [ ] Bấm Zalo: Zalo mở với các ảnh đã chọn; máy chưa cài Zalo thì hiện bảng chia sẻ.
+- [ ] Bấm Gửi gần: bảng chia sẻ của Android hiện, có Quick Share.
+- [ ] Tạo QR: thanh tiến độ chạy đến đủ ảnh, dòng "Ảnh sẽ tự xóa sau n ngày" đúng số ngày còn lại.
+- [ ] Ở màn QR bấm Zalo / Copy link / Khác: link thư mục được gửi hoặc sao chép.
+
+### SĐT khách và mất mạng (mục 11)
+- [ ] Tab Gửi: bấm Thêm, nhập số, Lưu: số hiện dạng 0912 345 678; thoát app vào lại vẫn còn.
+- [ ] Bấm Chat Zalo: Zalo mở khung chat với số đó.
+- [ ] Tạo QR khi đã có số: có nút "Nhắn link cho …", bấm mở tin nhắn có sẵn link.
+- [ ] Tắt mạng, Lưu vài ảnh, đóng app, bật mạng lại: thanh trạng thái báo "Chờ tải" rồi tải hết mà không cần mở app.
+
+### Logo và khung cắt (mục 12)
+- [ ] Cài đặt → Logo chọn tệp logo, rồi vào tab Gửi: thấy nút Logo và 4 góc.
+- [ ] Chọn góc Trên trái, Lưu lại một ảnh: logo nằm góc trên trái.
+- [ ] Chọn 4:5, Lưu một ảnh dọc: ảnh ra tỉ lệ 4:5 (ví dụ 4000×5000). Chọn 9:16 với ảnh ngang: ra 16:9.
+- [ ] Đổi khung xong, ảnh đã lưu trước đó hiện trong lọc "Chưa lưu".
+
+### Màn khách trên tablet (mục 13)
+- [ ] Bật Tablet, vào bằng PIN: đầu trang ghi "Ảnh của bạn", nút "Chọn ảnh để lấy" mờ khi chưa chọn.
+- [ ] Bấm "Chọn hết": mọi ảnh có dấu ✓, nút thành "Lấy 12 ảnh"; bấm "Bỏ hết" thì bỏ.
+- [ ] Để yên 45 giây: tablet chiếu ảnh lớn lần lượt; chạm một cái về lưới, không chọn nhầm ảnh.
+- [ ] Trên điện thoại, màn Tablet có thẻ Bước 4 ghim màn hình.
+
+### Cài đặt chia nhóm (mục 14)
+- [ ] Mở Cài đặt: thấy các thẻ có icon, chỉ Giao diện mở sẵn.
+- [ ] Chạm từng thẻ: mở ra đúng phần (Drive ở Gửi ảnh, khóa Gemini ở AI, gửi log ở Nhật ký lỗi); chạm lại thì gập.
+- [ ] Xoay màn hình: thẻ đang mở vẫn mở.
+
+### Làm đẹp tự nhiên
+- [ ] Ảnh chân dung, Da & áo → Mịn da 60: da đều màu nhưng còn thấy lỗ chân lông, không bết như sáp.
+- [ ] Mặt → Mắt to / Gọn mặt kéo hết 100: vẫn ra mặt người thật, khung cửa cạnh má không cong.
+- [ ] Công cụ → Cọ đẩy: kéo mép tóc ra ngoài vài nét ngắn: tóc đi theo ngón tay, không bị mất.
+- [ ] Công cụ → Xóa vật thể: tô một vật nhỏ trên tường: không còn quầng viền quanh chỗ xóa.
+
+### Combo
+- [ ] Chỉnh một ảnh (LUT + sáng + tương phản) → Lưu combo "Phố cổ" → mở ảnh khác, chạm "Phố cổ": ảnh giống hệt, kéo thanh tiếp vẫn được.
+- [ ] Chạm "Ảnh chụp tiếp" → chụp thêm từ máy ảnh: ảnh mới hiện ngay ở khu Chụp với đúng chỉnh đó; ảnh cũ không đổi.
+- [ ] Khu Chụp → "Chọn combo" → chọn combo khác → chụp: ảnh mới theo combo mới; bấm "Bỏ" thì ảnh sau chỉ còn màu.
+
+### Chấm mụn
+- [ ] Ảnh chân dung có mụn → Làm đẹp → Công cụ → Chấm mụn → phóng to, chạm từng nốt: nốt biến mất, da quanh đó vẫn có vân, không thành mảng phẳng.
+- [ ] Chạm liên tục nhiều nốt: nốt sau chỉ nhận chạm khi nốt trước vá xong (thanh tiến độ biến mất).
+
+### Cắt và xoay thẳng
+- [ ] Sửa ảnh → tab Cắt → chọn 4:5, kéo khung sang trái, kéo góc nhỏ lại: khung giữ đúng 4:5, không ra ngoài ảnh.
+- [ ] Kéo Xoay thẳng tới 3°: ảnh xoay, không lộ góc đen. Lưu ảnh: ảnh trong thư viện đúng khung và góc đó.
+- [ ] Hoàn tác: khung về lần trước. Đặt lại: về cả ảnh. Ảnh thu nhỏ ở khu Chụp theo khung đã cắt.
+
+### Mẫu video
+- [ ] Video → chọn mẫu Cưới, chọn 10 ảnh: báo chỉ dùng 8 ảnh đầu. Xem trước chạy đủ 8 ô, có chữ "Our Wedding Day".
+- [ ] Tạo video theo mẫu: video dài đúng như ước tính, chuyển cảnh mờ chồng, chữ ở đáy.
+- [ ] Quản lý mẫu → Tạo mẫu mới → gắn nhạc MP3, khung PNG 1080×1920, mở đầu MP4 ngắn, chữ ô 1 → Lưu → dựng video: có nhạc, khung, đoạn mở đầu.
+- [ ] Xuất gói mẫu ra .zip, xoá mẫu, nhập lại .zip: mẫu về đủ nhạc và ảnh phủ.
+- [ ] Sau khi dựng xong, bấm "Mở trong CapCut": máy có CapCut thì mở CapCut, không có thì hiện danh sách app để chia sẻ.
+
+### HSL
+- [ ] Ảnh có trời xanh: chọn chấm Xanh dương, kéo Độ sáng về -60: trời tối và đậm hơn, da người không đổi.
+- [ ] Chấm Cam, kéo Sắc độ +40 và Bão hòa -20: da ngả vàng nhẹ, bớt đỏ. Chấm Cam có dấu trắng.
+- [ ] Ảnh thử màu xám/trắng (giấy, tường trắng): kéo mọi thanh HSL, vùng trắng xám không đổi màu.
+- [ ] Đặt lại HSL: ảnh về như trước, bấm Hoàn tác một lần thì HSL quay lại.
+
+### Chỉnh theo vùng
+- [ ] Tab Chỉnh → Theo vùng → Vùng tròn: hiện elip giữa ảnh; kéo Phơi sáng 50: chỉ trong elip sáng lên, viền chuyển mềm.
+- [ ] Kéo chấm giữa sang chỗ mặt người, kéo chấm viền cho vừa mặt: ảnh đổi ngay khi kéo.
+- [ ] Bật "Chỉnh phía ngoài", Phơi sáng −40: nền tối đi, mặt giữ nguyên.
+- [ ] Vùng dải: trời phía trên, Nhiệt độ −40, Bão hòa 30: trời xanh hơn, phía dưới không đổi.
+- [ ] Hoàn tác: vùng về như trước lần kéo.
+- [ ] Lưu ảnh: ảnh lưu ra giống ảnh xem trước. Cắt ảnh rồi "Áp cho cả cảnh": khung cắt và vùng vẫn còn trên ảnh đó.
+
+### Rõ nét, Khử mờ
+- [ ] Ảnh phong cảnh có mây: Rõ nét 60: chi tiết mây và đá nổi hơn, không có viền sáng dày quanh mép trời.
+- [ ] Rõ nét −60: da mịn hơn, ảnh mềm hơn, không bị nhòe hẳn.
+- [ ] Ảnh trời mù hoặc qua kính: Khử mờ 50: trời xanh đậm hơn, xa rõ hơn; vùng trắng vẫn trắng.
+- [ ] Khử mờ −50: ảnh có lớp sương nhẹ, mềm.
+- [ ] Đặt Rõ nét 40 rồi bấm nhóm sẵn "Film": Rõ nét vẫn là 40.
+- [ ] Xuất ảnh: kết quả giống ảnh xem trước.
+
+### Trắng răng, sáng mắt
+- [ ] Ảnh cười thấy răng: kéo Trắng răng 60: răng trắng hơn, môi và lợi không đổi màu, không có viền trắng quanh miệng.
+- [ ] Ảnh miệng ngậm: kéo Trắng răng 100: ảnh không đổi.
+- [ ] Kéo Sáng mắt 50: lòng trắng sáng, mống mắt rõ hơn, mí và lông mi không bị sáng lên.
+- [ ] Ảnh 2 người: chọn Mặt 2, Trắng răng 80: chỉ mặt 2 đổi.
+
+### Video ngắn (bản 9)
+- [ ] Cài đặt → "Kiểm tra dựng video" báo OK.
+- [ ] 3 ảnh dọc, không nhạc, 15 s → có video 1080×1920 trong Movies/TetherLUT/<Buổi>.
+- [ ] 20 ảnh lẫn ngang/dọc + MP3 từ 0:30, 30 s → ảnh ngang có nền mờ, nhạc nhỏ dần cuối.
+- [ ] Oppo Android 9: lần đầu bấm Tạo video hiện hỏi quyền lưu; từ chối → báo lỗi, đồng ý → video lưu được.
+- [ ] Tắt màn hình giữa chừng → vẫn dựng xong. Bấm Hủy → không có file trong thư viện.
+- [ ] Tạo QR → máy khác tải được MP4; đăng TikTok/Reels đúng chiều, có tiếng.
+
+An toàn: khi sạc máy trong lúc dựng video lâu, dùng sạc zin, cắm ổ 220V chắc chắn, không để máy trên chăn đệm.

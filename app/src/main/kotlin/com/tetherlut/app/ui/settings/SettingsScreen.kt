@@ -13,9 +13,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BrandingWatermark
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import com.tetherlut.edit.logo.ExportCrop
+import com.tetherlut.app.ui.common.IconLabelButton
+import com.tetherlut.app.ui.theme.UiPrefs
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +56,8 @@ import com.tetherlut.BuildConfig
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
 import com.tetherlut.app.logo.LogoPainter
+import com.tetherlut.app.video.VideoSelfCheck
+import com.tetherlut.app.video.VideoState
 import com.tetherlut.edit.ai.AiConfig
 import com.tetherlut.edit.ai.UsageCounter
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,6 +95,8 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
     var gap by remember { mutableIntStateOf(0) }
     var freeBytes by remember { mutableLongStateOf(-1L) }
     var cleaning by remember { mutableStateOf(false) }
+    var videoChecking by remember { mutableStateOf(false) }
+    var videoCheckResult by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -106,73 +123,127 @@ fun SettingsScreen(app: TetherApp, onBack: () -> Unit, onLuts: () -> Unit, onTem
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Button(onClick = onLuts) { Text(stringResource(R.string.btn_lut_library)) }
-            Button(onClick = onTemplates) { Text(stringResource(R.string.btn_template_library)) }
-            HorizontalDivider()
-
-            if (gap > 0) {
-                Text(stringResource(R.string.settings_scene_gap, gap))
-                Slider(
-                    value = gap.toFloat(),
-                    onValueChange = { gap = it.roundToInt().coerceIn(1, 120) },
-                    valueRange = 1f..120f,
-                    onValueChangeFinished = {
-                        val minutes = gap
-                        app.log("UI: tách cảnh sau $minutes phút")
-                        app.scope.launch(Dispatchers.IO) { app.settings.update { it.copy(sceneGapMinutes = minutes) } }
-                    },
-                )
-            }
-            HorizontalDivider()
-
-            if (freeBytes >= 0) {
-                Text(stringResource(R.string.settings_storage, String.format(Locale.US, "%.1f", freeBytes / 1e9)))
-                if (Cleanup.isLowStorage(freeBytes)) {
-                    Text(stringResource(R.string.settings_low_storage), color = MaterialTheme.colorScheme.error)
-                }
-            }
-            Button(enabled = !cleaning, onClick = {
-                cleaning = true
-                app.log("UI: dọn ảnh chưa lưu")
-                uiScope.launch {
-                    try {
-                        val n = app.repository.cleanupExpired()
-                        Toast.makeText(context, context.getString(R.string.cleanup_done, n), Toast.LENGTH_LONG).show()
-                    } catch (e: Exception) {
-                        app.log("Dọn ảnh lỗi: $e")
-                        Toast.makeText(context, R.string.action_failed, Toast.LENGTH_LONG).show()
+            SettingsGroup(SettingsGroupId.DISPLAY, Icons.Filled.WbSunny, initiallyOpen = true) {
+                // Chế độ ngoài nắng: tương phản cao, chữ và icon to hơn.
+                val sunlight by UiPrefs.sunlight.collectAsState()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Chế độ ngoài nắng", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Tương phản cao, chữ và icon to hơn để nhìn rõ khi trời nắng gắt",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    freeBytes = withContext(Dispatchers.IO) { freeSpace(app) }
-                    cleaning = false
+                    Switch(checked = sunlight, onCheckedChange = { UiPrefs.setSunlight(context, it) })
                 }
-            }) { Text(stringResource(R.string.btn_cleanup)) }
-            HorizontalDivider()
+            }
 
-            LogoSection(app)
-            HorizontalDivider()
+            SettingsGroup(SettingsGroupId.CAMERA, Icons.Filled.PhotoCamera) {
+                if (gap > 0) {
+                    Text(stringResource(R.string.settings_scene_gap, gap))
+                    Slider(
+                        value = gap.toFloat(),
+                        onValueChange = { gap = it.roundToInt().coerceIn(1, 120) },
+                        valueRange = 1f..120f,
+                        onValueChangeFinished = {
+                            val minutes = gap
+                            app.log("UI: tách cảnh sau $minutes phút")
+                            app.scope.launch(Dispatchers.IO) { app.settings.update { it.copy(sceneGapMinutes = minutes) } }
+                        },
+                    )
+                }
+                Text(stringResource(R.string.guide_title), fontWeight = FontWeight.Bold)
+                GuideSection(R.string.guide_sony_title, R.string.guide_sony_body)
+                GuideSection(R.string.guide_canon_title, R.string.guide_canon_body)
+                GuideSection(R.string.guide_nikon_title, R.string.guide_nikon_body)
+                Text(stringResource(R.string.guide_untested), fontWeight = FontWeight.Bold)
+            }
 
-            AiSection(app)
-            HorizontalDivider()
+            SettingsGroup(SettingsGroupId.COLOR, Icons.Filled.Palette) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    IconLabelButton(icon = Icons.Filled.Palette, label = "Màu (LUT)", onClick = onLuts)
+                    IconLabelButton(icon = Icons.Filled.Dashboard, label = "Mẫu ghép", onClick = onTemplates)
+                }
+            }
 
-            DriveSection(app)
-            HorizontalDivider()
+            SettingsGroup(SettingsGroupId.SEND, Icons.Filled.CloudUpload) {
+                DriveSection(app)
+            }
 
-            Text(gpu ?: stringResource(R.string.gpu_checking))
-            Button(onClick = {
-                app.log("UI: chia sẻ log")
-                val files = listOf(app.logFile, File(app.logFile.parentFile, "log.1")).filter { it.exists() }
-                shareFiles(context, app, files, "text/plain", context.getString(R.string.share_log_title), R.string.share_log_failed)
-            }) { Text(stringResource(R.string.btn_share_log)) }
-            Text(stringResource(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.GIT_SHA))
-            HorizontalDivider()
+            SettingsGroup(SettingsGroupId.LOGO, Icons.Filled.BrandingWatermark) {
+                LogoSection(app)
+            }
 
-            Text(stringResource(R.string.guide_title), style = MaterialTheme.typography.titleMedium)
-            GuideSection(R.string.guide_sony_title, R.string.guide_sony_body)
-            GuideSection(R.string.guide_canon_title, R.string.guide_canon_body)
-            GuideSection(R.string.guide_nikon_title, R.string.guide_nikon_body)
-            Text(stringResource(R.string.guide_untested), fontWeight = FontWeight.Bold)
+            SettingsGroup(SettingsGroupId.AI, Icons.Filled.AutoAwesome) {
+                AiSection(app)
+            }
+
+            SettingsGroup(SettingsGroupId.STORAGE, Icons.Filled.Storage) {
+                if (freeBytes >= 0) {
+                    Text(stringResource(R.string.settings_storage, String.format(Locale.US, "%.1f", freeBytes / 1e9)))
+                    if (Cleanup.isLowStorage(freeBytes)) {
+                        Text(stringResource(R.string.settings_low_storage), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Button(enabled = !cleaning, onClick = {
+                    cleaning = true
+                    app.log("UI: dọn ảnh chưa lưu")
+                    uiScope.launch {
+                        try {
+                            val n = app.repository.cleanupExpired()
+                            Toast.makeText(context, context.getString(R.string.cleanup_done, n), Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            app.log("Dọn ảnh lỗi: $e")
+                            Toast.makeText(context, R.string.action_failed, Toast.LENGTH_LONG).show()
+                        }
+                        freeBytes = withContext(Dispatchers.IO) { freeSpace(app) }
+                        cleaning = false
+                    }
+                }) { Text(stringResource(R.string.btn_cleanup)) }
+            }
+
+            SettingsGroup(SettingsGroupId.LOG, Icons.Filled.BugReport) {
+                Button(onClick = {
+                    app.log("UI: chia sẻ log")
+                    val files = listOf(app.logFile, File(app.logFile.parentFile, "log.1")).filter { it.exists() }
+                    shareFiles(context, app, files, "text/plain", context.getString(R.string.share_log_title), R.string.share_log_failed)
+                }) { Text(stringResource(R.string.btn_share_log)) }
+                Text(gpu ?: stringResource(R.string.gpu_checking))
+                val videoJobRunning = app.video.state.collectAsState().value is VideoState.Running
+                OutlinedButton(enabled = !videoChecking && !videoJobRunning, onClick = {
+                    videoChecking = true
+                    VideoSelfCheck.active.value = true
+                    videoCheckResult = context.getString(R.string.video_check_running)
+                    app.log("UI: kiểm tra dựng video")
+                    uiScope.launch {
+                        val result = try {
+                            withContext(Dispatchers.IO) { VideoSelfCheck.run(app.cacheDir, app::log) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            app.log("Kiểm tra dựng video lỗi: ${e.javaClass.simpleName}")
+                            "Dựng video lỗi: ${e.javaClass.simpleName}"
+                        } finally {
+                            VideoSelfCheck.active.value = false
+                        }
+                        app.log(result)
+                        videoCheckResult = result
+                        videoChecking = false
+                    }
+                }) { Text(stringResource(R.string.btn_video_check)) }
+                if (videoJobRunning) Text(stringResource(R.string.video_check_busy))
+                videoCheckResult?.let { Text(it) }
+            }
+
+            Text(
+                stringResource(R.string.version, BuildConfig.VERSION_NAME, BuildConfig.GIT_SHA),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
     }
 }
@@ -192,6 +263,8 @@ private fun AiSection(app: TetherApp) {
     var limitText by remember { mutableStateOf("") }
     val usage by app.aiStore.usage.collectAsState()
     val config = remember { app.aiStore.config() }
+    var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var testing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { last4 = app.secretStore.read()?.takeLast(4) }
@@ -200,7 +273,6 @@ private fun AiSection(app: TetherApp) {
         limitText = config.monthlyLimit.toString()
     }
 
-    Text(stringResource(R.string.ai_title), style = MaterialTheme.typography.titleMedium)
     Text(
         last4?.let { stringResource(R.string.ai_key_present, it) } ?: stringResource(R.string.ai_key_absent),
     )
@@ -243,6 +315,32 @@ private fun AiSection(app: TetherApp) {
             }
         }) { Text(stringResource(R.string.ai_key_clear)) }
     }
+    Button(enabled = last4 != null && !testing, onClick = {
+        val model = AiConfig(suggestModel, imageModel).sanitized().suggestModel
+        app.log("UI: thử khóa AI")
+        testing = true
+        testResult = null
+        app.scope.launch {
+            testResult = try {
+                if (!app.network.online.value) throw com.tetherlut.edit.ai.GeminiError.Network()
+                app.gemini.ping(model)
+                true to "Khóa dùng được với model $model"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: com.tetherlut.edit.ai.GeminiError) {
+                app.log("Thử khóa AI lỗi: ${e.javaClass.simpleName}")
+                false to e.messageVi
+            } catch (e: Exception) {
+                app.log("Thử khóa AI lỗi: ${e.javaClass.simpleName}")
+                false to "Không thử được khóa"
+            } finally {
+                testing = false
+            }
+        }
+    }) { Text(if (testing) "Đang thử…" else "Thử khóa") }
+    testResult?.let { (ok, msg) ->
+        Text(msg, color = if (ok) androidx.compose.ui.graphics.Color(0xFF66BB6A) else MaterialTheme.colorScheme.error)
+    }
 
     OutlinedTextField(
         value = suggestModel,
@@ -283,6 +381,7 @@ private fun AiSection(app: TetherApp) {
 
 /** Mục "Logo / chữ ký":chọn PNG, xem thử trên ảnh mẫu xám 3:2, vị trí, kích thước, độ đậm, lề, công tắc. */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun LogoSection(app: TetherApp) {
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
@@ -326,7 +425,6 @@ private fun LogoSection(app: TetherApp) {
         }.asImageBitmap()
     }
 
-    Text(stringResource(R.string.logo_title), style = MaterialTheme.typography.titleMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { picker.launch("image/png") }) { Text(stringResource(R.string.logo_pick)) }
         Button(enabled = logo.fileHash != null, onClick = {
@@ -347,6 +445,16 @@ private fun LogoSection(app: TetherApp) {
                 val pos = LogoPosition.entries[row * 3 + col]
                 RadioButton(selected = logo.position == pos, onClick = { persist { it.copy(position = pos) } })
             }
+        }
+    }
+    Text("Khung cắt khi lưu")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ExportCrop.entries.forEach { crop ->
+            FilterChip(
+                selected = logo.crop == crop,
+                onClick = { persist { it.copy(crop = crop) } },
+                label = { Text(crop.labelVi) },
+            )
         }
     }
     LogoSlider(R.string.logo_size, logo.sizePct, 5..50) { v -> persist { it.copy(sizePct = v) } }

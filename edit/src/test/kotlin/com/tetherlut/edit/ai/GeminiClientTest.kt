@@ -213,7 +213,12 @@ class GeminiClientTest {
             HttpResponse(400, invalid400) to { e -> assertIs<GeminiError.InvalidKey>(e) },
             HttpResponse(401, "{}") to { e -> assertIs<GeminiError.InvalidKey>(e) },
             HttpResponse(403, "{}") to { e -> assertIs<GeminiError.InvalidKey>(e) },
-            HttpResponse(429, "{}") to { e -> assertIs<GeminiError.Quota>(e) },
+            HttpResponse(429, "{}") to { e -> assertIs<GeminiError.Quota>(e); kotlin.test.assertFalse(e.needsBilling) },
+            HttpResponse(429, """{"error":{"message":"Quota exceeded, limit: 0, model: x"}}""") to { e ->
+                assertIs<GeminiError.Quota>(e)
+                kotlin.test.assertTrue(e.needsBilling)
+            },
+            HttpResponse(404, "{}") to { e -> assertIs<GeminiError.ModelUnavailable>(e) },
             HttpResponse(500, "{}") to { e -> assertEquals("Máy chủ Gemini lỗi (500)", e.messageVi) },
             HttpResponse(503, "{}") to { e -> assertIs<GeminiError.Server>(e) },
             HttpResponse(400, """{"error":{"message":"other"}}""") to { e -> assertIs<GeminiError.BadResponse>(e) },

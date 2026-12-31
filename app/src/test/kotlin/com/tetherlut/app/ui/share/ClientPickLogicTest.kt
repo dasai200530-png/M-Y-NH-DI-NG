@@ -29,6 +29,33 @@ class ClientPickLogicTest {
         DriveShare("id$created", "f$created", "https://x/$created", created, keys, copied)
 
     @Test
+    fun savedUrisKeepOrderAndSkipUnsaved() {
+        val s = session(
+            listOf(Scene("a", "A", photoIds = listOf("p1", "p2"))),
+            listOf(
+                photo("p1", true).copy(saved = SavedInfo("content://p1", "k", 1)),
+                photo("p2", false),
+            ),
+            listOf(Collage("c1", "t", createdAtMs = 0, saved = SavedInfo("content://c1", "k", 2))),
+        )
+        assertEquals(
+            listOf("content://c1", "content://p1"),
+            ClientPickLogic.savedUris(s, listOf("c:c1", "p:p2", "p:p1", "p:zz", "v:x")),
+        )
+    }
+
+    @Test
+    fun daysLeftRoundsUpAndNeverNegative() {
+        val day = 86_400_000L
+        val sh = share(0)
+        assertEquals(7, ClientPickLogic.daysLeft(sh, 0, 7))
+        assertEquals(7, ClientPickLogic.daysLeft(sh, 1, 7))
+        assertEquals(1, ClientPickLogic.daysLeft(sh, 6 * day + 5, 7))
+        assertEquals(0, ClientPickLogic.daysLeft(sh, 7 * day, 7))
+        assertEquals(0, ClientPickLogic.daysLeft(sh, 9 * day, 7))
+    }
+
+    @Test
     fun onlySavedItemsPickable() {
         val s = session(
             listOf(Scene("a", "A", photoIds = listOf("p1", "p2", "p3"))),
@@ -95,5 +122,12 @@ class ClientPickLogicTest {
         val blank = DriveShare("i", "FOLD", "", 1, emptyList())
         assertEquals("https://drive.google.com/drive/folders/FOLD", ClientPickLogic.shareLink(blank))
         assertEquals("https://x/1", ClientPickLogic.shareLink(share(1)))
+    }
+
+    @Test
+    fun itemNoun() {
+        assertEquals("video", ClientPickLogic.itemNoun(listOf("v:1")))
+        assertEquals("ảnh", ClientPickLogic.itemNoun(listOf("v:1", "p:a")))
+        assertEquals("ảnh", ClientPickLogic.itemNoun(emptyList()))
     }
 }

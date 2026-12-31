@@ -3,6 +3,8 @@ package com.tetherlut.app.render
 import android.opengl.GLES30
 import com.tetherlut.edit.effects.EffectLow
 import com.tetherlut.edit.effects.EffectSettings
+import com.tetherlut.edit.effects.LocalKind
+import com.tetherlut.edit.effects.LocalMath.MAX_LOCALS
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -17,7 +19,7 @@ import java.nio.FloatBuffer
  * depend on how the image is cut into blocks. The low-resolution planes are RGBA32F textures read only with
  * `texelFetch` and blended by hand (the `samplePlane` convention: grid = u * size - 0.5, clamped to the edge), which
  * is what the CPU does: uLowA = background blur level 1 (rgb) + 1 - person (a), uLowB = background blur level 2,
- * uLowC = bloom (rgb) + halation (a).
+ * uLowC = bloom (rgb) + halation (a), uLowD = local average luma for clarity (r) + haze level for dehaze (g).
  */
 object EffectShaderSource {
     val VERTEX: String = """
@@ -45,10 +47,13 @@ object EffectShaderSource {
         uniform sampler2D uLowA;
         uniform sampler2D uLowB;
         uniform sampler2D uLowC;
+        uniform sampler2D uLowD;
         uniform int uHasBg;
         uniform int uHasBg2;
         uniform int uHasBloom;
         uniform int uHasHalo;
+        uniform int uHasLocal;
+        uniform int uHasHaze;
         uniform ivec2 uOrigin;
         uniform ivec2 uFull;
 
@@ -63,6 +68,14 @@ object EffectShaderSource {
         uniform float uSplitAmount;
         uniform float uSplitShadowHue;
         uniform float uSplitHighlightHue;
+        uniform float uClarity;
+        uniform float uDehaze;
+        uniform int uLocalCount;
+        uniform int uLocalKind[4];
+        uniform vec4 uLocalGeom[4];
+        uniform float uLocalFeather[4];
+        uniform int uLocalInvert[4];
+        uniform vec4 uLocalAdj[4];
 
         float luma(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
 
@@ -95,6 +108,36 @@ object EffectShaderSource {
             vec3 m = x - 6.0 * floor(x / 6.0);
             vec3 c = clamp(abs(m - 3.0) - 1.0, 0.0, 1.0);
             return c - luma(c);
+        }
+
+        // Weight 0..1 of local mask i at uv (LocalMath.weight): kind 0 = radial, 1 = linear.
+        float localWeight(int i, vec2 uv, float aspect) {
+            vec4 g = uLocalGeom[i];
+            float w;
+            if (uLocalKind[i] == 0) {
+                vec2 d = (uv - g.xy) / max(g.zw, vec2(${com.tetherlut.edit.effects.LocalMath.MIN_RADIUS}));
+                float f = clamp(uLocalFeather[i], 0.01, 1.0);
+                w = 1.0 - smoothstepRef(1.0 - f, 1.0, length(d));
+            } else {
+                vec2 p = vec2((uv.x - g.x) * aspect, uv.y - g.y);
+                vec2 q = vec2((g.z - g.x) * aspect, g.w - g.y);
+                float t = dot(p, q) / max(dot(q, q), 1e-6);
+                w = 1.0 - smoothstepRef(0.0, 1.0, t);
+            }
+            return uLocalInvert[i] == 1 ? 1.0 - w : w;
+        }
+
+        // LocalMath.apply; a = (exposure, contrast, saturation, warmth) / 100.
+        vec3 localApply(vec3 c, vec4 a, float w) {
+            if (w <= 0.0) return c;
+            if (a.x != 0.0) c *= exp2(${com.tetherlut.edit.effects.LocalMath.EXPOSURE_STOPS} * a.x * w);
+            if (a.y != 0.0) c = vec3(0.5) + (c - vec3(0.5)) * (1.0 + ${com.tetherlut.edit.effects.LocalMath.CONTRAST_GAIN} * a.y * w);
+            if (a.z != 0.0) {
+                float l = luma(c);
+                c = vec3(l) + (c - vec3(l)) * (1.0 + a.z * w);
+            }
+            if (a.w != 0.0) c += vec3(${com.tetherlut.edit.effects.LocalMath.WARMTH_GAIN} * a.w * w, 0.0, -${com.tetherlut.edit.effects.LocalMath.WARMTH_GAIN} * a.w * w);
+            return c;
         }
 
         uint hashCell(int ix, int iy) {
@@ -133,11 +176,38 @@ object EffectShaderSource {
             float sLeak = uLightLeak / 100.0;
             float sVig = uVignette / 100.0;
             float sGrain = uGrain / 100.0;
+            float sClar = uClarity / 100.0;
+            float sHaze = uDehaze / 100.0;
 
             ivec2 tp = ivec2(floor(vTex));
             ivec2 fp = uOrigin + tp;
             vec2 uv = (vec2(fp) + 0.5) / vec2(uFull);
             vec3 c = texelFetch(uSrc, clamp(tp, ivec2(0), textureSize(uSrc, 0) - 1), 0).rgb;
+
+            // Step 0a: clarity, local contrast against the area average, strongest in the mid-tones.
+            if (uHasLocal == 1 && sClar != 0.0) {
+                float l = luma(c);
+                float d = clamp(l - sampleLow(uLowD, uv).r, -${com.tetherlut.edit.effects.EffectMath.CLARITY_MAX_D}, ${com.tetherlut.edit.effects.EffectMath.CLARITY_MAX_D});
+                float m = 2.0 * l - 1.0;
+                c += vec3(${com.tetherlut.edit.effects.EffectMath.CLARITY_GAIN} * sClar * d * max(0.0, 1.0 - m * m));
+            }
+
+            // Step 0b: dehaze takes away the local haze level (dark channel); negative adds a light-grey veil.
+            if (uHasHaze == 1 && sHaze > 0.0) {
+                float k = min(0.9, ${com.tetherlut.edit.effects.EffectMath.DEHAZE_GAIN} * sHaze * sampleLow(uLowD, uv).g);
+                c = (c - vec3(k)) / (1.0 - k);
+            } else if (sHaze < 0.0) {
+                c += (vec3(${com.tetherlut.edit.effects.EffectMath.HAZE_GREY}) - c) * (-sHaze * ${com.tetherlut.edit.effects.EffectMath.HAZE_LIFT});
+            }
+
+            // Step 0c: local adjustments, each mask in order, weighted by its shape at uv.
+            if (uLocalCount > 0) {
+                float aspect = float(uFull.x) / float(uFull.y);
+                for (int i = 0; i < 4; i++) {
+                    if (i >= uLocalCount) break;
+                    c = localApply(c, uLocalAdj[i], localWeight(i, uv, aspect));
+                }
+            }
 
             // Step 1: background blur, B = s <= 0.5 ? B1 : mix(B1, B2, 2s - 1); c = mix(c, B, b * min(1, 2s)).
             if (uHasBg == 1 && sBg > 0.0) {
@@ -221,13 +291,16 @@ class GlEffectLow private constructor(
     val texA: Int,
     val texB: Int,
     val texC: Int,
+    val texD: Int,
     val hasBg: Boolean,
     val hasBg2: Boolean,
     val hasBloom: Boolean,
     val hasHalo: Boolean,
+    val hasLocal: Boolean,
+    val hasHaze: Boolean,
 ) {
     fun delete() {
-        val ids = intArrayOf(texA, texB, texC).filter { it != 0 }.toIntArray()
+        val ids = intArrayOf(texA, texB, texC, texD).filter { it != 0 }.toIntArray()
         if (ids.isNotEmpty()) GLES30.glDeleteTextures(ids.size, ids, 0)
     }
 
@@ -288,10 +361,18 @@ class GlEffectLow private constructor(
                         if (halo != null) d[4 * i + 3] = halo[i]
                     }
                 } else 0
+                val local = low.local
+                val haze = low.haze
+                val dTex = if (local != null || haze != null) tex { d ->
+                    for (i in 0 until w * h) {
+                        if (local != null) d[4 * i] = local[i]
+                        if (haze != null) d[4 * i + 1] = haze[i]
+                    }
+                } else 0
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
                 val err = GLES30.glGetError()
                 check(err == GLES30.GL_NO_ERROR) { "Tải bản nhỏ hiệu ứng lên GPU lỗi (GL 0x${Integer.toHexString(err)})" }
-                return GlEffectLow(a, b, c, hasBg, hasBg2, bloom != null, halo != null)
+                return GlEffectLow(a, b, c, dTex, hasBg, hasBg2, bloom != null, halo != null, local != null, haze != null)
             } catch (e: Throwable) {
                 if (ids.isNotEmpty()) GLES30.glDeleteTextures(ids.size, ids.toIntArray(), 0)
                 throw e
@@ -310,10 +391,19 @@ class EffectShader {
     private val locLowA = loc("uLowA")
     private val locLowB = loc("uLowB")
     private val locLowC = loc("uLowC")
+    private val locLowD = loc("uLowD")
     private val locHasBg = loc("uHasBg")
     private val locHasBg2 = loc("uHasBg2")
     private val locHasBloom = loc("uHasBloom")
     private val locHasHalo = loc("uHasHalo")
+    private val locHasLocal = loc("uHasLocal")
+    private val locHasHaze = loc("uHasHaze")
+    private val locLocalCount = loc("uLocalCount")
+    private val locLocalKind = loc("uLocalKind")
+    private val locLocalGeom = loc("uLocalGeom")
+    private val locLocalFeather = loc("uLocalFeather")
+    private val locLocalInvert = loc("uLocalInvert")
+    private val locLocalAdj = loc("uLocalAdj")
     private val locOrigin = loc("uOrigin")
     private val locFull = loc("uFull")
     private val sliders: List<Pair<Int, (EffectSettings) -> Float>> = listOf(
@@ -328,6 +418,8 @@ class EffectShader {
         loc("uSplitAmount") to { s -> s.splitAmount },
         loc("uSplitShadowHue") to { s -> s.splitShadowHue },
         loc("uSplitHighlightHue") to { s -> s.splitHighlightHue },
+        loc("uClarity") to { s -> s.clarity },
+        loc("uDehaze") to { s -> s.dehaze },
     )
 
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -356,17 +448,51 @@ class EffectShader {
         GLES30.glUniform1i(locHasBg2, if (low != null && low.hasBg2) 1 else 0)
         GLES30.glUniform1i(locHasBloom, if (low != null && low.hasBloom && s.bloom > 0f) 1 else 0)
         GLES30.glUniform1i(locHasHalo, if (low != null && low.hasHalo && s.halation > 0f) 1 else 0)
+        GLES30.glUniform1i(locHasLocal, if (low != null && low.hasLocal && s.clarity != 0f) 1 else 0)
+        GLES30.glUniform1i(locHasHaze, if (low != null && low.hasHaze && s.dehaze > 0f) 1 else 0)
+        setLocals(s)
 
         bind(0, srcTexture, locSrc)
         bind(1, low?.texA ?: 0, locLowA)
         bind(2, low?.texB ?: 0, locLowB)
         bind(3, low?.texC ?: 0, locLowC)
+        bind(4, low?.texD ?: 0, locLowD)
 
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, quad)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         GLES30.glDisableVertexAttribArray(0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+    }
+
+    /** Up to 4 local masks as uniform arrays (unused slots stay zero and are skipped by uLocalCount). */
+    private fun setLocals(s: EffectSettings) {
+        val ls = s.locals.take(MAX_LOCALS)
+        GLES30.glUniform1i(locLocalCount, ls.size)
+        if (ls.isEmpty()) return
+        val kind = IntArray(MAX_LOCALS)
+        val geom = FloatArray(4 * MAX_LOCALS)
+        val feather = FloatArray(MAX_LOCALS)
+        val invert = IntArray(MAX_LOCALS)
+        val adj = FloatArray(4 * MAX_LOCALS)
+        ls.forEachIndexed { i, m ->
+            kind[i] = if (m.kind == LocalKind.RADIAL) 0 else 1
+            geom[4 * i] = m.ax
+            geom[4 * i + 1] = m.ay
+            geom[4 * i + 2] = m.bx
+            geom[4 * i + 3] = m.by
+            feather[i] = m.feather
+            invert[i] = if (m.invert) 1 else 0
+            adj[4 * i] = m.exposure / 100f
+            adj[4 * i + 1] = m.contrast / 100f
+            adj[4 * i + 2] = m.saturation / 100f
+            adj[4 * i + 3] = m.warmth / 100f
+        }
+        GLES30.glUniform1iv(locLocalKind, MAX_LOCALS, kind, 0)
+        GLES30.glUniform4fv(locLocalGeom, MAX_LOCALS, geom, 0)
+        GLES30.glUniform1fv(locLocalFeather, MAX_LOCALS, feather, 0)
+        GLES30.glUniform1iv(locLocalInvert, MAX_LOCALS, invert, 0)
+        GLES30.glUniform4fv(locLocalAdj, MAX_LOCALS, adj, 0)
     }
 
     private fun bind(unit: Int, tex: Int, location: Int) {

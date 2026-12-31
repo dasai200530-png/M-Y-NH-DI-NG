@@ -288,4 +288,71 @@ class EffectMathTest {
         assertEquals(30 * 20, v.size)
         assertTrue(v.all { it == 1f })
     }
+
+    /** Left half dark grey 80, right half light grey 170: the edge is the local contrast clarity works on. */
+    private fun halves(w: Int, h: Int) = IntArray(w * h) { if (it % w < w / 2) rgb(80, 80, 80) else rgb(170, 170, 170) }
+
+    @Test
+    fun clarityRaisesLocalContrastAndNegativeLowersIt() {
+        val w = 200
+        val h = 40
+        val src = halves(w, h)
+        val sPlus = settings(Adjust.CLARITY to 100f)
+        val sMinus = settings(Adjust.CLARITY to -100f)
+        assertFalse(sPlus.isIdentity)
+        assertTrue(sPlus.needsLow)
+        assertTrue(sMinus.needsLow)
+        val plus = EffectMath.apply(src, w, h, 0, 0, w, h, sPlus, low(src, w, h, sPlus))
+        val minus = EffectMath.apply(src, w, h, 0, 0, w, h, sMinus, low(src, w, h, sMinus))
+        val row = 20 * w
+        val dark = row + w / 2 - 2
+        val light = row + w / 2 + 1
+        assertTrue(ch(plus[dark], 0) < 80, "dark side ${ch(plus[dark], 0)}")
+        assertTrue(ch(plus[light], 0) > 170, "light side ${ch(plus[light], 0)}")
+        assertTrue(ch(minus[dark], 0) > 80)
+        assertTrue(ch(minus[light], 0) < 170)
+        // Flat areas far from the edge barely move.
+        assertTrue(abs(ch(plus[row + 2], 0) - 80) <= 2)
+        // No low planes: clarity is skipped, the image is unchanged.
+        assertContentEquals(src, EffectMath.apply(src, w, h, 0, 0, w, h, sPlus, null))
+    }
+
+    @Test
+    fun dehazeDeepensHazyAreasAndKeepsWhite() {
+        val w = 120
+        val h = 60
+        val hazy = rgb(150, 170, 190)
+        val src = IntArray(w * h) { if (it % w == 5 && it / w == 5) rgb(255, 255, 255) else hazy }
+        val s = settings(Adjust.DEHAZE to 100f)
+        assertTrue(s.needsLow)
+        val lo = low(src, w, h, s)
+        assertNotNull(lo.haze)
+        assertNull(lo.local)
+        val out = EffectMath.apply(src, w, h, 0, 0, w, h, s, lo)
+        val c = out[30 * w + 60]
+        assertTrue(ch(c, 16) < 150 && ch(c, 8) < 170 && ch(c, 0) < 190, "hazy area should get deeper")
+        // Saturation goes up: the gap between blue and red grows.
+        assertTrue(ch(c, 0) - ch(c, 16) > 190 - 150)
+        assertEquals(255, ch(out[5 * w + 5], 16))
+    }
+
+    @Test
+    fun negativeDehazeAddsAVeilWithoutLowPlanes() {
+        val s = settings(Adjust.DEHAZE to -100f)
+        assertFalse(s.isIdentity)
+        assertFalse(s.needsLow)
+        val out = EffectMath.apply(gray(10, 10, 20), 10, 10, 0, 0, 10, 10, s, null)
+        val expected = (20f / 255f + (0.92f - 20f / 255f) * 0.45f) * 255f
+        assertTrue(abs(ch(out[0], 0) - expected) <= 1f, "${ch(out[0], 0)} vs $expected")
+    }
+
+    @Test
+    fun effectPresetsKeepClarityAndDehaze() {
+        val layer = com.tetherlut.edit.EditLayer().with(Adjust.CLARITY, 30f).with(Adjust.DEHAZE, 20f).with(Adjust.GRAIN, 50f)
+        val out = EffectPresets.apply(layer, EffectPresets.all.first())
+        val p = EditParams(null, out.values)
+        assertEquals(30f, p[Adjust.CLARITY])
+        assertEquals(20f, p[Adjust.DEHAZE])
+        assertEquals(0f, p[Adjust.GRAIN])
+    }
 }

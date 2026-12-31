@@ -2,6 +2,7 @@ package com.tetherlut.edit.tablet
 
 import com.tetherlut.edit.quality.QualityFlag
 import com.tetherlut.edit.session.Collage
+import com.tetherlut.edit.session.Cull
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.PhotoSource
 import com.tetherlut.edit.session.SavedInfo
@@ -48,6 +49,14 @@ class TabletVisibilityTest {
     fun `empty flag set means visible`() {
         val items = TabletVisibility.items(session, pickable, mapOf("b" to emptySet()), true)
         assertEquals(listOf("p:a", "p:b", "c:x"), items.map { it.key })
+    }
+
+    @Test
+    fun `hides photos the photographer rejected`() {
+        val b = session.photos.getValue("b").copy(cull = Cull.REJECT)
+        val s2 = session.copy(photos = session.photos + ("b" to b))
+        val items = TabletVisibility.items(s2, pickable, emptyMap(), false)
+        assertEquals(listOf("p:a", "c:x"), items.map { it.key })
     }
 
     @Test

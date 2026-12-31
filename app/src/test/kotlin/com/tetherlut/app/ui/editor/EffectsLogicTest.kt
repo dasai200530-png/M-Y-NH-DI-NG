@@ -33,7 +33,7 @@ class EffectsLogicTest {
     @Test
     fun `cac nhom thanh phu dung 11 muc moi muc mot lan`() {
         assertEquals(
-            listOf("Màu phim", "Ánh sáng", "Kết cấu", "Xóa phông"),
+            listOf("Màu phim", "Ánh sáng", "Chi tiết", "Xóa phông"),
             EffectsLogic.sections.map { it.titleVi },
         )
         assertEquals(
@@ -44,10 +44,10 @@ class EffectsLogicTest {
             listOf(Adjust.BLOOM, Adjust.HALATION, Adjust.LIGHT_LEAK, Adjust.VIGNETTE),
             EffectsLogic.sections[1].items,
         )
-        assertEquals(listOf(Adjust.GRAIN), EffectsLogic.sections[2].items)
+        assertEquals(listOf(Adjust.CLARITY, Adjust.DEHAZE, Adjust.GRAIN), EffectsLogic.sections[2].items)
         assertEquals(listOf(Adjust.BG_BLUR), EffectsLogic.sections[3].items)
         val all = EffectsLogic.sections.flatMap { it.items }
-        assertEquals(11, all.size)
+        assertEquals(13, all.size)
         assertEquals(Adjust.effects.toSet(), all.toSet())
         assertEquals(all.size, all.toSet().size)
     }

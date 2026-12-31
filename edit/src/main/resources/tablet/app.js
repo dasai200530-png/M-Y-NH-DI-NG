@@ -296,6 +296,7 @@
     renderBar();
     renderViewer();
     renderOverlay();
+    slideshowCheck();
   }
 
   function renderEmpty() {
@@ -310,24 +311,43 @@
     }
   }
 
+  function allSelected() {
+    return state.items.length > 0 && state.selected.length >= state.items.length;
+  }
+
   function renderBar() {
     var n = state.selected.length;
-    $('count').textContent = 'Đã chọn ' + n + ' ảnh';
+    $('count').textContent = 'Đã chọn ' + n + '/' + state.items.length + ' ảnh';
     var take = $('take');
-    take.textContent = 'Lấy ảnh (' + n + ')';
+    take.textContent = n === 0 ? 'Chọn ảnh để lấy' : 'Lấy ' + n + ' ảnh';
     take.disabled = n === 0 || locked();
+    var all = $('all');
+    all.textContent = allSelected() ? 'Bỏ hết' : 'Chọn hết';
+    all.disabled = state.items.length === 0 || locked();
   }
+
+  function setSelection(sel) {
+    if (locked() || !state.sessionId) { return; }
+    state.selected = sel;
+    renderGrid();
+    renderBar();
+    renderViewer();
+    send({ type: 'select', sessionId: state.sessionId, keys: sel });
+  }
+
+  $('all').addEventListener('click', function () {
+    if (allSelected()) { setSelection([]); return; }
+    var keys = [];
+    for (var i = 0; i < state.items.length; i++) { keys.push(state.items[i].key); }
+    setSelection(keys);
+  });
 
   function toggle(key) {
     if (locked() || !state.sessionId) { return; }
     var sel = state.selected.slice();
     var at = sel.indexOf(key);
     if (at >= 0) { sel.splice(at, 1); } else { sel.push(key); }
-    state.selected = sel;
-    renderGrid();
-    renderBar();
-    renderViewer();
-    send({ type: 'select', sessionId: state.sessionId, keys: sel });
+    setSelection(sel);
   }
 
   $('take').addEventListener('click', function () {
@@ -444,6 +464,81 @@
       ovBody.setAttribute('data-kind', kind);
     }
   }
+
+  // ---- Trình chiếu khi rảnh ----
+  // Không ai chạm trong IDLE_MS thì chiếu lần lượt ảnh lớn; chạm bất kỳ đâu là thoát về lưới.
+
+  var IDLE_MS = 45000;
+  var SLIDE_MS = 5000;
+  var slideshow = $('slideshow');
+  var ssImgs = [$('ss-a'), $('ss-b')];
+  var ssFront = 0;
+  var ssIndex = -1;
+  var ssTimer = null;
+  var idleTimer = null;
+
+  function canSlide() {
+    return !screens.gallery.hidden && viewer.hidden && overlay.hidden && state.items.length > 0;
+  }
+
+  function slideNext() {
+    ssTimer = null;
+    if (slideshow.hidden) { return; }
+    if (!canSlide()) { stopSlideshow(); return; }
+    ssIndex = (ssIndex + 1) % state.items.length;
+    var item = state.items[ssIndex];
+    var back = ssImgs[1 - ssFront];
+    var front = ssImgs[ssFront];
+    back.onload = function () {
+      back.onload = null;
+      back.classList.add('on');
+      front.classList.remove('on');
+      ssFront = 1 - ssFront;
+    };
+    back.onerror = function () { back.onerror = null; };
+    back.src = imgBase(item.key, item.v) + '/l.jpg';
+    ssTimer = setTimeout(slideNext, SLIDE_MS);
+  }
+
+  function startSlideshow() {
+    if (!canSlide() || !slideshow.hidden) { return; }
+    slideshow.hidden = false;
+    ssIndex = -1;
+    slideNext();
+  }
+
+  function stopSlideshow() {
+    if (ssTimer) { clearTimeout(ssTimer); ssTimer = null; }
+    slideshow.hidden = true;
+    ssImgs[0].classList.remove('on');
+    ssImgs[1].classList.remove('on');
+  }
+
+  function armIdle() {
+    if (idleTimer) { clearTimeout(idleTimer); }
+    idleTimer = setTimeout(function () { idleTimer = null; startSlideshow(); }, IDLE_MS);
+  }
+
+  function onActivity(ev) {
+    if (!slideshow.hidden) {
+      stopSlideshow();
+      if (ev && ev.cancelable) { ev.preventDefault(); }
+      if (ev) { ev.stopPropagation(); }
+    }
+    armIdle();
+  }
+
+  function slideshowCheck() {
+    if (!slideshow.hidden && !canSlide()) { stopSlideshow(); }
+  }
+
+  var ACTIVITY = ['touchstart', 'mousedown', 'keydown', 'wheel'];
+  for (var ai = 0; ai < ACTIVITY.length; ai++) {
+    document.addEventListener(ACTIVITY[ai], onActivity, { capture: true, passive: false });
+  }
+  slideshow.addEventListener('click', function (ev) { ev.stopPropagation(); stopSlideshow(); armIdle(); });
+  window.addEventListener('scroll', function () { armIdle(); }, { passive: true });
+  armIdle();
 
   boot();
 })();

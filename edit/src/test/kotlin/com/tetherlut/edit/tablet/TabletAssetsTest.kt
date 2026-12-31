@@ -62,6 +62,18 @@ class TabletAssetsTest {
     }
 
     @Test
+    fun `idle slideshow, select all and a big take button`() {
+        val html = text("index.html")
+        val js = text("app.js")
+        val css = text("app.css")
+        assertTrue(html.contains("id=\"slideshow\""))
+        assertTrue(html.contains("id=\"all\""))
+        assertTrue(Regex("""var IDLE_MS = \d+""").containsMatchIn(js))
+        assertTrue(js.contains("startSlideshow"))
+        assertTrue(Regex("""#take \{[^}]*min-height:\s*88px""").containsMatchIn(css))
+    }
+
+    @Test
     fun `touch sizes meet the minimums`() {
         val css = text("app.css")
         assertTrue(Regex("""font:\s*24px""").containsMatchIn(css))

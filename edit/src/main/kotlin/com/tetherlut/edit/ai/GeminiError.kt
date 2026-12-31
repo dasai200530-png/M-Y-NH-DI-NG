@@ -7,7 +7,14 @@ package com.tetherlut.edit.ai
 sealed class GeminiError(val messageVi: String) : Exception(messageVi) {
     class InvalidKey : GeminiError("Khóa API không hợp lệ hoặc không có quyền")
 
-    class Quota : GeminiError("Đã hết hạn mức Gemini – thử lại sau")
+    /** [needsBilling]: Google báo hạn mức 0, tức model này không có gói miễn phí. */
+    class Quota(val needsBilling: Boolean = false) : GeminiError(
+        if (needsBilling) "Model này không có gói miễn phí: bật thanh toán trong Google AI Studio hoặc đổi model"
+        else "Đã hết hạn mức Gemini – thử lại sau",
+    )
+
+    class ModelUnavailable(val model: String) :
+        GeminiError("Khóa này không dùng được model \"$model\" – vào Cài đặt → AI, xóa ô model để dùng model mặc định")
 
     class Blocked(val reason: String) : GeminiError("Gemini từ chối xử lý ảnh này ($reason)")
 

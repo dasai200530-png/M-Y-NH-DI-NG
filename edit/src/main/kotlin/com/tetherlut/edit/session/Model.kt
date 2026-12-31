@@ -1,10 +1,16 @@
 package com.tetherlut.edit.session
 
 import com.tetherlut.edit.EditLayer
+import com.tetherlut.edit.LutRef
+import com.tetherlut.edit.video.VideoStyle
 import kotlinx.serialization.Serializable
 
 @Serializable
 enum class PhotoSource { CAMERA, LIBRARY }
+
+/** Lọc nhanh: Giữ hay Bỏ (null = chưa xét). Ảnh Bỏ không bao giờ hiện cho khách. */
+@Serializable
+enum class Cull { KEEP, REJECT }
 
 @Serializable
 data class SavedInfo(val uri: String, val renderKey: String, val savedAtMs: Long)
@@ -22,6 +28,7 @@ data class Photo(
     val layer: EditLayer = EditLayer(),
     val history: EditHistory = EditHistory(),
     val saved: SavedInfo? = null,
+    val cull: Cull? = null,
 )
 
 @Serializable
@@ -42,6 +49,32 @@ data class Session(
     val scenes: List<Scene> = emptyList(),
     val photos: Map<String, Photo> = emptyMap(),
     val collages: List<Collage> = emptyList(),
+    val videos: List<VideoClip> = emptyList(),
+    /** Màu cho ảnh tiếp theo (xem [NextLut]); null = ảnh mới theo màu của buổi. */
+    val nextLut: LutRef? = null,
+    /** Khóa màu cho cả buổi: dải LUT ở khu Chụp không đổi được. */
+    val lutLocked: Boolean = false,
+    /** Combo gắn vào ảnh chụp tiếp theo (xem [Combos.useForNext]); chỉ các thanh, LUT nằm ở [nextLut]. */
+    val nextCombo: EditLayer? = null,
+    val nextComboName: String? = null,
+    /** SĐT / Zalo của khách để gửi lại ảnh; chỉ lưu trong máy, không ghi nhật ký. */
+    val clientPhone: String? = null,
+)
+
+/** Video ngắn 9:16 đã dựng và lưu vào thư viện; khóa Drive là `v:<id>`. */
+@Serializable
+data class VideoClip(
+    val id: String,
+    val createdAtMs: Long,
+    val fileName: String,
+    val durationMs: Int,
+    val style: VideoStyle,
+    val itemKeys: List<String>,
+    val withMusic: Boolean,
+    val withLogo: Boolean,
+    val saved: SavedInfo,
+    /** Tên mẫu video đã dùng; null = kiểu tự động [style]. */
+    val templateName: String? = null,
 )
 
 /** Một ô của ảnh ghép: ảnh [photoId] với độ phóng [zoom] (1..5) và dịch [panX]/[panY] (−1..1). */

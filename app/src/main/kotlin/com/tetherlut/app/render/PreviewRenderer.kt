@@ -267,7 +267,7 @@ class PreviewRenderer(
         try {
             val shader = effectShader ?: EffectShader().also { effectShader = it } // compiled on first use
             drainGlErrors() // drop stale errors so the check below is ours
-            val colorOnly = p.copy(values = p.values.filterKeys { it.group != AdjustGroup.EFFECT })
+            val colorOnly = p.copy(values = p.values.filterKeys { it.group != AdjustGroup.EFFECT }, locals = emptyList())
             if (!colorValid || colorW != imageW || colorH != imageH || colorImageGen != imageGen ||
                 colorParams != colorOnly || colorLut !== lut || colorPlan !== plan || colorOffset != offset
             ) {
@@ -296,7 +296,8 @@ class PreviewRenderer(
             var low: GlEffectLow? = null
             if (eff.needsLow) {
                 val flags = (if (eff.bgBlur > 0f) 1 else 0) or (if (eff.bgBlur / 100f > 0.5f) 2 else 0) or
-                    (if (eff.bloom > 0f) 4 else 0) or (if (eff.halation > 0f) 8 else 0)
+                    (if (eff.bloom > 0f) 4 else 0) or (if (eff.halation > 0f) 8 else 0) or
+                    (if (eff.clarity != 0f) 16 else 0) or (if (eff.dehaze > 0f) 32 else 0)
                 if (glLow == null || lowGen != colorGen || lowPerson !== person || lowPlan !== plan || lowFlags != flags) {
                     glLow?.delete()
                     glLow = null

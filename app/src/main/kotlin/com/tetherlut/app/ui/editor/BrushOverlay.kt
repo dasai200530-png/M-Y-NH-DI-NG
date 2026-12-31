@@ -32,12 +32,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import com.tetherlut.app.beauty.InpaintMask
 import com.tetherlut.edit.PushStroke
 import com.tetherlut.edit.RestoreDot
 import com.tetherlut.edit.beauty.LegRemap
 import com.tetherlut.edit.beauty.Vec2
 
-enum class BrushTool { PUSH, RESTORE, ERASE }
+enum class BrushTool {
+    PUSH, RESTORE, ERASE,
+
+    /** Chấm mụn: chạm lên nốt mụn/vết thâm, nhấc tay là vá ngay (cùng bộ vá với Xóa vật thể, vùng nhỏ). */
+    HEAL;
+
+    /** Công cụ tô vùng để vá (vẽ trên ảnh chưa làm đẹp, vì mảnh vá nằm ở ảnh gốc). */
+    val masks: Boolean get() = this == ERASE || this == HEAL
+}
 
 /**
  * Trạng thái giao diện của các công cụ trên ảnh xem trước (không lưu): công cụ đang dùng, cỡ cọ, phóng/dời khung nhìn,
@@ -68,13 +77,25 @@ class ToolState {
         private set
 
     fun enter(t: BrushTool) {
-        if (tool != t) strokes.clear()
+        if (tool != t) {
+            strokes.clear()
+            // Chấm mụn dùng cọ nhỏ; đổi sang công cụ khác thì trả lại cỡ cọ cũ.
+            if (t == BrushTool.HEAL) {
+                sizeBeforeHeal = size
+                size = HEAL_SIZE
+            } else if (tool == BrushTool.HEAL) {
+                sizeBeforeHeal?.let { size = it }
+            }
+        }
         pendingPatchId = null
         legEditing = false
         tool = t // đổi cọ giữ nguyên phóng/dời; chỉ [exit] mới về 1
     }
 
+    private var sizeBeforeHeal: Float? = null
+
     fun exit() {
+        if (tool == BrushTool.HEAL) sizeBeforeHeal?.let { size = it }
         tool = null
         strokes.clear()
         pendingPatchId = null
@@ -112,6 +133,9 @@ class ToolState {
     }
 }
 
+/** Cỡ cọ (0..1 của thanh) khi vào Chấm mụn: cọ nhỏ vừa một nốt mụn. */
+const val HEAL_SIZE = 0.12f
+
 private val MASK_RED = Color(0xFFE53935)
 
 /**
@@ -130,6 +154,7 @@ fun BrushOverlay(
     legs: LegRemap?,
     onPush: (PushStroke) -> Unit,
     onRestore: (List<RestoreDot>) -> Unit,
+    onHeal: (InpaintMask) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current.density
@@ -139,6 +164,7 @@ fun BrushOverlay(
     val trail = remember { mutableStateListOf<Offset>() }
     val push by rememberUpdatedState(onPush)
     val restore by rememberUpdatedState(onRestore)
+    val heal by rememberUpdatedState(onHeal)
     val isBusy by rememberUpdatedState(busy)
     val curLegs by rememberUpdatedState(legs)
 
@@ -158,7 +184,7 @@ fun BrushOverlay(
                     val pts = ArrayList<Vec2>()
                     var erase: MaskStroke? = null
                     var started = false
-                    val painting = !(tool == BrushTool.ERASE && isBusy)
+                    val painting = !(tool.masks && isBusy)
 
                     fun add(pos: Offset) {
                         pts += transform().toImage(pos.x, pos.y)
@@ -168,7 +194,7 @@ fun BrushOverlay(
                     fun start() {
                         if (started || !painting) return
                         started = true
-                        if (tool == BrushTool.ERASE) {
+                        if (tool.masks) {
                             erase = MaskStroke(rImg, pts).also { tools.strokes.add(it) }
                         }
                         add(down.position)
@@ -227,6 +253,10 @@ fun BrushOverlay(
                                 if (dots.isNotEmpty()) restore(dots)
                             }
                             BrushTool.ERASE -> Unit
+                            BrushTool.HEAL -> {
+                                val mask = BrushLogic.rasterize(tools.strokes.toList(), imageW, imageH)
+                                if (BrushLogic.bounds(mask) != null) heal(mask)
+                            }
                         }
                     }
                     finger = null
@@ -274,7 +304,7 @@ fun BrushOverlay(
             }
             pushStart?.let { s ->
                 if (tool == BrushTool.PUSH) {
-                    // Điểm cuối thật của nét bị kẹp ở 0.8 R: vẽ đúng chỗ đó, không phải chỗ ngón tay.
+                    // Điểm cuối thật của nét bị kẹp ở PUSH_CLAMP R: vẽ đúng chỗ đó, không phải chỗ ngón tay.
                     val d = f - s
                     val len = d.getDistance()
                     val cap = BrushLogic.PUSH_CLAMP * r

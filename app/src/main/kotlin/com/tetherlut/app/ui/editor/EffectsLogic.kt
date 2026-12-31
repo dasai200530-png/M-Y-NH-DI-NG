@@ -17,14 +17,14 @@ object EffectsLogic {
     /** Mặt nạ người có ít nhất phần này số ô là người (≥ 128/255) thì coi là có người; dưới đó là nhiễu. */
     private const val MIN_PERSON_FRACTION = 0.02
 
-    /** Bốn nhóm thanh, đủ 11 mục hiệu ứng, mỗi mục một lần. */
+    /** Bốn nhóm thanh, đủ 13 mục hiệu ứng, mỗi mục một lần. */
     val sections: List<EffectSection> = listOf(
         EffectSection(
             "Màu phim",
             listOf(Adjust.BW, Adjust.BW_TONE, Adjust.SPLIT_AMOUNT, Adjust.SPLIT_SHADOW_HUE, Adjust.SPLIT_HIGHLIGHT_HUE),
         ),
         EffectSection("Ánh sáng", listOf(Adjust.BLOOM, Adjust.HALATION, Adjust.LIGHT_LEAK, Adjust.VIGNETTE)),
-        EffectSection("Kết cấu", listOf(Adjust.GRAIN)),
+        EffectSection("Chi tiết", listOf(Adjust.CLARITY, Adjust.DEHAZE, Adjust.GRAIN)),
         EffectSection("Xóa phông", listOf(Adjust.BG_BLUR)),
     )
 
@@ -40,7 +40,7 @@ object EffectsLogic {
      * nhóm bằng mặc định); null khi không nhóm nào khớp.
      */
     fun activePreset(p: EditParams): EffectPreset? = EffectPresets.all.firstOrNull { preset ->
-        Adjust.effects.all { a -> a == Adjust.BG_BLUR || p[a] == (preset.values[a] ?: a.default) }
+        Adjust.effects.all { a -> a in EffectPresets.independent || p[a] == (preset.values[a] ?: a.default) }
     }
 
     /** Mặt nạ có người thật (không chỉ vài ô nhiễu). */

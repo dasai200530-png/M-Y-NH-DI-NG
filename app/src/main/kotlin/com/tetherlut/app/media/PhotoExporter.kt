@@ -12,6 +12,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.tetherlut.app.beauty.PatchApplier
 import com.tetherlut.app.beauty.PatchLayers
 import com.tetherlut.app.render.OffscreenRenderer
+import com.tetherlut.app.render.PhotoCrops
 import com.tetherlut.app.render.RenderInput
 import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.EditParams
@@ -25,6 +26,7 @@ import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.store.SessionStore
 import com.tetherlut.edit.store.SettingsStore
+import com.tetherlut.edit.logo.ExportCropLayout
 import com.tetherlut.edit.logo.LogoLayout
 import com.tetherlut.app.logo.LogoPainter
 import com.tetherlut.app.logo.LogoStore
@@ -63,6 +65,19 @@ object ExportNaming {
     fun relativePath(sessionName: String): String {
         val clean = cleanName(sessionName)
         return if (clean.isEmpty()) "Pictures/TetherLUT" else "Pictures/TetherLUT/$clean"
+    }
+
+    /** "<tên Buổi hoặc TetherLUT>_video_<yyyyMMdd_HHmmss>.mp4". */
+    fun videoFileName(sessionName: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val clean = cleanName(sessionName).ifEmpty { "TetherLUT" }
+        val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", java.util.Locale.US)
+            .format(java.time.Instant.ofEpochMilli(nowMs).atZone(zone))
+        return "${clean}_video_$stamp.mp4"
+    }
+
+    fun videoRelativePath(sessionName: String): String {
+        val clean = cleanName(sessionName)
+        return if (clean.isEmpty()) "Movies/TetherLUT" else "Movies/TetherLUT/$clean"
     }
 }
 
@@ -138,7 +153,7 @@ class PhotoExporter(
                 log("Lưu ${photo.displayName} thất bại: không áp được mảnh vá ${applied.skipped}")
                 throw e
             }
-            val rendered: Bitmap = try {
+            var rendered: Bitmap = try {
                 try {
                     renderer.render(src, RenderInput(params, lut, beauty, person))
                 } catch (e: CancellationException) {
@@ -152,9 +167,20 @@ class PhotoExporter(
             } finally {
                 src.recycle()
             }
+            // Cắt và xoay thẳng của riêng ảnh (màn sửa ảnh), trước khung cắt khi Lưu.
+            rendered = PhotoCrops.apply(rendered, params.activeCrop)
+            val logoSettings = settings.get().logo
+            // Khung cắt 4:5 / 9:16 (giữa ảnh), trước khi in logo để logo nằm đúng góc của ảnh đã cắt.
+            val cropRect = ExportCropLayout.rect(rendered.width, rendered.height, logoSettings.crop)
+            if (cropRect != null) {
+                val cropped = Bitmap.createBitmap(rendered, cropRect.x, cropRect.y, cropRect.w, cropRect.h)
+                if (cropped !== rendered) {
+                    rendered.recycle()
+                    rendered = cropped
+                }
+            }
             // Logo vẽ lên ảnh đã dựng, trước khi nén JPEG; không có logo (tắt, chưa chọn, tệp hỏng) thì khóa cũng không có.
             var logoKey: String? = null
-            val logoSettings = settings.get().logo
             if (logoSettings.onSave) {
                 try {
                     val logo = withContext(Dispatchers.IO) { logos.load() }
@@ -188,7 +214,8 @@ class PhotoExporter(
                 rendered.recycle()
             }
             val uri = withContext(Dispatchers.IO) { writeToMediaStore(session, photo, tmp) }
-            val renderKey = RenderKeys.of(params, luts.entries, logoKey) { RenderKeys.savedAnalysisKey(beautyDropped, person != null, analysisKey) }
+            val outKey = LogoLayout.photoKey(logoSettings, logoKey)
+            val renderKey = RenderKeys.of(params, luts.entries, outKey) { RenderKeys.savedAnalysisKey(beautyDropped, person != null, analysisKey) }
             val info = SavedInfo(uri.toString(), renderKey, System.currentTimeMillis())
             log("Đã lưu ${photo.displayName} -> $uri")
             return ExportResult(info, downscaled, beautyDropped)

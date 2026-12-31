@@ -111,9 +111,11 @@ object BeautyShaderSource {
         }
 
         // Formula 1: total displacement at continuous point p (pixels), before the person factor. Op i = texels
-        // 2i (c.x, c.y, R, kind) and 2i+1 (a or V.x, V.y, 0, 0) of uOpsTex; kind 0 = Scale, 1 = Move.
-        vec2 displacement(vec2 p) {
+        // 2i (c.x, c.y, R, kind) and 2i+1 (a or V.x, V.y, 0, 0) of uOpsTex; kind 0 = Scale, 1 = Move, +2 = gated
+        // (face and body ops: only the person moves; push strokes are not gated). Returns the free ops' sum; the gated ops' sum goes to [gated].
+        vec2 displacement(vec2 p, out vec2 gated) {
             vec2 d = vec2(0.0);
+            gated = vec2(0.0);
             for (int i = 0; i < uOpCount; i++) {
                 vec4 head = texelFetch(uOpsTex, ivec2(2 * i, 0), 0);
                 vec2 rel = p - head.xy;
@@ -123,11 +125,15 @@ object BeautyShaderSource {
                 float q = r / head.z;
                 float t = 1.0 - q * q;
                 float wt = t * t;
-                if (head.w < 0.5) {
-                    d -= rel * tail.x * wt;
+                float kind = head.w;
+                vec2 dv = vec2(0.0);
+                if (kind > 1.5) kind -= 2.0;
+                if (kind < 0.5) {
+                    dv = rel * tail.x * wt;
                 } else {
-                    d -= tail.xy * wt;
+                    dv = tail.xy * wt;
                 }
+                if (head.w > 1.5) gated -= dv; else d -= dv;
             }
             return d;
         }
@@ -143,13 +149,15 @@ object BeautyShaderSource {
             }
             vec2 d = vec2(0.0);
             if (uOpCount > 0) {
-                // Only the person is warped: person read at p1, and the restore dots take the warp away.
+                // Face and body ops move only the person (person read at p1), push strokes move everything;
+                // the restore dots take the warp away.
                 float f = 1.0;
                 if (uHasPerson != 0) f = texture(uPerson, c / vec2(uImageSize)).r;
-                d = displacement(c);
+                vec2 g;
+                d = displacement(c, g);
+                d += g * f;
                 // restore only scales d: skip its loop where nothing moves (same result).
-                if (uRestoreCount > 0 && d != vec2(0.0)) f *= 1.0 - restoreAt(c);
-                d *= f;
+                if (uRestoreCount > 0 && d != vec2(0.0)) d *= 1.0 - restoreAt(c);
             }
             d.y += shift;
             return d;
@@ -225,13 +233,23 @@ $MAPPING_UNIFORMS
         uniform float uRadius;
         uniform float uClothes;       // s = CLOTHES_SMOOTH / 100, 0 = off
         uniform float uClothesRadius; // rho_c in pixels
+        uniform sampler2D uTeeth;
+        uniform sampler2D uEyes;
+        uniform int uHasFeatures;
+        uniform float uTeethAll;
+        uniform float uEyesAll;
+        uniform float uTeethFace[$MAX_FACES];
+        uniform float uEyesFace[$MAX_FACES];
 
         const float SMOOTH_MAX = 0.85;
+        const float FINE = ${com.tetherlut.edit.beauty.BeautyMath.FINE};
+        const float FINE_SIGMA = 0.1;
+        const float TEXTURE_KEEP = ${com.tetherlut.edit.beauty.BeautyMath.TEXTURE_KEEP};
         const float WHITEN_GAIN = 0.18;
         const float WHITEN_BLUE = 0.04;
         const float SIGMA = 0.08;
         const float CLOTHES_SIGMA = 0.05;
-        const float CLOTHES_GAIN = 0.7;
+        const float CLOTHES_GAIN = 0.6;
         // 8 taps at 0.5 rho (angle j*45), 8 at rho (angle j*45 + 22.5); same floats as BeautyMath.
         const vec2 TAPS[16] = vec2[16](
             ${(0 until 16).joinToString(",\n            ") { "vec2(${TAPS[2 * it]}, ${TAPS[2 * it + 1]})" }}
@@ -276,10 +294,12 @@ $MAPPING_GLSL
             return s / sw;
         }
 
-        // Formula 3.
+        // Formula 3, bản giữ vân da: nền mịn (rho) + chi tiết nhỏ c - mean(rho * FINE) giữ lại TEXTURE_KEEP.
         vec3 smoothSkin(ivec2 g, vec3 c, float amount, float m) {
             float k = SMOOTH_MAX * amount / 100.0 * m;
-            return c + (bilateralMean(g, c, uRadius, SIGMA) - c) * k;
+            vec3 base = bilateralMean(g, c, uRadius, SIGMA);
+            vec3 fine = bilateralMean(g, c, uRadius * FINE, FINE_SIGMA);
+            return c + (base + (c - fine) * TEXTURE_KEEP - c) * k;
         }
 
         // Formula 4.
@@ -288,6 +308,35 @@ $MAPPING_GLSL
             c += (1.0 - c) * WHITEN_GAIN * t;
             c.b += WHITEN_BLUE * t * (1.0 - c.b);
             return c;
+        }
+
+        float luma3(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
+
+        // Trắng răng (FeatureMath.teeth).
+        vec3 teethFix(vec3 c, float amount, float m) {
+            float t = amount / 100.0 * m;
+            float gate = smoothstep(0.25, 0.5, luma3(c)) * (1.0 - smoothstep(0.08, 0.2, c.r - c.g));
+            float k = t * gate;
+            if (k <= 0.0) return c;
+            float y = max(0.0, (c.r + c.g) * 0.5 - c.b);
+            c.b += y * ${com.tetherlut.edit.beauty.FeatureMath.TEETH_YELLOW} * k;
+            float g = luma3(c);
+            c = g + (c - g) * (1.0 - ${com.tetherlut.edit.beauty.FeatureMath.TEETH_DESAT} * k);
+            c += (1.0 - c) * ${com.tetherlut.edit.beauty.FeatureMath.TEETH_LIFT} * k;
+            return c;
+        }
+
+        // Sáng mắt (FeatureMath.eyes).
+        vec3 eyeFix(vec3 c, float amount, float m) {
+            float t = amount / 100.0 * m;
+            if (t <= 0.0) return c;
+            float white = smoothstep(0.35, 0.65, luma3(c));
+            c += (1.0 - c) * ${com.tetherlut.edit.beauty.FeatureMath.EYE_WHITE_LIFT} * t * white;
+            float red = max(0.0, c.r - (c.g + c.b) * 0.5);
+            c.r -= red * ${com.tetherlut.edit.beauty.FeatureMath.EYE_RED} * t * white;
+            float iris = 1.0 - white;
+            float g = luma3(c);
+            return (g + (c - g) * (1.0 + ${com.tetherlut.edit.beauty.FeatureMath.EYE_IRIS_SAT} * t * iris)) * (1.0 + ${com.tetherlut.edit.beauty.FeatureMath.EYE_IRIS_LIFT} * t * iris);
         }
 
         void main() {
@@ -315,10 +364,31 @@ $MAPPING_GLSL
                 if (smoothAmt != 0.0) c = smoothSkin(g, c, smoothAmt, m);
                 if (whitenAmt != 0.0) c = whitenSkin(c, whitenAmt, m);
             }
+            float tm = 0.0;
+            float em = 0.0;
+            if (uHasFeatures == 1) {
+                tm = texture(uTeeth, uv).r;
+                em = texture(uEyes, uv).r;
+            }
+            if (tm > 0.0 || em > 0.0) {
+                ivec2 fs = textureSize(uFaceId, 0);
+                ivec2 fcell = clamp(ivec2(floor(uv * vec2(fs))), ivec2(0), fs - 1);
+                int fid = int(texelFetch(uFaceId, fcell, 0).r * 255.0 + 0.5);
+                float teethAmt = uTeethAll;
+                float eyesAmt = uEyesAll;
+                if (fid >= 1 && fid <= $MAX_FACES) {
+                    teethAmt = uTeethAll + (uTeethFace[fid - 1] - uTeethAll) * fw;
+                    eyesAmt = uEyesAll + (uEyesFace[fid - 1] - uEyesAll) * fw;
+                }
+                if (tm > 0.0 && teethAmt != 0.0) c = teethFix(c, teethAmt, tm);
+                if (em > 0.0 && eyesAmt != 0.0) c = eyeFix(c, eyesAmt, em);
+            }
             if (cm > 0.0) {
                 // Formula 7, after the skin steps: centre = post-skin colour, taps from the warped image.
                 float k = CLOTHES_GAIN * uClothes * cm;
-                c += (bilateralMean(g, c, uClothesRadius, CLOTHES_SIGMA) - c) * k;
+                vec3 cBase = bilateralMean(g, c, uClothesRadius, CLOTHES_SIGMA);
+                vec3 cFine = bilateralMean(g, c, uClothesRadius * FINE, FINE_SIGMA);
+                c += (cBase + (c - cFine) * TEXTURE_KEEP - c) * k;
             }
             fragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
         }
@@ -333,10 +403,11 @@ $MAPPING_GLSL
             out[o] = op.c.x
             out[o + 1] = op.c.y
             out[o + 2] = op.r
+            out[o + 3] = if (op.gated) 2f else 0f
             when (op) {
                 is WarpOp.Scale -> out[o + 4] = op.a
                 is WarpOp.Move -> {
-                    out[o + 3] = 1f
+                    out[o + 3] += 1f
                     out[o + 4] = op.v.x
                     out[o + 5] = op.v.y
                 }
@@ -387,10 +458,16 @@ class BeautyUniforms(plan: BeautyPlan, val imageW: Int, val imageH: Int) {
 
     /** The plan has masks: they must be uploaded ([GlSkinMasks]) for the person factor of the warp, too. */
     val hasMasks: Boolean = plan.masks != null
+    /** Trắng răng / sáng mắt có việc làm (cần mặt nạ răng, mắt). */
+    val hasFeatures: Boolean = plan.hasFeatures
+    val teethAll: Float = plan.teethAll
+    val eyesAll: Float = plan.eyesAll
+    val teethFace: FloatArray = BeautyShaderSource.faceValues(plan.teethFace, plan.teethAll)
+    val eyesFace: FloatArray = BeautyShaderSource.faceValues(plan.eyesFace, plan.eyesAll)
     val hasSkin: Boolean = plan.masks != null && (
         plan.smoothAll != 0f || plan.whitenAll != 0f ||
             plan.smoothFace.any { it != 0f } || plan.whitenFace.any { it != 0f }
-        )
+        ) || hasFeatures
 
     /** Clothes smoothing (formula 7) is active (needs the clothes plane of the masks). */
     val hasClothes: Boolean = plan.hasClothes
@@ -423,9 +500,13 @@ class GlSkinMasks private constructor(
     val faceWeightTexture: Int,
     val personTexture: Int,
     val clothesTexture: Int,
+    val teethTexture: Int,
+    val eyesTexture: Int,
 ) {
     fun delete() {
-        GLES30.glDeleteTextures(5, intArrayOf(skinTexture, faceIdTexture, faceWeightTexture, personTexture, clothesTexture), 0)
+        GLES30.glDeleteTextures(
+            7, intArrayOf(skinTexture, faceIdTexture, faceWeightTexture, personTexture, clothesTexture, teethTexture, eyesTexture), 0,
+        )
     }
 
     companion object {
@@ -433,23 +514,25 @@ class GlSkinMasks private constructor(
             val n = m.w * m.h
             require(
                 m.w > 0 && m.h > 0 && m.skin.size == n && m.faceId.size == n && m.faceWeight.size == n &&
-                    m.person.size == n && m.clothes.size == n,
+                    m.person.size == n && m.clothes.size == n && m.teeth.size == n && m.eyes.size == n,
             ) { "mặt nạ da sai kích thước" }
             drainGlErrors() // drop stale errors so the check below is ours
-            val ids = IntArray(5)
-            GLES30.glGenTextures(5, ids, 0)
+            val ids = IntArray(7)
+            GLES30.glGenTextures(7, ids, 0)
             GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
             uploadR8(ids[0], m.w, m.h, m.skin, GLES30.GL_LINEAR)
             uploadR8(ids[1], m.w, m.h, m.faceId, GLES30.GL_NEAREST)
             uploadR8(ids[2], m.w, m.h, m.faceWeight, GLES30.GL_LINEAR)
             uploadR8(ids[3], m.w, m.h, m.person, GLES30.GL_LINEAR)
             uploadR8(ids[4], m.w, m.h, m.clothes, GLES30.GL_LINEAR)
+            uploadR8(ids[5], m.w, m.h, m.teeth, GLES30.GL_LINEAR)
+            uploadR8(ids[6], m.w, m.h, m.eyes, GLES30.GL_LINEAR)
             val err = GLES30.glGetError()
             if (err != GLES30.GL_NO_ERROR) {
-                GLES30.glDeleteTextures(5, ids, 0)
+                GLES30.glDeleteTextures(7, ids, 0)
                 throw IllegalStateException("Tải mặt nạ da ${m.w}x${m.h} lên GPU lỗi (GL 0x${Integer.toHexString(err)})")
             }
-            return GlSkinMasks(ids[0], ids[1], ids[2], ids[3], ids[4])
+            return GlSkinMasks(ids[0], ids[1], ids[2], ids[3], ids[4], ids[5], ids[6])
         }
 
         private fun uploadR8(id: Int, w: Int, h: Int, data: ByteArray, filter: Int) {
@@ -578,6 +661,13 @@ class BeautyShader {
     private val sRadius = GLES30.glGetUniformLocation(skinProgram, "uRadius")
     private val sClothes = GLES30.glGetUniformLocation(skinProgram, "uClothes")
     private val sClothesRadius = GLES30.glGetUniformLocation(skinProgram, "uClothesRadius")
+    private val sTeeth = GLES30.glGetUniformLocation(skinProgram, "uTeeth")
+    private val sEyes = GLES30.glGetUniformLocation(skinProgram, "uEyes")
+    private val sHasFeatures = GLES30.glGetUniformLocation(skinProgram, "uHasFeatures")
+    private val sTeethAll = GLES30.glGetUniformLocation(skinProgram, "uTeethAll")
+    private val sEyesAll = GLES30.glGetUniformLocation(skinProgram, "uEyesAll")
+    private val sTeethFace = GLES30.glGetUniformLocation(skinProgram, "uTeethFace")
+    private val sEyesFace = GLES30.glGetUniformLocation(skinProgram, "uEyesFace")
 
     private val quad: FloatBuffer = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         .apply {
@@ -641,7 +731,7 @@ class BeautyShader {
         GLES30.glUniform4fv(sTexRect, 1, texRect, 0)
         GLES30.glUniform2i(sWarpOrigin, warpOriginX, warpOriginY)
         GLES30.glUniform2i(sImageSize, u.imageW, u.imageH)
-        // Units: 0 warp, 1 skin, 2 face id, 3 face weight, 4 person, 5 clothes, 6 ops, 7 restore dots.
+        // Units: 0 warp, 1 skin, 2 face id, 3 face weight, 4 person, 5 clothes, 6 ops, 7 restore dots, 8 teeth, 9 eyes.
         sMap.set(u, true, opsUnit = 6, restoreUnit = 7, personUnit = 4)
         GLES30.glUniform1f(sSmoothAll, u.smoothAll)
         GLES30.glUniform1f(sWhitenAll, u.whitenAll)
@@ -650,6 +740,13 @@ class BeautyShader {
         GLES30.glUniform1f(sRadius, u.radius)
         GLES30.glUniform1f(sClothes, u.clothes)
         GLES30.glUniform1f(sClothesRadius, u.clothesRadius)
+        GLES30.glUniform1i(sHasFeatures, if (u.hasFeatures) 1 else 0)
+        GLES30.glUniform1f(sTeethAll, u.teethAll)
+        GLES30.glUniform1f(sEyesAll, u.eyesAll)
+        GLES30.glUniform1fv(sTeethFace, BeautyShaderSource.MAX_FACES, u.teethFace, 0)
+        GLES30.glUniform1fv(sEyesFace, BeautyShaderSource.MAX_FACES, u.eyesFace, 0)
+        GLES30.glUniform1i(sTeeth, 8)
+        GLES30.glUniform1i(sEyes, 9)
         GLES30.glUniform1i(sWarp, 0)
         GLES30.glUniform1i(sSkin, 1)
         GLES30.glUniform1i(sFaceId, 2)
@@ -662,9 +759,11 @@ class BeautyShader {
         if (u.hasClothes) bind(5, masks.clothesTexture)
         if (u.opCount > 0) bind(6, data!!.opsTexture)
         if (u.restoreCount > 0) bind(7, data!!.restoreTexture)
+        bind(8, if (u.hasFeatures) masks.teethTexture else 0)
+        bind(9, if (u.hasFeatures) masks.eyesTexture else 0)
         bind(0, warpTexture)
         drawQuad()
-        for (unit in 7 downTo 1) bind(unit, 0)
+        for (unit in 9 downTo 1) bind(unit, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
     }
 

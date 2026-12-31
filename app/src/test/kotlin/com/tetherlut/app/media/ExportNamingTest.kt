@@ -63,4 +63,15 @@ class ExportNamingTest {
         assertEquals("DSC2_TL.jpg,,1970-01-01 00:00:01,(đã xóa),\"Cảnh, \"\"một\"\"\"", lines[2])
         assertEquals("DSC3_TL.jpg,DSC3.ARW,1970-01-01 00:00:02,,\"Cảnh, \"\"một\"\"\"", lines[3])
     }
+
+    @Test
+    fun videoNamesAndPaths() {
+        val t = 1_797_156_900_000L // 2026-12-13T10:15:00Z
+        assertEquals("Lan & Minh_video_20261213_101500.mp4", ExportNaming.videoFileName("Lan & Minh", t, java.time.ZoneOffset.UTC))
+        assertTrue(ExportNaming.videoFileName("", t, java.time.ZoneOffset.UTC).startsWith("TetherLUT_video_"))
+        assertEquals("Movies/TetherLUT/LanMinh", ExportNaming.videoRelativePath("Lan/Minh"))
+        assertEquals("Movies/TetherLUT", ExportNaming.videoRelativePath(""))
+        assertTrue(MediaStoreWriter.isVideo("video/mp4"))
+        assertTrue(!MediaStoreWriter.isVideo("image/jpeg"))
+    }
 }
