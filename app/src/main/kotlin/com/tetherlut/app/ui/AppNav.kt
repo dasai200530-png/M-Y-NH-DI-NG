@@ -17,6 +17,7 @@ import com.tetherlut.app.ui.sessions.SessionsScreen
 import com.tetherlut.app.ui.settings.SettingsScreen
 import com.tetherlut.app.ui.share.ClientPickScreen
 import com.tetherlut.app.ui.share.QrScreen
+import com.tetherlut.app.ui.tablet.TabletScreen
 import com.tetherlut.edit.session.EditTarget
 
 object Routes {
@@ -30,6 +31,7 @@ object Routes {
     const val TEMPLATE_LIBRARY = "template-library"
     const val PICK = "pick/{sessionId}"
     const val QR = "qr/{sessionId}/{shareId}"
+    const val TABLET = "tablet"
 
     fun pick(sessionId: String) = "pick/$sessionId"
     fun qr(sessionId: String, shareId: String) = "qr/$sessionId/$shareId"
@@ -50,6 +52,7 @@ fun AppNav(app: TetherApp) {
                 app = app,
                 onOpen = { nav.navigate(Routes.session(it)) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
+                onTablet = { nav.navigate(Routes.TABLET) },
             )
         }
         composable(Routes.SESSION, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
@@ -61,6 +64,7 @@ fun AppNav(app: TetherApp) {
                 onOpenCollage = { sessionId, collageId -> nav.navigate(Routes.collage(sessionId, collageId)) },
                 onPickClient = { nav.navigate(Routes.pick(it)) },
                 onOpenQr = { sessionId, shareId -> nav.navigate(Routes.qr(sessionId, shareId)) },
+                onTablet = { nav.navigate(Routes.TABLET) },
             )
         }
         composable(Routes.PICK, arguments = listOf(navArgument("sessionId") { type = NavType.StringType })) {
@@ -121,6 +125,9 @@ fun AppNav(app: TetherApp) {
             ),
         ) {
             EditorScreen(app = app, onBack = { nav.popBackStack() }, onOpenLuts = { nav.navigate(Routes.LUTS) })
+        }
+        composable(Routes.TABLET) {
+            TabletScreen(app = app, onBack = { nav.popBackStack() })
         }
         composable(Routes.LUTS) {
             LutLibraryScreen(onBack = { nav.popBackStack() })

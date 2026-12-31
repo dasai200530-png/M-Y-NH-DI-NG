@@ -42,6 +42,10 @@ class SessionRepository(
     private val publishLock = Any()
     private val _sessions = MutableStateFlow<List<Session>>(emptyList())
     val sessions: StateFlow<List<Session>> = _sessions.asStateFlow()
+    private val _activeId = MutableStateFlow<String?>(null)
+
+    /** Id Buổi đang mở (theo Cài đặt); `null` khi chưa có hoặc vừa bị xóa. Cập nhật sau khi [load] đọc đĩa. */
+    val activeId: StateFlow<String?> = _activeId.asStateFlow()
     private val observed = ConcurrentHashMap<String, MutableStateFlow<Session?>>()
 
     fun observe(id: String): StateFlow<Session?> = synchronized(publishLock) {
@@ -72,17 +76,20 @@ class SessionRepository(
         if (current != null && byId(current) != null) return@locked current
         val s = createLocked(null)
         settings.update { it.copy(activeSessionId = s.id) }
+        _activeId.value = s.id
         log("Buổi đang mở không còn, tạo buổi mới ${s.id}")
         s.id
     }
 
     suspend fun setActive(id: String) = locked {
         if (settings.get().activeSessionId != id) settings.update { it.copy(activeSessionId = id) }
+        _activeId.value = id
     }
 
     suspend fun delete(id: String) = locked {
         store.delete(id)
         if (settings.get().activeSessionId == id) settings.update { it.copy(activeSessionId = null) }
+        if (_activeId.value == id) _activeId.value = null
         publish(_sessions.value.filter { it.id != id })
         log("Đã xóa buổi $id")
     }
@@ -124,6 +131,12 @@ class SessionRepository(
                     emptyList()
                 }
                 publish(all)
+                _activeId.value = try {
+                    settings.get().activeSessionId
+                } catch (e: Exception) {
+                    log("Không đọc được Buổi đang mở: ${e.javaClass.simpleName}")
+                    null
+                }
             }
             block()
         }

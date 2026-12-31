@@ -15,6 +15,17 @@ import com.tetherlut.app.ai.KeystoreSecretStore
 import com.tetherlut.app.ai.NetworkMonitor
 import com.tetherlut.app.ai.SecretStore
 import com.tetherlut.app.ai.UrlConnectionTransport
+import com.tetherlut.app.tablet.TabletBridge
+import com.tetherlut.app.tablet.TabletController
+import com.tetherlut.app.tablet.TabletPreviews
+import com.tetherlut.app.tablet.TabletSettingsStore
+import com.tetherlut.app.tablet.systemNetIfs
+import com.tetherlut.edit.tablet.PinGuard
+import com.tetherlut.edit.tablet.PreviewSource
+import com.tetherlut.edit.tablet.TabletAuthStore
+import com.tetherlut.edit.tablet.TabletHub
+import com.tetherlut.edit.tablet.TabletRouter
+import com.tetherlut.edit.tablet.TabletServer
 import com.tetherlut.app.drive.DriveAuth
 import com.tetherlut.app.drive.DriveSettingsStore
 import com.tetherlut.app.drive.DriveSync
@@ -213,6 +224,49 @@ class TetherApp : Application() {
         )
     }
 
+    /** Cài đặt màn khách (`files/tablet/settings.json`). */
+    val tabletSettings: TabletSettingsStore by lazy { TabletSettingsStore(File(filesDir, "tablet/settings.json"), ::log) }
+
+    /** Mật khẩu Wi-Fi của điểm phát (cho QR Wi-Fi), mã hóa bằng Keystore. Không bao giờ ghi log. */
+    val wifiSecret: SecretStore by lazy { KeystoreSecretStore(File(filesDir, "tablet/wifi.bin"), ::log) }
+
+    private val tabletPreviews: TabletPreviews by lazy { TabletPreviews(contentResolver, File(cacheDir, "tablet"), ::log) }
+
+    /** Máy chủ màn khách trên máy tính bảng; chỉ chạy khi [TabletService] gọi `run`. */
+    val tablet: TabletController by lazy {
+        val previews = tabletPreviews
+        val bridge = TabletBridge(
+            scope = scope,
+            activeId = repository.activeId,
+            sessionOf = repository::observe,
+            flagsOf = { id -> quality.flags(id) },
+            settings = tabletSettings.flow,
+            driveStatus = driveSync.status,
+            shares = { id -> driveSync.shares(id) },
+            online = network.online,
+            signedIn = driveAuth.signedIn,
+            createDriveShare = { id, keys -> driveSync.createShare(id, keys) },
+            retentionDays = { driveSettings.flow.value.retentionDays },
+            warm = previews::warm,
+            retainOnly = previews::retainOnly,
+            notify = ::showMessage,
+            log = ::log,
+        )
+        val hub = TabletHub(scope, bridge::createShare, ::log)
+        val auth = TabletAuthStore(File(filesDir, "tablet/auth.json"), log = ::log)
+        val router = TabletRouter(
+            auth = auth,
+            guard = PinGuard(System::currentTimeMillis),
+            hub = hub,
+            previews = PreviewSource { sid, key, v, size ->
+                bridge.saved(sid, key)?.takeIf { it.savedAtMs == v }?.let { previews.file(sid, key, it, size) }
+            },
+            shareLink = bridge::shareLink,
+            log = ::log,
+        )
+        TabletController(scope, auth, hub, bridge, TabletServer(router, hub, ::log), ::systemNetIfs, System::currentTimeMillis, ::log)
+    }
+
     /** Ngày địa phương "yyyy-MM-dd". */
     fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
@@ -289,6 +343,13 @@ class TetherApp : Application() {
             log("Khởi động: dọn $removed ảnh chưa lưu quá hạn")
         }
         scope.launch { lutsJob.await() }
+        scope.launch(Dispatchers.IO) {
+            try {
+                tabletSettings.ensureLoaded()
+            } catch (e: Exception) {
+                log("Màn khách: nạp cài đặt lỗi: ${e.javaClass.simpleName}")
+            }
+        }
         scope.launch { runGpuSelfCheck() }
         scope.launch(Dispatchers.IO) {
             try {
