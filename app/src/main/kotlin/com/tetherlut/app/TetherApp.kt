@@ -4,7 +4,9 @@ import android.app.Application
 import android.os.Build
 import com.tetherlut.BuildConfig
 import com.tetherlut.app.beauty.AnalysisRepository
+import com.tetherlut.app.beauty.BitmapInpaintOpener
 import com.tetherlut.app.beauty.FaceAnalyzer
+import com.tetherlut.app.beauty.InpaintRunner
 import com.tetherlut.app.camera.CameraHub
 import com.tetherlut.app.data.SessionRepository
 import com.tetherlut.app.log.FileLogger
@@ -13,6 +15,7 @@ import com.tetherlut.app.render.GpuSelfCheck
 import com.tetherlut.app.render.OffscreenRenderer
 import com.tetherlut.app.ui.common.Thumbnails
 import com.tetherlut.edit.beauty.AnalysisStore
+import com.tetherlut.edit.inpaint.PatchStore
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.store.RecipeStore
 import com.tetherlut.edit.store.SessionStore
@@ -100,6 +103,12 @@ class TetherApp : Application() {
     val analysis: AnalysisRepository by lazy {
         AnalysisRepository({ faceAnalyzer }, { id -> AnalysisStore(store.sessionDir(id), ::log) }, ::log)
     }
+
+    /** Kho mảnh vá của một Buổi (`<buổi>/patches/<photoId>/<patchId>.tlp`). */
+    fun patchStore(sessionId: String): PatchStore = PatchStore(store.sessionDir(sessionId), ::log)
+
+    /** Xóa vật thể (PatchMatch); chạy ở `Dispatchers.Default`, hủy được. */
+    val inpaint: InpaintRunner by lazy { InpaintRunner(::patchStore, BitmapInpaintOpener, ::log) }
 
     private val _gpuStatus = MutableStateFlow<String?>(null)
 

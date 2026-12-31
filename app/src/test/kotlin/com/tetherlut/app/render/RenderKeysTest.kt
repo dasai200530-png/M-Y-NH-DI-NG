@@ -4,7 +4,11 @@ import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.lut.LutEntry
 import com.tetherlut.edit.render.RenderKey
+import com.tetherlut.edit.PatchRef
+import com.tetherlut.edit.PushStroke
+import com.tetherlut.edit.RestoreDot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +32,30 @@ class RenderKeysTest {
         assertEquals(RenderKey.of(p, null, "v1-abc"), withAnalysis)
         assertTrue(withAnalysis.endsWith(";analysis=v1-abc"))
         assertNotEquals(withAnalysis, RenderKeys.of(p, luts) { null })
+    }
+
+    @Test
+    fun `hasBeauty dem dang, keo chan, la ao, nguoi, net day va khoi phuc, khong dem manh va diem chan`() {
+        assertTrue(RenderKeys.hasBeauty(EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 10f))))
+        assertTrue(RenderKeys.hasBeauty(EditParams(null, mapOf(Adjust.CLOTHES_SMOOTH to 10f))))
+        assertTrue(RenderKeys.hasBeauty(EditParams(null, mapOf(Adjust.BODY_SLIM to 10f))))
+        assertTrue(RenderKeys.hasBeauty(EditParams(null, emptyMap(), people = mapOf(0 to mapOf(Adjust.ARM_SLIM to 5f)))))
+        assertTrue(RenderKeys.hasBeauty(EditParams(null, emptyMap(), pushes = listOf(PushStroke(0.5f, 0.5f, 0.1f, 0.01f, 0f)))))
+        assertTrue(RenderKeys.hasBeauty(EditParams(null, emptyMap(), restores = listOf(RestoreDot(0.5f, 0.5f, 0.05f)))))
+        assertFalse(RenderKeys.hasBeauty(EditParams(null, emptyMap(), legStart = 0.6f)))
+        assertFalse(RenderKeys.hasBeauty(EditParams(null, emptyMap(), patches = listOf(PatchRef("a", 0f, 0f, 0.1f, 0.1f)))))
+    }
+
+    @Test
+    fun `khoa doi khi manh va doi, diem chan, nguoi doi`() {
+        val a = EditParams(null, emptyMap(), patches = listOf(PatchRef("a", 0f, 0f, 0.1f, 0.1f)))
+        val b = a.copy(patches = a.patches + PatchRef("b", 0.2f, 0.2f, 0.1f, 0.1f))
+        assertNotEquals(RenderKeys.of(a, luts) { null }, RenderKeys.of(b, luts) { null })
+        assertNotEquals(RenderKeys.of(a, luts) { null }, RenderKeys.of(EditParams.DEFAULT, luts) { null })
+        val leg = EditParams(null, mapOf(Adjust.LEG_LENGTHEN to 20f))
+        assertNotEquals(RenderKeys.of(leg, luts) { "v2-x" }, RenderKeys.of(leg.copy(legStart = 0.5f), luts) { "v2-x" })
+        // Khóa phân tích đổi (v1 -> v2) thì khóa render đổi: ảnh thu nhỏ dựng lại.
+        assertNotEquals(RenderKeys.of(leg, luts) { "v1-x" }, RenderKeys.of(leg, luts) { "v2-x" })
     }
 
     @Test

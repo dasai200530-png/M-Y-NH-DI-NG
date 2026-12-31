@@ -13,10 +13,15 @@ import com.tetherlut.edit.session.SessionOps
  * `PhotoExporter` (khóa ghi vào `SavedInfo.renderKey`), để các nơi luôn so được với nhau.
  */
 object RenderKeys {
-    /** Có ít nhất một giá trị làm đẹp khác mặc định (chung hoặc theo khuôn mặt). */
+    /**
+     * Có cần làm đẹp (kế hoạch + lượt GPU): một giá trị làm đẹp khác mặc định (chung, theo mặt hoặc theo người, gồm
+     * Kéo chân và Là phẳng áo), hoặc có nét cọ đẩy / chấm khôi phục. Mảnh vá và điểm bắt đầu chân thì không tính
+     * (mảnh vá đổi ảnh nguồn, không qua kế hoạch; điểm bắt đầu chân chỉ có nghĩa khi Kéo chân khác 0).
+     */
     fun hasBeauty(p: EditParams): Boolean =
         Adjust.beauty.any { p[it] != it.default } ||
-            p.faces.values.any { m -> m.any { (a, v) -> a.group == AdjustGroup.BEAUTY && v != a.default } }
+            (p.faces.values + p.people.values).any { m -> m.any { (a, v) -> a.group == AdjustGroup.BEAUTY && v != a.default } } ||
+            p.pushes.isNotEmpty() || p.restores.isNotEmpty()
 
     /**
      * `RenderKey.of(p, hash LUT, khóa phân tích)`. [analysisKey] chỉ được gọi khi có làm đẹp (nên ảnh chỉ chỉnh màu

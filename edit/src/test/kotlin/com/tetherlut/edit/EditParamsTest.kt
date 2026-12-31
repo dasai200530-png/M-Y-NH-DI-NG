@@ -51,9 +51,9 @@ class EditParamsTest {
 
     @Test
     fun adjustGroups() {
-        assertEquals(17, Adjust.entries.size)
+        assertEquals(22, Adjust.entries.size)
         assertEquals(11, Adjust.color.size)
-        assertEquals(6, Adjust.beauty.size)
+        assertEquals(11, Adjust.beauty.size)
         assertTrue(Adjust.beauty.all { it.group == AdjustGroup.BEAUTY && it.min == 0f && it.max == 100f && it.default == 0f })
     }
 
@@ -119,6 +119,90 @@ class EditParamsTest {
         val layer = EditLayer().with(Adjust.EXPOSURE, 10f)
         assertEquals(layer, layer.with(Adjust.EXPOSURE, Float.NaN))
         assertEquals(EditLayer(), EditLayer().with(Adjust.CONTRAST, Float.NaN))
+    }
+
+    @Test
+    fun adjustCountsAndScopes() {
+        assertEquals(22, Adjust.entries.size)
+        assertEquals(11, Adjust.color.size)
+        assertEquals(11, Adjust.beauty.size)
+        assertNull(Adjust.EXPOSURE.scope)
+        listOf(Adjust.SKIN_SMOOTH, Adjust.SKIN_WHITEN, Adjust.FACE_SLIM, Adjust.CHIN_V, Adjust.EYE_ENLARGE, Adjust.NOSE_SLIM)
+            .forEach { assertEquals(BeautyScope.FACE, it.scope) }
+        listOf(Adjust.BODY_SLIM, Adjust.WAIST_SLIM, Adjust.ARM_SLIM).forEach { assertEquals(BeautyScope.PERSON, it.scope) }
+        listOf(Adjust.LEG_LENGTHEN, Adjust.CLOTHES_SMOOTH).forEach { assertEquals(BeautyScope.GLOBAL, it.scope) }
+        assertEquals("Thon người", Adjust.BODY_SLIM.labelVi)
+        assertEquals("Kéo chân", Adjust.LEG_LENGTHEN.labelVi)
+    }
+
+    @Test
+    fun withFaceIgnoresNonFaceScope() {
+        val l = EditLayer()
+        assertEquals(l, l.withFace(0, Adjust.BODY_SLIM, 50f))
+        assertEquals(l, l.withFace(0, Adjust.LEG_LENGTHEN, 50f))
+        assertEquals(l, l.withFace(0, Adjust.EXPOSURE, 50f))
+    }
+
+    @Test
+    fun withPersonOnlyPersonScope() {
+        val l = EditLayer().with(Adjust.BODY_SLIM, 20f).withPerson(1, Adjust.BODY_SLIM, 60f)
+        assertEquals(l, l.withPerson(1, Adjust.FACE_SLIM, 5f))
+        assertEquals(l, l.withPerson(1, Adjust.LEG_LENGTHEN, 5f))
+        val p = resolve(l)
+        assertEquals(60f, p.forPerson(1, Adjust.BODY_SLIM))
+        assertEquals(20f, p.forPerson(0, Adjust.BODY_SLIM))
+        assertTrue(l.withoutPerson(1, Adjust.BODY_SLIM).people.isEmpty())
+        assertEquals(EditLayer().withPerson(0, Adjust.ARM_SLIM, 500f).people[0]?.get(Adjust.ARM_SLIM), 100f)
+    }
+
+    @Test
+    fun resolveMergesPeopleAndLegStartLaterWins() {
+        val a = EditLayer().withPerson(0, Adjust.BODY_SLIM, 10f).withPerson(1, Adjust.ARM_SLIM, 5f).copy(legStart = 0.5f)
+        val b = EditLayer().withPerson(0, Adjust.WAIST_SLIM, 30f).withPerson(1, Adjust.ARM_SLIM, 7f).copy(legStart = 0.6f)
+        val p = resolve(a, b)
+        assertEquals(mapOf(0 to mapOf(Adjust.BODY_SLIM to 10f, Adjust.WAIST_SLIM to 30f), 1 to mapOf(Adjust.ARM_SLIM to 7f)), p.people)
+        assertEquals(0.6f, p.legStart)
+        assertEquals(0.5f, resolve(a, EditLayer()).legStart)
+    }
+
+    @Test
+    fun resolveTakesBrushDataOnlyFromLastLevel() {
+        val push = PushStroke(1f, 2f, 0.1f, 0.01f, 0.02f)
+        val dot = RestoreDot(3f, 4f, 0.2f)
+        val patch = PatchRef("a", 0.1f, 0.1f, 0.2f, 0.2f)
+        val scene = EditLayer(pushes = listOf(push), restores = listOf(dot), patches = listOf(patch))
+        val p = resolve(scene, EditLayer())
+        assertTrue(p.pushes.isEmpty() && p.restores.isEmpty() && p.patches.isEmpty())
+        val photo = EditLayer(pushes = listOf(push), restores = listOf(dot), patches = listOf(patch))
+        val q = resolve(EditLayer(), photo)
+        assertEquals(listOf(push), q.pushes)
+        assertEquals(listOf(dot), q.restores)
+        assertEquals(listOf(patch), q.patches)
+    }
+
+    @Test
+    fun isEmptyCountsNewFields() {
+        assertTrue(EditLayer().isEmpty)
+        assertEquals(false, EditLayer().withPerson(0, Adjust.BODY_SLIM, 1f).isEmpty)
+        assertEquals(false, EditLayer(legStart = 0.5f).isEmpty)
+        assertEquals(false, EditLayer(pushes = listOf(PushStroke(0f, 0f, 1f, 0f, 0f))).isEmpty)
+        assertEquals(false, EditLayer(restores = listOf(RestoreDot(0f, 0f, 1f))).isEmpty)
+        assertEquals(false, EditLayer(patches = listOf(PatchRef("a", 0f, 0f, 1f, 1f))).isEmpty)
+    }
+
+    @Test
+    fun newFieldsRoundTripJsonAndPlan3JsonStillReads() {
+        val l = EditLayer().withPerson(2, Adjust.BODY_SLIM, 40f).copy(
+            legStart = 0.5f,
+            pushes = listOf(PushStroke(1f, 2f, 0.1f, 0.01f, 0.02f)),
+            restores = listOf(RestoreDot(3f, 4f, 0.2f)),
+            patches = listOf(PatchRef("a", 0.1f, 0.1f, 0.2f, 0.2f)),
+        )
+        assertEquals(l, EditJson.decodeFromString<EditLayer>(EditJson.encodeToString(l)))
+        val old = EditJson.decodeFromString<EditLayer>("""{"lutId":{"type":"use","id":"x"},"values":{"EXPOSURE":10.0},"faces":{"1":{"FACE_SLIM":20.0}}}""")
+        assertEquals(10f, old.values[Adjust.EXPOSURE])
+        assertEquals(20f, old.faces[1]?.get(Adjust.FACE_SLIM))
+        assertTrue(old.people.isEmpty() && old.pushes.isEmpty() && old.legStart == null)
     }
 
     @Test

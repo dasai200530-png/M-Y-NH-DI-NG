@@ -12,6 +12,7 @@ enum class Adjust(
     val default: Float,
     val labelVi: String,
     val group: AdjustGroup = AdjustGroup.COLOR,
+    val scope: BeautyScope? = null,
 ) {
     LUT_STRENGTH(0f, 100f, 100f, "Cường độ LUT"),
     EXPOSURE(-100f, 100f, 0f, "Phơi sáng"),
@@ -24,12 +25,17 @@ enum class Adjust(
     VIBRANCE(-100f, 100f, 0f, "Độ rực"),
     SHARPNESS(0f, 100f, 0f, "Độ nét"),
     NOISE_REDUCTION(0f, 100f, 0f, "Giảm nhiễu"),
-    SKIN_SMOOTH(0f, 100f, 0f, "Mịn da", AdjustGroup.BEAUTY),
-    SKIN_WHITEN(0f, 100f, 0f, "Trắng da", AdjustGroup.BEAUTY),
-    FACE_SLIM(0f, 100f, 0f, "Thon mặt", AdjustGroup.BEAUTY),
-    CHIN_V(0f, 100f, 0f, "Cằm V", AdjustGroup.BEAUTY),
-    EYE_ENLARGE(0f, 100f, 0f, "Mắt to", AdjustGroup.BEAUTY),
-    NOSE_SLIM(0f, 100f, 0f, "Mũi nhỏ", AdjustGroup.BEAUTY),
+    SKIN_SMOOTH(0f, 100f, 0f, "Mịn da", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    SKIN_WHITEN(0f, 100f, 0f, "Trắng da", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    FACE_SLIM(0f, 100f, 0f, "Thon mặt", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    CHIN_V(0f, 100f, 0f, "Cằm V", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    EYE_ENLARGE(0f, 100f, 0f, "Mắt to", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    NOSE_SLIM(0f, 100f, 0f, "Mũi nhỏ", AdjustGroup.BEAUTY, BeautyScope.FACE),
+    BODY_SLIM(0f, 100f, 0f, "Thon người", AdjustGroup.BEAUTY, BeautyScope.PERSON),
+    WAIST_SLIM(0f, 100f, 0f, "Thon eo", AdjustGroup.BEAUTY, BeautyScope.PERSON),
+    ARM_SLIM(0f, 100f, 0f, "Thon tay", AdjustGroup.BEAUTY, BeautyScope.PERSON),
+    LEG_LENGTHEN(0f, 100f, 0f, "Kéo chân", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
+    CLOTHES_SMOOTH(0f, 100f, 0f, "Là phẳng áo", AdjustGroup.BEAUTY, BeautyScope.GLOBAL),
     ;
 
     companion object {
@@ -37,6 +43,21 @@ enum class Adjust(
         val beauty: List<Adjust> = entries.filter { it.group == AdjustGroup.BEAUTY }
     }
 }
+
+/** Where a BEAUTY item applies: per face, per detected person, or the whole photo. COLOR items have no scope. */
+enum class BeautyScope { FACE, PERSON, GLOBAL }
+
+/** One push-brush stroke: centre in (W,H) coordinates, radius and displacement as fractions of the long edge. */
+@Serializable
+data class PushStroke(val cx: Float, val cy: Float, val r: Float, val vx: Float, val vy: Float)
+
+/** One restore dot (undoes warps under it): centre in (W,H) coordinates, radius as a fraction of the long edge. */
+@Serializable
+data class RestoreDot(val cx: Float, val cy: Float, val r: Float)
+
+/** An inpainting patch: file id plus its frame in the rotated source image, normalized 0..1. */
+@Serializable
+data class PatchRef(val id: String, val x: Float, val y: Float, val w: Float, val h: Float)
 
 @Serializable
 sealed interface LutRef {
@@ -55,6 +76,11 @@ data class EditLayer(
     val lutId: LutRef? = null,
     val values: Map<Adjust, Float> = emptyMap(),
     val faces: Map<Int, Map<Adjust, Float>> = emptyMap(),
+    val people: Map<Int, Map<Adjust, Float>> = emptyMap(),
+    val legStart: Float? = null,
+    val pushes: List<PushStroke> = emptyList(),
+    val restores: List<RestoreDot> = emptyList(),
+    val patches: List<PatchRef> = emptyList(),
 ) {
     fun with(adjust: Adjust, value: Float): EditLayer =
         if (value.isNaN()) this else copy(values = values + (adjust to value.coerceIn(adjust.min, adjust.max)))
@@ -63,9 +89,9 @@ data class EditLayer(
 
     fun withLut(ref: LutRef?): EditLayer = copy(lutId = ref)
 
-    /** Per-face override of a BEAUTY item; face = 0-based face index. */
+    /** Per-face override of a FACE-scope item; face = 0-based face index. */
     fun withFace(face: Int, a: Adjust, v: Float): EditLayer =
-        if (a.group != AdjustGroup.BEAUTY || v.isNaN()) {
+        if (a.scope != BeautyScope.FACE || v.isNaN()) {
             this
         } else {
             val cur = faces[face] ?: emptyMap()
@@ -78,28 +104,57 @@ data class EditLayer(
         return copy(faces = if (left.isEmpty()) faces - face else faces + (face to left))
     }
 
-    val isEmpty: Boolean get() = lutId == null && values.isEmpty() && faces.isEmpty()
+    /** Per-person override of a PERSON-scope item; person = 0-based body index. */
+    fun withPerson(person: Int, a: Adjust, v: Float): EditLayer =
+        if (a.scope != BeautyScope.PERSON || v.isNaN()) {
+            this
+        } else {
+            val cur = people[person] ?: emptyMap()
+            copy(people = people + (person to (cur + (a to v.coerceIn(a.min, a.max)))))
+        }
+
+    fun withoutPerson(person: Int, a: Adjust): EditLayer {
+        val cur = people[person] ?: return this
+        val left = cur - a
+        return copy(people = if (left.isEmpty()) people - person else people + (person to left))
+    }
+
+    val isEmpty: Boolean
+        get() = lutId == null && values.isEmpty() && faces.isEmpty() && people.isEmpty() && legStart == null &&
+            pushes.isEmpty() && restores.isEmpty() && patches.isEmpty()
 }
 
 data class EditParams(
     val lutId: String?,
     val values: Map<Adjust, Float>,
     val faces: Map<Int, Map<Adjust, Float>> = emptyMap(),
+    val people: Map<Int, Map<Adjust, Float>> = emptyMap(),
+    val legStart: Float? = null,
+    val pushes: List<PushStroke> = emptyList(),
+    val restores: List<RestoreDot> = emptyList(),
+    val patches: List<PatchRef> = emptyList(),
 ) {
     operator fun get(a: Adjust): Float = values[a] ?: a.default
 
     fun forFace(face: Int, a: Adjust): Float = faces[face]?.get(a) ?: get(a)
+
+    fun forPerson(person: Int, a: Adjust): Float = people[person]?.get(a) ?: get(a)
 
     companion object {
         val DEFAULT = EditParams(null, emptyMap())
     }
 }
 
-/** Later layers override earlier ones, per item. */
+/**
+ * Later layers override earlier ones, per item. Brush data (pushes, restores, patches) only has meaning on the
+ * photo level, so it is taken from the last layer alone.
+ */
 fun resolve(vararg layers: EditLayer): EditParams {
     var lutId: String? = null
     val values = mutableMapOf<Adjust, Float>()
     val faces = mutableMapOf<Int, MutableMap<Adjust, Float>>()
+    val people = mutableMapOf<Int, MutableMap<Adjust, Float>>()
+    var legStart: Float? = null
     for (layer in layers) {
         when (val ref = layer.lutId) {
             is LutRef.Use -> lutId = ref.id
@@ -108,8 +163,14 @@ fun resolve(vararg layers: EditLayer): EditParams {
         }
         values.putAll(layer.values)
         for ((face, m) in layer.faces) faces.getOrPut(face) { mutableMapOf() }.putAll(m)
+        for ((person, m) in layer.people) people.getOrPut(person) { mutableMapOf() }.putAll(m)
+        layer.legStart?.let { legStart = it }
     }
-    return EditParams(lutId, values, faces)
+    val photo = layers.lastOrNull()
+    return EditParams(
+        lutId, values, faces, people, legStart,
+        photo?.pushes ?: emptyList(), photo?.restores ?: emptyList(), photo?.patches ?: emptyList(),
+    )
 }
 
 val EditJson: Json = Json {

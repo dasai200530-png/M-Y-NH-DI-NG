@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -103,6 +104,36 @@ class AnalysisRepositoryTest {
         assertEquals(sample().first, got!!.first)
     }
 
+    @Test fun `phan tich lai v1 de lay dang thi trang thai van DONE, khong nhay RUNNING`() = runBlocking {
+        val v1 = sample()
+        storeFor("s1").save("p1", v1.first, v1.second)
+        val gate = CompletableDeferred<Unit>()
+        val v2 = v1.first.copy(version = PhotoAnalysis.CURRENT_VERSION) to v1.second
+        val fake = FakeAnalyzer({ v2 }, gate)
+        val r = repo(fake)
+        r.get("s1", "p1", original)
+        assertEquals(AnalysisStatus.DONE, r.status.value["p1"])
+
+        val call = async(Dispatchers.Default) { r.get("s1", "p1", original, needBodies = true) }
+        while (fake.calls.get() == 0) Thread.sleep(5)
+        // Đang chạy lại nhưng bản v1 cũ còn dùng được: giao diện không được thấy "đang phân tích".
+        assertEquals(AnalysisStatus.DONE, r.status.value["p1"])
+        gate.complete(Unit)
+        assertEquals(PhotoAnalysis.CURRENT_VERSION, call.await()!!.first.version)
+        assertEquals(AnalysisStatus.DONE, r.status.value["p1"])
+    }
+
+    @Test fun `needsBodyUpgrade chi dung khi da co ket qua v1 tren dia`() = runBlocking {
+        val r = repo(FakeAnalyzer({ sample() }))
+        assertFalse(r.needsBodyUpgrade("s1", "p1"))
+        val v1 = sample()
+        storeFor("s1").save("p1", v1.first, v1.second)
+        assertTrue(r.needsBodyUpgrade("s1", "p1"))
+        val v2 = v1.first.copy(version = PhotoAnalysis.CURRENT_VERSION)
+        storeFor("s1").save("p2", v2, v1.second)
+        assertFalse(r.needsBodyUpgrade("s1", "p2"))
+    }
+
     @Test fun `cachedKey tra khoa phan tich da luu, nho trong bo nho`() = runBlocking {
         val fake = FakeAnalyzer({ sample() })
         val r = repo(fake)
@@ -164,5 +195,79 @@ class AnalysisRepositoryTest {
         assertNull(got)
         assertEquals(AnalysisStatus.FAILED, r.status.value["p1"])
         assertTrue(logs.toString(), logs.any { "IMG_0042.jpg" in it && "không nạp được mô hình" in it })
+    }
+
+    private fun v1() = sample()
+    private fun v2() = sample().let { (a, m) -> a.copy(version = PhotoAnalysis.CURRENT_VERSION) to m }
+
+    @Test fun `v1 tren dia va khong can dang nguoi thi khong goi analyzer`() = runBlocking {
+        storeFor("s1").save("p1", v1().first, v1().second)
+        val fake = FakeAnalyzer({ v2() })
+
+        val got = repo(fake).get("s1", "p1", original, needBodies = false)
+
+        assertEquals(0, fake.calls.get())
+        assertEquals(1, got!!.first.version)
+    }
+
+    @Test fun `v1 tren dia va can dang nguoi thi phan tich lai va luu v2`() = runBlocking {
+        storeFor("s1").save("p1", v1().first, v1().second)
+        val fake = FakeAnalyzer({ v2() })
+
+        val got = repo(fake).get("s1", "p1", original, needBodies = true)
+
+        assertEquals(1, fake.calls.get())
+        assertEquals(2, got!!.first.version)
+        assertEquals(2, storeFor("s1").load("p1")!!.first.version)
+    }
+
+    @Test fun `v2 voi bodies rong khong phan tich lai khi can dang nguoi`() = runBlocking {
+        storeFor("s1").save("p1", v2().first, v2().second)
+        val fake = FakeAnalyzer({ v2() })
+        val r = repo(fake)
+
+        r.get("s1", "p1", original, needBodies = true)
+        r.get("s1", "p1", original, needBodies = true)
+
+        assertEquals(0, fake.calls.get())
+    }
+
+    @Test fun `pose loi thi luu v1 de lan sau thu lai, nhung chi mot lan moi tien trinh`() = runBlocking {
+        // Analyzer báo lỗi pose bằng cách trả bản v1 (bodies rỗng).
+        val fake = FakeAnalyzer({ v1() })
+        val r = repo(fake)
+
+        assertEquals(1, r.get("s1", "p1", original, needBodies = true)!!.first.version)
+        assertEquals(1, storeFor("s1").load("p1")!!.first.version)
+        assertTrue(r.needsBodyUpgrade("s1", "p1"))
+        // Cùng tiến trình: không thử lại nữa dù còn cần dáng.
+        r.get("s1", "p1", original, needBodies = true)
+        r.get("s1", "p1", original, needBodies = true)
+        assertEquals(1, fake.calls.get())
+        // Tiến trình mới (repository mới): thử lại đúng một lần.
+        val again = FakeAnalyzer({ v2() })
+        val r2 = repo(again)
+        assertEquals(2, r2.get("s1", "p1", original, needBodies = true)!!.first.version)
+        r2.get("s1", "p1", original, needBodies = true)
+        assertEquals(1, again.calls.get())
+    }
+
+    @Test fun `phan tich lai that bai chi thu mot lan moi tien trinh`() = runBlocking {
+        storeFor("s1").save("p1", v1().first, v1().second)
+        val fake = FakeAnalyzer({ throw RuntimeException("hỏng") })
+        val r = repo(fake)
+        r.get("s1", "p1", original, needBodies = true)
+        r.get("s1", "p1", original, needBodies = true)
+        assertEquals(1, fake.calls.get())
+    }
+
+    @Test fun `phan tich lai that bai thi giu ket qua v1 cu`() = runBlocking {
+        storeFor("s1").save("p1", v1().first, v1().second)
+        val r = repo(FakeAnalyzer({ throw RuntimeException("hỏng") }))
+
+        val got = r.get("s1", "p1", original, needBodies = true)
+
+        assertEquals(1, got!!.first.version)
+        assertEquals(AnalysisStatus.DONE, r.status.value["p1"])
     }
 }

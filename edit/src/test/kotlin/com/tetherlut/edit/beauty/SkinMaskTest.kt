@@ -170,4 +170,22 @@ class SkinMaskTest {
         assertEquals(2, m.idAt(0.5f, 0.5f))
         assertEquals(1, m.idAt(0.4f, 0.5f))
     }
+
+    @Test
+    fun clothesMaskIsClass4WithOneRadius2BoxPass() {
+        val n = 256
+        val cat = CategoryMask(n, n, ByteArray(n * n) { if (it % n < n / 2) 4 else 3 })
+        val m = SkinMask.build(cat, emptyList(), 1000, 1000)
+        assertEquals(512 * 512, m.clothes.size)
+        fun at(x: Int, y: Int = 256) = m.clothes[y * m.w + x].toInt() and 0xFF
+        assertEquals(255, at(100))
+        assertEquals(0, at(400))
+        // Boundary between cells 255 and 256: a window of 5 cells with 3 (cell 255) or 2 (cell 256) of them inside.
+        assertEquals(153, at(255))
+        assertEquals(102, at(256))
+        assertEquals(0, at(259))
+        // Class 4 is never skin; class 3 is skin, never clothes.
+        assertEquals(0, m.skin[256 * m.w + 100].toInt() and 0xFF)
+        assertEquals(0, SkinMask.build(uniform(3), emptyList(), 1000, 1000).clothes.max().toInt())
+    }
 }

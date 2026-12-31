@@ -101,7 +101,7 @@ object WarpPlanner {
      *    sampled on a grid (step min R / 16) over the discs' bounding box and, if its peak exceeds [len], every V
      *    is scaled by len / peak.
      */
-    private fun normalized(group: List<WarpOp.Move>, len: Float): List<WarpOp.Move> {
+    internal fun normalized(group: List<WarpOp.Move>, len: Float): List<WarpOp.Move> {
         if (group.size < 2) return group
         val unity = group.map { op ->
             var s = 0f

@@ -13,6 +13,8 @@ data class PhotoAnalysis(
     val faces: List<FaceData>,
     val maskW: Int,
     val maskH: Int,
+    /** Dáng người (đã sắp trái→phải); rỗng ở phân tích v1 hoặc khi không phát hiện được. */
+    val bodies: List<BodyData> = emptyList(),
 ) {
     /** `"v<version>-"` + 16 ký tự hex đầu của SHA-256 của JSON; dùng làm `analysisKey`. */
     val key: String
@@ -21,6 +23,14 @@ data class PhotoAnalysis(
             val digest = MessageDigest.getInstance("SHA-256").digest(json.toByteArray(Charsets.UTF_8))
             return "v$version-" + digest.take(8).joinToString("") { "%02x".format(it) }
         }
+
+    companion object {
+        /**
+         * Phiên bản do bộ phân tích hiện tại ghi. Mặc định của [version] vẫn là 1 (và không được ghi ra JSON)
+         * để tệp v1 cũ không có trường `version` vẫn đọc ra v1 và giữ nguyên [key].
+         */
+        const val CURRENT_VERSION = 2
+    }
 }
 
 /** Mỗi byte là một lớp 0..5 (0 nền, 1 tóc, 2 da cơ thể, 3 da mặt, 4 quần áo, 5 khác). */

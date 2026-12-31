@@ -124,6 +124,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
         val tileH = tiles.maxOf { it.h }
         var glLut: GlLut? = null
         var masks: GlSkinMasks? = null
+        var warpData: GlWarpData? = null
         val fbo = IntArray(1)
         val target = IntArray(1)
         var srcTexture = 0
@@ -137,6 +138,8 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
                 bp = beautyPasses ?: BeautyPasses(BeautyShader(), halfFloatRenderable(), log).also { beautyPasses = it }
                 u = BeautyUniforms(beauty, src.width, src.height)
                 if (u.hasMasks) masks = GlSkinMasks.upload(beauty.masks!!)
+                // Ops/restore dots are in full-image pixels, so every tile reads the same textures (tile parity).
+                if (u.opCount > 0) warpData = GlWarpData.upload(u)
             }
             createRenderTarget(tileW, tileH, target, fbo)
             GLES30.glDisable(GLES30.GL_DITHER)
@@ -158,7 +161,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
                 if (bp != null && u != null) {
                     // Beauty output: full-image pixels (t.x-1, t.y-1) .. (t.x+t.w+1, t.y+t.h+1); the shaders clamp
                     // to the image, so outside rows/columns repeat the edge like the color pass's own clamp.
-                    colorSrc = bp.run(u, masks, srcTexture, t.srcX, t.srcY, t.x - 1, t.y - 1, t.w + 2, t.h + 2)
+                    colorSrc = bp.run(u, masks, warpData, srcTexture, t.srcX, t.srcY, t.x - 1, t.y - 1, t.w + 2, t.h + 2)
                     ox = 1f
                     oy = 1f
                 } else {
@@ -201,6 +204,7 @@ class OffscreenRenderer(private val log: (String) -> Unit) {
             if (target[0] != 0) GLES30.glDeleteTextures(1, target, 0)
             beautyPasses?.deleteTargets()
             masks?.delete()
+            warpData?.delete()
             glLut?.delete()
         }
     }
