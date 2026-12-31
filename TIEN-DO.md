@@ -122,6 +122,16 @@ Cập nhật: 31/12/2026 · Nhánh: `claude/keen-tesla-omdj86` (tách từ `clau
   - Hai máy nói chuyện thẳng qua Wi-Fi hoặc điểm phát sóng, dữ liệu mã hóa bằng mã ghép. Không cần Internet.
   - App xin thêm quyền Camera và Micro (chỉ hỏi khi vào màn này). Máy quay phải mở app và sáng màn hình; có nút làm tối để đỡ pin.
 
+- **Đợt 6, máy ảnh Sony từ xa** (31/12/2026):
+  - Chụp → ⋮ → Hai điện thoại → "Máy ảnh Sony": điện thoại này cắm cáp OTG vào máy ảnh, máy cầm tay chọn "Máy điều khiển" và quét QR như Đợt 5. Chỉ có một điện thoại thì xem khung hình và bấm ngay trên máy cắm cáp.
+  - Máy cầm tay: xem khung hình của máy ảnh, hẹn giờ, chụp, quay, dừng; nút xoay khung hình khi máy ảnh dựng dọc; hiện pin máy ảnh.
+  - Ảnh vào buổi đang mở như khi chụp cắm cáp (tự gắn combo), hiện ngay ở máy cầm tay, kể cả khi bấm nút trên thân máy ảnh.
+  - Clip nằm trong thẻ máy ảnh, không chép qua cáp được. Máy cầm tay chỉ hiện ảnh đại diện và độ dài.
+  - Chạm khung hình là bảo máy ảnh lấy nét ở vùng nét đang đặt trên máy, không phải đúng chỗ chạm.
+  - Menu máy ảnh: USB Connection = PC Remote; Still Img. Save Dest. = PC+Camera; RAW+J PC Save Img = JPEG Only; USB Power Supply = Off (đỡ hao pin điện thoại).
+  - Sửa lỗi của Đợt 5: khoảng 0,6% mã QR ghép không quét được; rớt mạng xong máy quay có thể mở cổng khác nên máy cầm tay không nối lại được.
+  - Lệnh làm theo mã nguồn libgphoto2 và mới thử với máy ảnh giả. Riêng lệnh quay phim trên a6400 chưa có nguồn nào xác nhận.
+
 ## Thanh dưới mở đâu
 
 | Nút | Mở |
@@ -136,9 +146,8 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 
 ## Còn lại (theo thứ tự)
 
-Đã xong Đợt 1 đến 5. Còn chờ thử trên điện thoại thật (mục Cách thử bên dưới). Đang tính tiếp:
+Đã xong Đợt 1 đến 6. Còn chờ thử trên điện thoại thật (mục Cách thử bên dưới). Đang tính tiếp:
 
-- Đợt 6: xem khung hình, chụp và quay Sony a6400 từ điện thoại; máy cầm tay điều khiển qua điện thoại cắm cáp.
 - Đợt 7: dịch vụ quay video (nhập clip, cắt nối, LUT, nhạc, logo, 9:16, gửi khách).
 
 ## Lấy APK
@@ -149,6 +158,16 @@ Thanh ẩn ở màn con (chỉnh ảnh, ghép, video, tablet, thư viện LUT, m
 4. Cài lên điện thoại (cho phép cài từ nguồn ngoài). Bản này ký bằng cùng khóa debug nên cài đè bản cũ được.
 
 ## Cách thử
+
+### Máy ảnh Sony từ xa (Đợt 6)
+- [ ] Đặt menu máy ảnh như trên, cắm cáp OTG, vào "Máy ảnh Sony": khung hình hiện trong vài giây. Ghi lại hình có mượt không.
+- [ ] Máy cầm tay quét QR: thấy cùng khung hình. Máy ảnh dựng dọc thì bấm nút xoay.
+- [ ] Hẹn giờ 3 giây rồi chụp: máy ảnh chụp đúng một tấm, ảnh hiện ở máy cầm tay và trong buổi (có combo).
+- [ ] Che ống kính hoặc để vật quá gần cho máy không lấy được nét rồi chụp: app báo, bấm lại được, máy ảnh không chụp liên tục.
+- [ ] Đổi sang Video, bấm quay, chờ 10 giây, dừng: máy ảnh quay và dừng theo, clip có trong thẻ. Không quay được thì gửi log (Cài đặt).
+- [ ] Bấm nút chụp trên thân máy ảnh khi đang mở màn này: ảnh cũng hiện ở máy cầm tay.
+- [ ] Đang quay thì rút cáp, cắm lại: app báo rồi nối lại được.
+- [ ] Rời màn này: máy ảnh dùng tay bình thường (vặn bánh xe, đổi khẩu, tốc), màn Chụp vẫn nhận ảnh.
 
 ### Hai điện thoại (Đợt 5)
 - [ ] Bật Điểm phát sóng trên một máy, máy kia nối vào. Máy quay hiện QR, máy điều khiển quét là vào. Thử đổi: máy kia phát sóng.

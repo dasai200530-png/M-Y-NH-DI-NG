@@ -16,8 +16,14 @@ object QrReader {
         DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
     )
 
-    /** Nội dung QR, hoặc null khi khung hình không có mã đọc được. */
-    fun decode(argb: IntArray, width: Int, height: Int): String? {
+    /**
+     * Nội dung QR, hoặc null khi khung hình không có mã đọc được. Khoảng 0,6% mã ghép có hoa văn giống ô góc làm ZXing bắt
+     * nhầm góc dù hình rất rõ; đọc lại trên hình xoay 90° thì được.
+     */
+    fun decode(argb: IntArray, width: Int, height: Int): String? =
+        read(argb, width, height) ?: read(IntArray(width * height) { argb[it % height * width + width - 1 - it / height] }, height, width)
+
+    private fun read(argb: IntArray, width: Int, height: Int): String? {
         val source = RGBLuminanceSource(width, height, argb)
         return try {
             QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text

@@ -3,6 +3,7 @@ package com.tetherlut.app.ui.remote
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.ToneGenerator
@@ -11,11 +12,14 @@ import android.os.BatteryManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.camera.StoredShot
 import com.tetherlut.app.media.ImageLoader
 import com.tetherlut.app.remote.CameraEvents
 import com.tetherlut.app.remote.CameraUse
 import com.tetherlut.app.remote.LiveCamera
+import com.tetherlut.app.remote.LiveRig
 import com.tetherlut.app.remote.ShotNames
+import com.tetherlut.app.remote.TetherRig
 import com.tetherlut.app.remote.WifiSockets
 import com.tetherlut.app.tablet.systemNetIfs
 import com.tetherlut.edit.remote.CamStatus
@@ -56,6 +60,8 @@ data class HostState(
 /** Máy đặt trên tripod: chạy camera, chờ máy cầm tay, làm theo lệnh. Sống qua xoay màn hình, tắt khi rời màn. */
 class RemoteCameraViewModel @JvmOverloads constructor(
     application: Application,
+    /** Chụp bằng máy ảnh cắm cáp vào máy này thay cho camera điện thoại. */
+    tethered: Boolean = false,
     /** Địa chỉ của máy này trong Wi-Fi hoặc điểm phát sóng; null khi chưa có mạng. */
     private val myIp: () -> String? = { LanAddress.pick(systemNetIfs())?.ipv4 },
 ) : AndroidViewModel(application), CameraEvents, LinkListener {
@@ -73,7 +79,8 @@ class RemoteCameraViewModel @JvmOverloads constructor(
     /** Số ảnh và clip đã chụp trong lần mở này. */
     val shots: StateFlow<Int> = _shots.asStateFlow()
 
-    private val rig = LiveCamera(application, CameraUse.SHOOT, this, app::log)
+    private val rig: LiveRig =
+        if (tethered) TetherRig(app.camera, this, viewModelScope, app::log) else LiveCamera(application, CameraUse.SHOOT, this, app::log)
     private val tone: ToneGenerator? = try {
         ToneGenerator(AudioManager.STREAM_MUSIC, 90)
     } catch (e: RuntimeException) {
@@ -121,11 +128,13 @@ class RemoteCameraViewModel @JvmOverloads constructor(
     /** Mở cổng trên địa chỉ Wi-Fi hiện tại; đổi mạng hay bật điểm phát sóng sau khi vào màn này thì tự mở lại. */
     private suspend fun keepServing() {
         var on: String? = null
+        // Mở lại sau khi rớt mạng phải đúng cổng cũ, vì máy cầm tay đang tự nối lại vào cổng đó.
+        var lastPort: Int? = null
         while (true) {
             val ip = myIp()
             if (ip != on) {
                 try {
-                    val port = if (ip == null) null else server.start(ip, RemotePair.PORTS)
+                    val port = if (ip == null) null else server.start(ip, listOfNotNull(lastPort) + RemotePair.PORTS).also { lastPort = it }
                     if (port == null) server.stop()
                     on = ip
                     _host.update { it.copy(pair = if (ip != null && port != null) RemotePair(ip, port, code) else null) }
@@ -248,6 +257,30 @@ class RemoteCameraViewModel @JvmOverloads constructor(
     }
 
     override fun onProblem(textVi: String) = problem(textVi)
+
+    // --- Máy ảnh cắm cáp ---
+
+    override fun onCameraFrame(jpeg: ByteArray) {
+        // Máy ảnh đã gửi sẵn JPEG: chuyển nguyên cho máy cầm tay, khỏi nén lại.
+        link?.let { if (it.wantsFrame) it.offerFrame(jpeg) }
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.let { _frame.value = it }
+    }
+
+    override fun onCameraShot(shot: StoredShot) = add(
+        Kept(
+            ShotInfo(UUID.randomUUID().toString(), ShotKind.PHOTO, shot.name, shot.file.length(), shot.takenAtMs),
+            { shot.file.inputStream() },
+            { ImageLoader.decodeSampled(shot.file, PREVIEW_EDGE) },
+        ),
+    )
+
+    override fun onCameraClip(ms: Long, lastFrame: ByteArray?) = add(
+        Kept(
+            ShotInfo(UUID.randomUUID().toString(), ShotKind.VIDEO, "Clip", 0, System.currentTimeMillis() - ms, ms, onCard = true),
+            { throw FileNotFoundException("clip nằm trong thẻ máy ảnh") },
+            { lastFrame?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } },
+        ),
+    )
 
     private fun problem(textVi: String) {
         app.showMessage(textVi)

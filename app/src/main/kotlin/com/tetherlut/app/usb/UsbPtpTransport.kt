@@ -38,6 +38,9 @@ class UsbPtpTransport(
     @Volatile private var closed = false
     private val eventBuffer = ByteArray(EVENT_BUFFER_SIZE)
 
+    /** Dùng lại giữa các lần đọc: khung hình trực tiếp đọc cả trăm lần mỗi giây. Phiên PTP chỉ đọc từ một luồng. */
+    private var readBuffer = ByteArray(0)
+
     override fun write(bytes: ByteArray) {
         var offset = 0
         while (offset < bytes.size) {
@@ -50,7 +53,8 @@ class UsbPtpTransport(
 
     override fun read(maxBytes: Int, timeoutMs: Int): ByteArray {
         if (closed) throw TransportException("Transport đã đóng")
-        val buf = ByteArray(maxBytes)
+        if (readBuffer.size < maxBytes) readBuffer = ByteArray(maxBytes)
+        val buf = readBuffer
         var n = connection.bulkTransfer(bulkIn, buf, 0, maxBytes, timeoutMs)
         if (n == 0) {
             // Gói rỗng (ZLP) sau container có độ dài chia hết cho kích thước gói: đọc lại một lần.
@@ -58,7 +62,7 @@ class UsbPtpTransport(
             n = connection.bulkTransfer(bulkIn, buf, 0, maxBytes, timeoutMs)
         }
         if (n <= 0) throw TransportException("Đọc USB thất bại hoặc hết thời gian chờ (bulkTransfer=$n)")
-        return if (n == maxBytes) buf else buf.copyOf(n)
+        return buf.copyOf(n)
     }
 
     override fun readEvent(timeoutMs: Int): ByteArray? {

@@ -305,9 +305,9 @@ class RemoteHost(
     private var lockedUntil = 0L
     private val shaking = AtomicInteger()
 
-    /** Mở cổng trống đầu tiên trên [ip], trả cổng. */
+    /** Mở cổng trống đầu tiên trong [ports] trên [ip], trả cổng. */
     @Synchronized
-    fun start(ip: String, ports: IntRange): Int {
+    fun start(ip: String, ports: Iterable<Int>): Int {
         stop()
         var last: IOException? = null
         for (port in ports) {

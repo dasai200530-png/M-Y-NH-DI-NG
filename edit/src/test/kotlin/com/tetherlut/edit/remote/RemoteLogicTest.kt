@@ -42,6 +42,24 @@ class RemotePairTest {
     }
 
     @Test
+    fun `ma nao cung quet duoc, ke ca ma lam bo doc nham goc`() {
+        val alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+        val random = kotlin.random.Random(7)
+        val missed = (1..600).map { String(CharArray(8) { alphabet[random.nextInt(alphabet.length)] }) }.filter { code ->
+            val pair = RemotePair("192.168.43.1", 8790, code)
+            val m = QrEncoder.encode(pair.qrText())
+            val w = 300
+            val px = IntArray(w * w) { i ->
+                val x = (i % w - 27).floorDiv(6)
+                val y = (i / w - 27).floorDiv(6)
+                if (x in 0 until m.size && y in 0 until m.size && m[x, y]) 0xFF101010.toInt() else 0xFFE0E0E0.toInt()
+            }
+            QrReader.decode(px, w, w) != pair.qrText()
+        }
+        assertEquals(emptyList(), missed)
+    }
+
+    @Test
     fun `QR la hoac dia chi ngoai mang noi bo thi bo qua`() {
         for (bad in listOf(
             "", "https://example.com/?h=1", "WIFI:S:abc;;", "TETHERLUT-REMOTE:1",

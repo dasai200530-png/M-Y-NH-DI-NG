@@ -35,6 +35,7 @@ import com.tetherlut.app.ui.share.QrScreen
 import com.tetherlut.app.ui.remote.RemoteCameraScreen
 import com.tetherlut.app.ui.remote.RemoteControlScreen
 import com.tetherlut.app.ui.remote.RemoteHomeScreen
+import com.tetherlut.app.ui.remote.TetheredCameraScreen
 import com.tetherlut.app.ui.tablet.TabletScreen
 import com.tetherlut.app.ui.video.VideoScreen
 import com.tetherlut.edit.session.EditTarget
@@ -57,6 +58,7 @@ object Routes {
     const val PHOTOS = "photos/{sessionId}"
     const val REMOTE = "remote"
     const val REMOTE_CAMERA = "remote/camera"
+    const val REMOTE_SONY = "remote/sony"
     const val REMOTE_CONTROL = "remote/control"
 
     fun photos(sessionId: String) = "photos/$sessionId"
@@ -202,10 +204,12 @@ private fun AppNavHost(app: TetherApp, nav: NavHostController, modifier: Modifie
             RemoteHomeScreen(
                 onBack = { nav.popBackStack() },
                 onCamera = { nav.navigate(Routes.REMOTE_CAMERA) },
+                onSony = { nav.navigate(Routes.REMOTE_SONY) },
                 onControl = { nav.navigate(Routes.REMOTE_CONTROL) },
             )
         }
         composable(Routes.REMOTE_CAMERA) { RemoteCameraScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.REMOTE_SONY) { TetheredCameraScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.REMOTE_CONTROL) { RemoteControlScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.LUTS) {
             LutLibraryScreen(onBack = { nav.popBackStack() })

@@ -18,6 +18,8 @@ object PtpCodes {
     // Response
     const val RESPONSE_OK = 0x2001
     const val RESPONSE_OPERATION_NOT_SUPPORTED = 0x2005
+    const val RESPONSE_INVALID_OBJECT_HANDLE = 0x2009
+    const val RESPONSE_ACCESS_DENIED = 0x200F
     const val RESPONSE_DEVICE_BUSY = 0x2019
     const val RESPONSE_SESSION_ALREADY_OPEN = 0x201E
 
@@ -46,6 +48,25 @@ object PtpCodes {
     const val SONY_EXT_DEVICE_INFO_PARAM = 0xC8
     const val SONY_EXT_DEVICE_INFO_PARAM_NEW = 0x12C
     const val SONY_LIVE_OBJECT_HANDLE = 0xFFFFC001.toInt()
+
+    // Sony, điều khiển từ xa. A = đặt giá trị cài đặt, B = bấm và nhả nút.
+    const val SONY_SET_CONTROL_A = 0x9205
+    const val SONY_SET_CONTROL_B = 0x9207
+    const val SONY_LIVE_VIEW_HANDLE = 0xFFFFC002.toInt()
+    const val SONY_BUTTON_UP = 1
+    const val SONY_BUTTON_DOWN = 2
+    const val SONY_BUTTON_HALF_PRESS = 0xD2C1
+    const val SONY_BUTTON_SHUTTER = 0xD2C2
+    const val SONY_BUTTON_MOVIE = 0xD2C8
+    const val PROP_FOCUS_MODE = 0x500A
+    const val PROP_EXPOSURE_PROGRAM = 0x500E
+    const val SONY_FOCUS_FOUND = 0xD213
+    const val SONY_BATTERY = 0xD218
+    const val SONY_MOVIE_STATE = 0xD21D
+    const val SONY_SAVE_DESTINATION = 0xD222
+    const val SONY_SAVE_CARD_ONLY = 0x10
+    const val SONY_PRIORITY_MODE = 0xD25A
+    const val SONY_PRIORITY_APP = 1
 
     // Canon EOS
     const val CANON_EOS_SET_REMOTE_MODE = 0x9114

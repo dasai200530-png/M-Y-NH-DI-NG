@@ -42,6 +42,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import com.tetherlut.app.camera.StoredShot
 import com.tetherlut.app.media.ExportNaming
 import com.tetherlut.edit.remote.CamStatus
 import com.tetherlut.edit.remote.ShootRig
@@ -67,6 +68,26 @@ interface CameraEvents {
     /** [uri] = clip đã vào thư viện; null khi không quay được. */
     fun onRecorded(uri: Uri?, name: String, bytes: Long, ms: Long) = Unit
     fun onProblem(textVi: String) = Unit
+
+    /** Khung hình JPEG của máy ảnh cắm cáp; gọi trên luồng máy ảnh. */
+    fun onCameraFrame(jpeg: ByteArray) = Unit
+
+    /** Ảnh của máy ảnh cắm cáp, đã nằm trong buổi (kể cả khi bấm nút trên thân máy ảnh). */
+    fun onCameraShot(shot: StoredShot) = Unit
+
+    /** Máy ảnh vừa quay xong một clip vào thẻ; [lastFrame] để làm ảnh đại diện. */
+    fun onCameraClip(ms: Long, lastFrame: ByteArray?) = Unit
+}
+
+/** Thứ chụp được ở máy đặt trên tripod: camera điện thoại hoặc máy ảnh cắm cáp. Gọi trên main thread. */
+interface LiveRig : ShootRig {
+    /** Màn hình đang hiện. */
+    fun start()
+
+    /** App bị che. */
+    fun stop()
+
+    fun close()
 }
 
 /**
@@ -80,7 +101,7 @@ class LiveCamera(
     private val use: CameraUse,
     private val events: CameraEvents,
     private val log: (String) -> Unit,
-) : LifecycleOwner, ShootRig {
+) : LifecycleOwner, LiveRig {
     private val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.CREATED }
     override val lifecycle: Lifecycle get() = registry
 
@@ -132,8 +153,7 @@ class LiveCamera(
         }
     }
 
-    /** Màn hình đang hiện. */
-    fun start() {
+    override fun start() {
         if (closed || started) return
         started = true
         turn.enable()
@@ -155,7 +175,7 @@ class LiveCamera(
     }
 
     /** App bị che: Android không cho dùng camera nữa, đoạn đang quay được chốt lại và lưu. */
-    fun stop() {
+    override fun stop() {
         if (!started) return
         started = false
         turn.disable()
@@ -163,7 +183,7 @@ class LiveCamera(
         registry.currentState = Lifecycle.State.CREATED
     }
 
-    fun close() {
+    override fun close() {
         if (closed) return
         stop()
         closed = true

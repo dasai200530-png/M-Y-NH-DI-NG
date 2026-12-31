@@ -72,3 +72,21 @@ fun parseSonyAllProps(data: ByteArray): Map<Int, Long> {
     }
     return result
 }
+
+/**
+ * Lấy JPEG trong gói khung hình trực tiếp: 4 byte đầu là vị trí ảnh, 4 byte sau là cỡ ảnh. Không tin được phần đầu thì tự
+ * tìm chỗ JPEG bắt đầu. null khi không có ảnh.
+ */
+fun sonyLiveJpeg(data: ByteArray): ByteArray? {
+    if (data.size < 8) return null
+    fun jpegAt(i: Int) = i >= 0 && i + 2 < data.size && data[i] == 0xFF.toByte() && data[i + 1] == 0xD8.toByte() && data[i + 2] == 0xFF.toByte()
+    val head = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+    val offset = head.getInt(0)
+    val size = head.getInt(4)
+    if (jpegAt(offset)) {
+        val end = if (size > 0 && size <= data.size - offset) offset + size else data.size
+        return data.copyOfRange(offset, end)
+    }
+    val start = (0 until data.size - 2).firstOrNull(::jpegAt) ?: return null
+    return data.copyOfRange(start, data.size)
+}

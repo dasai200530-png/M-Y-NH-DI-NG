@@ -125,6 +125,24 @@ class TwoPhonesTest {
     }
 
     @Test
+    fun `cong bi may khac chiem luc dau thi noi lai van dung cong cu`() {
+        // Màn máy quay vừa thoát còn giữ cổng đầu trong chốc lát, nên màn mới mở cổng kế tiếp.
+        var other: String? = "127.0.0.1"
+        until("màn đầu mở cổng") { camera.host.value.pair != null }
+        val second = RemoteCameraViewModel(app) { other }
+        until("màn sau mở cổng") { second.host.value.pair != null }
+        val port = second.host.value.pair!!.port
+        assertTrue(port != camera.host.value.pair!!.port)
+        ip = null
+        other = null
+        until("cả hai mất mạng") { second.host.value.pair == null && camera.host.value.pair == null }
+        other = "127.0.0.1"
+        until("có mạng lại") { second.host.value.pair != null }
+        assertEquals(port, second.host.value.pair!!.port)
+        other = null
+    }
+
+    @Test
     fun `sai ma thi quay ve man ghep voi loi ro rang`() {
         until("máy quay mở cổng") { camera.host.value.pair != null }
         val pair = camera.host.value.pair!!

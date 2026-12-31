@@ -108,11 +108,14 @@ class RemoteLayoutTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    private var turns = 0
+    private val sony = CamStatus(ready = true, external = true, battery = 74, cameraBattery = 64)
+
     private fun control(ui: ControlUi, frame: Bitmap = scene(720, 960)) = show {
         ControlLayout(
             ui,
-            ControlActions({ calls += "back" }, { sent += it }, { calls += "timer $it" }, { calls += "grid" }, { calls += "open" }),
-            live = { m -> LiveView(frame, ui.grid, m) { x, y -> sent += RemoteMsg.Focus(x, y) } },
+            ControlActions({ calls += "back" }, { sent += it }, { calls += "timer $it" }, { calls += "grid" }, { calls += "open" }, { calls += "turn" }),
+            live = { m -> LiveView(frame, ui.grid, m, turns, ui.status.external) { x, y -> sent += RemoteMsg.Focus(x, y) } },
             thumb = { m -> Box(m.background(Color(0xFF6FB1E8))) },
         )
     }
@@ -201,9 +204,68 @@ class RemoteLayoutTest {
     }
 
     private fun camera(ui: CameraPhoneUi, frame: Bitmap) = show {
-        CameraPhoneLayout(ui, CameraPhoneActions({ calls += "back" }, { sent += it }, { calls += "dim" }, { calls += "code" })) { m ->
-            LiveView(frame, false, m)
+        CameraPhoneLayout(ui, CameraPhoneActions({ calls += "back" }, { sent += it }, { calls += "dim" }, { calls += "code" }, { calls += "turn" })) { m ->
+            LiveView(frame, false, m, turns, ui.status.external)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h780dp-port-420dpi")
+    fun `dieu khien may anh Sony`() {
+        control(ui.copy(status = sony.copy(cameraBattery = 12)), scene(1024, 680))
+        shot("sony-dk-doc")
+        bigEnough("Quay lại", "Lưới", "Hẹn giờ 3 giây", "Chụp", "Xoay khung hình", "Xem ảnh vừa chụp")
+        compose.onNodeWithText("S24 Ultra · 74% · Máy ảnh 12%").assertIsDisplayed()
+        compose.onNodeWithText("Pin máy ảnh còn 12%").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Đèn máy quay").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Đổi camera trước sau").assertDoesNotExist()
+        compose.onNodeWithText("1×").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Xoay khung hình").performClick()
+        assertEquals(listOf("turn"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h780dp-port-420dpi")
+    fun `may anh dung doc thi xoay khung hinh cho dung chieu`() {
+        turns = 1
+        control(ui.copy(status = sony), scene(1024, 680))
+        val b = compose.onNodeWithContentDescription("Khung hình trực tiếp").getBoundsInRoot()
+        assertEquals("cao hơn rộng, không méo", 680f / 1024, (b.right - b.left) / (b.bottom - b.top), .01f)
+        val screen = compose.onRoot().getBoundsInRoot()
+        assertTrue(b.left >= screen.left && b.right <= screen.right)
+        compose.onNodeWithContentDescription("Khung hình trực tiếp").performTouchInput { down(center); up() }
+        compose.onNodeWithText("Máy ảnh lấy nét").assertIsDisplayed()
+        shot("sony-dk-xoay")
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h780dp-port-420dpi")
+    fun `chua cam cap may anh`() {
+        control(ui.copy(status = sony.copy(ready = false, note = "Chưa thấy máy ảnh. Bật máy ảnh và cắm cáp OTG nối nó với điện thoại đi kèm.")), scene(1024, 680))
+        shot("sony-chua-cap")
+        compose.onNodeWithText("Chưa thấy máy ảnh. Bật máy ảnh và cắm cáp OTG nối nó với điện thoại đi kèm.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Chụp").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h780dp-port-420dpi")
+    fun `may cam cap cho ghep va bao thieu cap`() {
+        camera(CameraPhoneUi(sony.copy(ready = false, note = "Chưa thấy máy ảnh. Bật máy ảnh và cắm cáp OTG nối nó với điện thoại đi kèm."), null, pair, 0, true), scene(1024, 680))
+        shot("sony-mq")
+        val note = compose.onNodeWithText("Chưa thấy máy ảnh. Bật máy ảnh và cắm cáp OTG nối nó với điện thoại đi kèm.").assertIsDisplayed().getBoundsInRoot()
+        val code = compose.onNodeWithText("ABCD-2345").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("câu hướng dẫn không đè lên mã", code.bottom <= note.top)
+        bigEnough("Xoay khung hình")
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h780dp-port-420dpi")
+    fun `clip trong the may anh khong co nut luu`() {
+        val shots = listOf(ShotUi("c", ShotKind.VIDEO, 0, 21_000, null, onCard = true))
+        show { ShotLayout(shots, "c", {}, {}, { calls += "save" }, { _, _ -> }) { m -> LiveView(scene(1024, 680), false, m) } }
+        shot("sony-clip")
+        compose.onNodeWithText("Clip nằm trong thẻ máy ảnh").assertIsDisplayed()
+        compose.onNodeWithText("Lưu về máy này", substring = true).assertDoesNotExist()
     }
 
     private val pair = RemotePair("192.168.43.1", 8790, "ABCD2345")
@@ -250,11 +312,12 @@ class RemoteLayoutTest {
     @Test
     @Config(qualifiers = "w384dp-h780dp-port-420dpi")
     fun `chon vai`() {
-        show { RemoteHomeScreen({ calls += "back" }, { calls += "camera" }, { calls += "control" }) }
+        show { RemoteHomeScreen({ calls += "back" }, { calls += "camera" }, { calls += "sony" }, { calls += "control" }) }
         shot("chon-vai")
         compose.onNodeWithText("Máy quay").performClick()
+        compose.onNodeWithText("Máy ảnh Sony").performClick()
         compose.onNodeWithText("Máy điều khiển").performClick()
-        assertEquals(listOf("camera", "control"), calls)
+        assertEquals(listOf("camera", "sony", "control"), calls)
     }
 
     @Test

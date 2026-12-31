@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SdCard
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Timer10
 import androidx.compose.material.icons.filled.Timer3
@@ -167,7 +169,7 @@ fun PairLayout(
                 scanner(Modifier.fillMaxSize())
             }
             Text(
-                "Máy kia: mở TetherLUT › Hai điện thoại › Máy quay, rồi đưa mã QR vào khung.",
+                "Máy kia: mở TetherLUT › Hai điện thoại › Máy quay hoặc Máy ảnh Sony, rồi đưa mã QR vào khung.",
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
@@ -264,12 +266,13 @@ private fun Controls(paired: ControlState.Paired, vm: RemoteControlViewModel, on
     val saves by vm.saves.collectAsState()
     var timer by rememberSaveable { mutableStateOf(3) }
     var grid by rememberSaveable { mutableStateOf(true) }
+    var turns by rememberSaveable { mutableStateOf(0) }
     var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     val open = shots.firstOrNull { it.info.id == viewing }
     if (open != null) {
         BackHandler { viewing = null }
         ShotLayout(
-            shots.map { ShotUi(it.info.id, it.info.kind, it.info.bytes, it.info.durationMs, saves[it.info.id]) }, open.info.id,
+            shots.map { ShotUi(it.info.id, it.info.kind, it.info.bytes, it.info.durationMs, saves[it.info.id], it.info.onCard) }, open.info.id,
             onPick = { viewing = it },
             onBack = { viewing = null },
             onSave = { vm.fetch(open.info.id) },
@@ -286,8 +289,9 @@ private fun Controls(paired: ControlState.Paired, vm: RemoteControlViewModel, on
             timer = { timer = it },
             grid = { grid = !grid },
             openShot = { viewing = shots.firstOrNull()?.info?.id },
+            turn = { turns = (turns + 1) % 4 },
         ),
-        live = { m -> LiveView(frame, grid, m) { x, y -> vm.send(RemoteMsg.Focus(x, y)) } },
+        live = { m -> LiveView(frame, grid, m, if (status.external) turns else 0, status.external) { x, y -> vm.send(RemoteMsg.Focus(x, y)) } },
         thumb = { m -> ShotImage(shots.firstOrNull()?.preview, 200, ContentScale.Crop, m) },
     )
 }
@@ -308,6 +312,7 @@ class ControlActions(
     val timer: (Int) -> Unit = {},
     val grid: () -> Unit = {},
     val openShot: () -> Unit = {},
+    val turn: () -> Unit = {},
 )
 
 /** Các mức hẹn giờ, bấm để đổi vòng. */
@@ -364,9 +369,13 @@ private fun Shutter(ui: ControlUi, actions: ControlActions) = ShutterButton(
 )
 
 @Composable
-private fun Flip(ui: ControlUi, actions: ControlActions) = RoundIcon(
-    Icons.Filled.Cameraswitch, "Đổi camera trước sau", { actions.send(RemoteMsg.Flip) }, enabled = ui.idle && ui.status.canFlip,
-)
+private fun Flip(ui: ControlUi, actions: ControlActions) = if (ui.status.external) {
+    RoundIcon(Icons.AutoMirrored.Filled.RotateRight, "Xoay khung hình", actions.turn)
+} else {
+    RoundIcon(
+        Icons.Filled.Cameraswitch, "Đổi camera trước sau", { actions.send(RemoteMsg.Flip) }, enabled = ui.idle && ui.status.canFlip,
+    )
+}
 
 /** Ảnh vừa chụp: hiện ngay, chạm để xem to. */
 @Composable
@@ -429,16 +438,14 @@ private fun LiveStage(ui: ControlUi, actions: ControlActions, live: @Composable 
             when {
                 !ui.online -> Pill("Mất kết nối, đang nối lại…", dot = RecRed)
                 s.recording -> Pill(RemoteText.clock(s.recordedMs), dot = RecRed)
-                else -> Pill(listOfNotNull(ui.peer, s.battery?.let { "$it%" }).joinToString(" · "), dot = Color(0xFF4CAF50))
+                else -> Pill(listOfNotNull(ui.peer, s.battery?.let { "$it%" }, s.cameraBattery?.let { "Máy ảnh $it%" }).joinToString(" · "), dot = Color(0xFF4CAF50))
             }
         }
         Countdown(s.countdown, 96, Modifier.align(Alignment.Center))
         if (ui.online && !s.ready) {
-            Text(
-                "Máy quay đang chuẩn bị camera.\nNếu lâu quá, mở lại app trên máy quay.",
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(24.dp).background(Overlay, MaterialTheme.shapes.medium).padding(14.dp),
+            Note(
+                s.note ?: "Máy quay đang chuẩn bị camera.\nNếu lâu quá, mở lại app trên máy quay.",
+                Modifier.align(Alignment.Center).padding(24.dp),
             )
         }
         Column(
@@ -446,6 +453,7 @@ private fun LiveStage(ui: ControlUi, actions: ControlActions, live: @Composable 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (ui.live) s.note?.let { Note(it) }
             RemoteText.warning(s)?.let { Pill(it, dot = Color(0xFFFFB300)) }
             if (ui.live) ZoomStops(s) { actions.send(RemoteMsg.Zoom(it)) }
         }
@@ -475,7 +483,7 @@ private fun ZoomStops(s: CamStatus, onZoom: (Float) -> Unit) {
 
 // --- Xem ảnh vừa chụp ---
 
-data class ShotUi(val id: String, val kind: ShotKind, val bytes: Long, val durationMs: Long, val save: SaveState?)
+data class ShotUi(val id: String, val kind: ShotKind, val bytes: Long, val durationMs: Long, val save: SaveState?, val onCard: Boolean = false)
 
 @Composable
 fun ShotLayout(
@@ -531,6 +539,13 @@ private fun SaveBar(shot: ShotUi, onSave: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (shot.onCard) {
+            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Filled.SdCard, null, tint = MaterialTheme.colorScheme.primary)
+                Text("Clip nằm trong thẻ máy ảnh")
+            }
+            return@Column
+        }
         when (val save = shot.save) {
             is SaveState.Loading -> {
                 LinearProgressIndicator(progress = { save.progress }, modifier = Modifier.fillMaxWidth())

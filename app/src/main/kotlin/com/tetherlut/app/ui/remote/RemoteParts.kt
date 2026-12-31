@@ -20,12 +20,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -112,6 +114,7 @@ object RemoteText {
         return when {
             free != null && free < 1_000_000_000 -> "Máy quay sắp hết bộ nhớ (${megabytes(free)})"
             s.battery != null && s.battery!! <= 15 -> "Pin máy quay còn ${s.battery}%"
+            s.cameraBattery != null && s.cameraBattery!! <= 15 -> "Pin máy ảnh còn ${s.cameraBattery}%"
             else -> null
         }
     }
@@ -204,6 +207,15 @@ internal fun Pill(text: String, modifier: Modifier = Modifier, dot: Color? = nul
     }
 }
 
+/** Câu hướng dẫn dài vài dòng (chưa cắm cáp, chưa có khung hình...). */
+@Composable
+internal fun Note(text: String, modifier: Modifier = Modifier) = Text(
+    text,
+    color = Color.White,
+    textAlign = TextAlign.Center,
+    modifier = modifier.background(Overlay, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+)
+
 /** Số đếm ngược thật to, đọc được từ xa. */
 @Composable
 internal fun Countdown(left: Int, size: Int, modifier: Modifier = Modifier) {
@@ -219,17 +231,22 @@ internal fun Countdown(left: Int, size: Int, modifier: Modifier = Modifier) {
 
 /**
  * Khung hình sống nằm gọn trong chỗ trống, đúng tỉ lệ ảnh sẽ chụp. [onFocus] nhận điểm chạm 0..1 trên khung hình.
+ * [turns]: số lần xoay 90° theo chiều kim đồng hồ (máy ảnh dựng dọc vẫn gửi khung hình nằm ngang).
+ * [ownFocus]: máy ảnh lấy nét ở vùng nó tự chọn, nên không vẽ khung ở chỗ chạm mà chỉ báo đang lấy nét.
  */
 @Composable
 internal fun LiveView(
     frame: Bitmap?,
     grid: Boolean,
     modifier: Modifier = Modifier,
+    turns: Int = 0,
+    ownFocus: Boolean = false,
     onFocus: ((Float, Float) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         if (frame == null) return@BoxWithConstraints
-        val ratio = frame.width.toFloat() / frame.height
+        val sideways = turns % 2 != 0
+        val ratio = if (sideways) frame.height.toFloat() / frame.width else frame.width.toFloat() / frame.height
         val fitWidth: Dp = minOf(maxWidth, maxHeight * ratio)
         val fitHeight = fitWidth / ratio
         var touched by remember { mutableStateOf<Offset?>(null) }
@@ -249,9 +266,16 @@ internal fun LiveView(
                 }
             },
         ) {
-            Image(frame.asImageBitmap(), "Khung hình trực tiếp", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            Image(
+                frame.asImageBitmap(), "Khung hình trực tiếp",
+                if (turns == 0) Modifier.fillMaxSize()
+                else Modifier.align(Alignment.Center).rotate(90f * turns)
+                    .requiredSize(if (sideways) fitHeight else fitWidth, if (sideways) fitWidth else fitHeight),
+                contentScale = ContentScale.FillBounds,
+            )
             if (grid) GridLines(Modifier.fillMaxSize())
-            touched?.let {
+            if (touched != null && ownFocus) Pill("Máy ảnh lấy nét", Modifier.align(Alignment.Center), dot = MaterialTheme.colorScheme.primary)
+            touched?.takeUnless { ownFocus }?.let {
                 Box(
                     Modifier
                         .offset(fitWidth * it.x - 32.dp, fitHeight * it.y - 32.dp)

@@ -16,6 +16,8 @@ import com.tetherlut.ptp.CameraController
 import com.tetherlut.ptp.CameraState
 import com.tetherlut.ptp.ImageSink
 import com.tetherlut.ptp.ReceivedImage
+import com.tetherlut.ptp.RemoteControl
+import com.tetherlut.ptp.RemoteListener
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.time.LocalDateTime
@@ -28,15 +30,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+
+/** Một ảnh từ máy ảnh đã nằm trong buổi. */
+class StoredShot(val file: File, val name: String, val takenAtMs: Long)
 
 /**
  * Kết nối máy ảnh cho cả app (thay SpikeViewModel của kế hoạch 1). Ảnh nhận được ghi thẳng vào
@@ -60,7 +68,12 @@ class CameraHub(
         AppImageSink(store.originalsDir(sessionId)).save(image)
     }
 
-    private val controller = CameraController(scope, sink, logger)
+    internal val controller = CameraController(scope, sink, logger)
+
+    private val _stored = MutableSharedFlow<StoredShot>(extraBufferCapacity = 64)
+
+    /** Ảnh vừa nhận, sau khi đã thêm vào buổi. */
+    val stored: SharedFlow<StoredShot> = _stored.asSharedFlow()
 
     val state: StateFlow<CameraState> = controller.state
 
@@ -137,6 +150,12 @@ class CameraHub(
         connector.scan()
     }
 
+    fun startRemote(listener: RemoteListener) = controller.startRemote(listener)
+
+    fun stopRemote(listener: RemoteListener) = controller.stopRemote(listener)
+
+    fun remote(command: (RemoteControl) -> Unit): Boolean = controller.remote(command)
+
     private suspend fun onReceived(r: ReceivedImage) {
         val sessionDir = r.file.absoluteFile.parentFile?.let { d -> generateSequence(d) { it.parentFile } }
             ?.firstOrNull { it.name == "originals" }?.parentFile
@@ -170,6 +189,7 @@ class CameraHub(
                 "-> buổi $sessionId/${photo.file}",
         )
         repository.addPhotos(sessionId, listOf(photo))
+        _stored.tryEmit(StoredShot(r.file, photo.displayName, photo.captureTimeMs))
     }
 
     companion object {

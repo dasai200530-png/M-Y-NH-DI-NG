@@ -162,6 +162,7 @@ android {
     }
 
     sourceSets["main"].assets.srcDir(mediapipeAssetsDir)
+    sourceSets["test"].kotlin.srcDir("../ptp/src/testShared/kotlin")
 
     testOptions {
         unitTests {

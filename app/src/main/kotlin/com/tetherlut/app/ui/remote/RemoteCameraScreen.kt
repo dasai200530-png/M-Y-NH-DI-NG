@@ -2,6 +2,7 @@ package com.tetherlut.app.ui.remote
 
 import android.Manifest
 import android.app.Activity
+import android.app.Application
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.os.Build
@@ -26,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Brightness2
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Close
@@ -76,6 +78,13 @@ fun RemoteCameraScreen(onBack: () -> Unit) {
     }
 }
 
+/** Máy ảnh cắm cáp vào điện thoại này; không cần quyền Camera vì không dùng camera điện thoại. */
+@Composable
+fun TetheredCameraScreen(onBack: () -> Unit) {
+    val app = LocalContext.current.applicationContext as Application
+    CameraPhone(onBack, viewModel { RemoteCameraViewModel(app, tethered = true) })
+}
+
 @Composable
 private fun CameraPhone(onBack: () -> Unit, vm: RemoteCameraViewModel = viewModel()) {
     KeepAwake()
@@ -97,6 +106,7 @@ private fun CameraPhone(onBack: () -> Unit, vm: RemoteCameraViewModel = viewMode
     val shots by vm.shots.collectAsState()
     var dark by rememberSaveable { mutableStateOf(false) }
     var showCode by rememberSaveable { mutableStateOf(true) }
+    var turns by rememberSaveable { mutableStateOf(0) }
     val peer = host.peer
     LaunchedEffect(peer != null) { if (peer != null) showCode = false }
 
@@ -107,8 +117,9 @@ private fun CameraPhone(onBack: () -> Unit, vm: RemoteCameraViewModel = viewMode
             press = vm::press,
             dim = { dark = true },
             toggleCode = { showCode = !showCode },
+            turn = { turns = (turns + 1) % 4 },
         ),
-    ) { m -> LiveView(frame, grid = false, modifier = m) { x, y -> vm.press(RemoteMsg.Focus(x, y)) } }
+    ) { m -> LiveView(frame, grid = false, modifier = m, turns = turns, ownFocus = status.external) { x, y -> vm.press(RemoteMsg.Focus(x, y)) } }
 
     if (dark) DarkCover(activity, status) { dark = false }
 }
@@ -147,6 +158,7 @@ class CameraPhoneActions(
     val press: (RemoteMsg) -> Unit = {},
     val dim: () -> Unit = {},
     val toggleCode: () -> Unit = {},
+    val turn: () -> Unit = {},
 )
 
 @Composable
@@ -179,7 +191,8 @@ fun CameraPhoneLayout(ui: CameraPhoneUi, actions: CameraPhoneActions, live: @Com
 @Composable
 private fun Buttons(s: CamStatus, actions: CameraPhoneActions) {
     val idle = s.ready && !s.busy && !s.recording && s.countdown == 0
-    RoundIcon(Icons.Filled.Cameraswitch, "Đổi camera trước sau", { actions.press(RemoteMsg.Flip) }, enabled = idle && s.canFlip)
+    if (s.external) RoundIcon(Icons.AutoMirrored.Filled.RotateRight, "Xoay khung hình", actions.turn)
+    else RoundIcon(Icons.Filled.Cameraswitch, "Đổi camera trước sau", { actions.press(RemoteMsg.Flip) }, enabled = idle && s.canFlip)
     ShutterButton(
         s, s.ready && !s.busy,
         onShoot = { actions.press(RemoteMsg.Shutter()) },
@@ -229,7 +242,14 @@ private fun Stage(ui: CameraPhoneUi, actions: CameraPhoneActions, live: @Composa
         }
         Countdown(s.countdown, 160, Modifier.align(Alignment.Center))
         if (ui.showCode && s.countdown == 0 && !s.recording) PairCard(ui.pair, Modifier.align(Alignment.Center).padding(top = 64.dp))
-        if (ui.shots > 0) Pill("Đã lưu ${ui.shots}", Modifier.align(Alignment.BottomCenter).padding(8.dp))
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            s.note?.let { Note(it) }
+            if (ui.shots > 0) Pill("Đã lưu ${ui.shots}")
+        }
     }
 }
 

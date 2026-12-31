@@ -9,6 +9,22 @@ private const val READ_TIMEOUT_MS = 5000
 class PtpSession(private val transport: PtpTransport, private val logger: PtpLogger) : AutoCloseable {
     private var nextTransactionId = 1
     private var leftover = ByteArray(0)
+    private var quiet = false
+
+    /** Lệnh lặp hàng chục lần mỗi giây (khung hình trực tiếp): không ghi log từng lệnh. */
+    fun <T> quietly(block: () -> T): T {
+        val before = quiet
+        quiet = true
+        try {
+            return block()
+        } finally {
+            quiet = before
+        }
+    }
+
+    private fun trace(line: () -> String) {
+        if (!quiet) logger.log(line())
+    }
 
     fun open(sessionId: Int = 1) {
         val op = PtpCodes.OPEN_SESSION
@@ -77,7 +93,7 @@ class PtpSession(private val transport: PtpTransport, private val logger: PtpLog
             logger.log("!! bỏ ${leftover.size} byte dư từ lệnh trước (lệch đồng bộ giao thức)")
             leftover = ByteArray(0)
         }
-        logger.log("-> op=0x%04X tid=%d params=%s".format(code, transactionId, params))
+        trace { "-> op=0x%04X tid=%d params=%s".format(code, transactionId, params) }
         transport.write(PtpContainer(ContainerType.COMMAND, code, transactionId, params).encode())
         if (data != null) {
             transport.write(PtpContainer(ContainerType.DATA, code, transactionId, payload = data).encode())
@@ -96,10 +112,10 @@ class PtpSession(private val transport: PtpTransport, private val logger: PtpLog
             when (container.type) {
                 ContainerType.DATA -> {
                     received = container.payload
-                    logger.log("<- op=0x%04X tid=%d data=%d bytes".format(code, transactionId, container.payload.size))
+                    trace { "<- op=0x%04X tid=%d data=%d bytes".format(code, transactionId, container.payload.size) }
                 }
                 ContainerType.RESPONSE -> {
-                    logger.log("<- op=0x%04X tid=%d response=0x%04X".format(code, transactionId, container.code))
+                    trace { "<- op=0x%04X tid=%d response=0x%04X".format(code, transactionId, container.code) }
                     return Result(container, received)
                 }
                 else -> throw TransportException("Nhận container không mong đợi (${container.type}) khi chờ response của 0x%04X".format(code))

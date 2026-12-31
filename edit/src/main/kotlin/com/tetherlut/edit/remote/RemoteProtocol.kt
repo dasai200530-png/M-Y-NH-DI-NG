@@ -31,6 +31,11 @@ data class CamStatus(
     val countdown: Int = 0,
     val battery: Int? = null,
     val freeBytes: Long? = null,
+    /** Chụp bằng máy ảnh cắm vào máy quay, không phải camera điện thoại: chạm chỉ để lấy nét, khung hình xoay tay được. */
+    val external: Boolean = false,
+    val cameraBattery: Int? = null,
+    /** Câu hướng dẫn cho cả hai máy (chưa cắm cáp, chưa có khung hình...); null khi mọi thứ ổn. */
+    val note: String? = null,
 )
 
 /** Một ảnh hoặc clip vừa chụp, nằm ở máy chụp. */
@@ -42,6 +47,8 @@ data class ShotInfo(
     val bytes: Long,
     val takenAtMs: Long,
     val durationMs: Long = 0,
+    /** Tệp chỉ có trong thẻ máy ảnh, không chép qua điện thoại được. */
+    val onCard: Boolean = false,
 )
 
 /** Lệnh và tin báo giữa hai máy. Ảnh sống, ảnh xem nhanh và tệp đi bằng gói nhị phân riêng ([RemoteWire]). */
