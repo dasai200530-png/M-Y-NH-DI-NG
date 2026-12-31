@@ -50,6 +50,53 @@ class EditParamsTest {
     }
 
     @Test
+    fun adjustGroups() {
+        assertEquals(17, Adjust.entries.size)
+        assertEquals(11, Adjust.color.size)
+        assertEquals(6, Adjust.beauty.size)
+        assertTrue(Adjust.beauty.all { it.group == AdjustGroup.BEAUTY && it.min == 0f && it.max == 100f && it.default == 0f })
+    }
+
+    @Test
+    fun withFaceIgnoresColorAndNaNAndClamps() {
+        val l = EditLayer()
+        assertEquals(l, l.withFace(0, Adjust.EXPOSURE, 10f))
+        assertEquals(l, l.withFace(0, Adjust.SKIN_SMOOTH, Float.NaN))
+        assertEquals(100f, l.withFace(2, Adjust.SKIN_SMOOTH, 500f).faces[2]?.get(Adjust.SKIN_SMOOTH))
+        assertTrue(!l.withFace(2, Adjust.SKIN_SMOOTH, 5f).isEmpty)
+    }
+
+    @Test
+    fun facesResolvePerFaceAndInherit() {
+        val scene = EditLayer().with(Adjust.SKIN_SMOOTH, 40f)
+        val photo = EditLayer().withFace(1, Adjust.SKIN_SMOOTH, 70f)
+        val p = resolve(scene, photo)
+        assertEquals(40f, p.forFace(0, Adjust.SKIN_SMOOTH))
+        assertEquals(70f, p.forFace(1, Adjust.SKIN_SMOOTH))
+        assertEquals(40f, p[Adjust.SKIN_SMOOTH])
+        val later = resolve(scene, photo, EditLayer().withFace(1, Adjust.SKIN_SMOOTH, 10f).withFace(1, Adjust.CHIN_V, 3f))
+        assertEquals(10f, later.forFace(1, Adjust.SKIN_SMOOTH))
+        assertEquals(3f, later.forFace(1, Adjust.CHIN_V))
+        val back = resolve(scene, photo.withoutFace(1, Adjust.SKIN_SMOOTH))
+        assertEquals(40f, back.forFace(1, Adjust.SKIN_SMOOTH))
+        assertTrue(photo.withoutFace(1, Adjust.SKIN_SMOOTH).isEmpty)
+        assertTrue(photo.withoutFace(1, Adjust.SKIN_SMOOTH).faces.isEmpty())
+    }
+
+    @Test
+    fun plan2JsonHasNoFaces() {
+        val l = EditJson.decodeFromString<EditLayer>("""{"lutId":{"type":"none"},"values":{"EXPOSURE":5.0}}""")
+        assertTrue(l.faces.isEmpty())
+        assertEquals(5f, l.values[Adjust.EXPOSURE])
+    }
+
+    @Test
+    fun jsonRoundTripWithFaces() {
+        val l = EditLayer().with(Adjust.SKIN_WHITEN, 20f).withFace(0, Adjust.FACE_SLIM, 33f).withFace(2, Adjust.NOSE_SLIM, 7f)
+        assertEquals(l, EditJson.decodeFromString<EditLayer>(EditJson.encodeToString(l)))
+    }
+
+    @Test
     fun jsonRoundTrip() {
         val layer = EditLayer()
             .with(Adjust.EXPOSURE, 12.5f)

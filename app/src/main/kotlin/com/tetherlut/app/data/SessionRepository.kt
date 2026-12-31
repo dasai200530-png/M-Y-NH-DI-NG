@@ -1,5 +1,6 @@
 package com.tetherlut.app.data
 
+import com.tetherlut.edit.beauty.AnalysisStore
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.SceneRules
 import com.tetherlut.edit.session.Session
@@ -96,10 +97,12 @@ class SessionRepository(
             if (!saveAndPublish(next)) continue
             val dir = store.sessionDir(s.id)
             val thumbs = File(dir, "thumbs").listFiles().orEmpty()
+            val analysis = AnalysisStore(dir, log)
             for (pid in expired) {
                 val p = s.photos.getValue(pid)
                 if (!File(dir, p.file).delete()) log("Không xóa được ảnh gốc ${p.file} của buổi ${s.id}")
                 thumbs.filter { it.name.startsWith("${pid}_") }.forEach { it.delete() }
+                analysis.delete(pid)
             }
             removed += expired.size
             log("Dọn ${expired.size} ảnh chưa lưu quá hạn ở buổi ${s.id}")

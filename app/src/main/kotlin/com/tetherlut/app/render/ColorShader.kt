@@ -49,7 +49,7 @@ object ShaderSource {
         uniform vec3 uLutDomainMin;
         uniform vec3 uLutDomainMax;
 
-        ${Adjust.entries.joinToString("\n        ") { "uniform float ${uniformName(it)};" }}
+        ${Adjust.color.joinToString("\n        ") { "uniform float ${uniformName(it)};" }}
 
         float luma(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
 
@@ -165,11 +165,42 @@ internal fun createSourceTexture(bitmap: Bitmap): Int {
     return ids[0]
 }
 
+/**
+ * Creates a NEAREST texture of [w] x [h] ([format], default RGBA8) attached to a new framebuffer, which is left
+ * bound; the names go to [tex] and [fbo] (so the caller can delete them even if the completeness check throws).
+ * GL thread only.
+ */
+internal fun createRenderTarget(w: Int, h: Int, tex: IntArray, fbo: IntArray, format: Int = GLES30.GL_RGBA8) {
+    GLES30.glGenTextures(1, tex, 0)
+    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex[0])
+    GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, format, w, h)
+    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+    GLES30.glGenFramebuffers(1, fbo, 0)
+    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
+    GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex[0], 0)
+    val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+    check(status == GLES30.GL_FRAMEBUFFER_COMPLETE) {
+        "FBO ${w}x$h không hoàn chỉnh (0x${Integer.toHexString(status)})"
+    }
+}
+
+/**
+ * Clears the GL error flags: reads glGetError until GL_NO_ERROR, at most [max] times (a lost context can keep
+ * reporting an error). Returns the number of errors read. GL thread only.
+ */
+internal fun drainGlErrors(max: Int = 16): Int {
+    var n = 0
+    while (n < max && GLES30.glGetError() != GLES30.GL_NO_ERROR) n++
+    return n
+}
+
 /** Compiled color program. Create, use and [release] only on the thread that owns the GL context. */
 class ColorShader {
     private val program: Int = linkProgram(ShaderSource.VERTEX, ShaderSource.FRAGMENT)
     private val adjustLocations: Map<Adjust, Int> =
-        Adjust.entries.associateWith { GLES30.glGetUniformLocation(program, ShaderSource.uniformName(it)) }
+        Adjust.color.associateWith { GLES30.glGetUniformLocation(program, ShaderSource.uniformName(it)) }
     private val locPosRect = GLES30.glGetUniformLocation(program, "uPosRect")
     private val locTexRect = GLES30.glGetUniformLocation(program, "uTexRect")
     private val locSrc = GLES30.glGetUniformLocation(program, "uSrc")
@@ -221,7 +252,8 @@ class ColorShader {
         GLES30.glDeleteProgram(program)
     }
 
-    private companion object {
+    /** Compile/link helpers, shared with [BeautyShader]. GL thread only. */
+    internal companion object {
         fun compile(type: Int, source: String): Int {
             val shader = GLES30.glCreateShader(type)
             check(shader != 0) { "glCreateShader thất bại (lỗi GL 0x${Integer.toHexString(GLES30.glGetError())})" }

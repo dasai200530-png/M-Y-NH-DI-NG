@@ -13,16 +13,19 @@ import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
 import com.tetherlut.app.render.OffscreenRenderer
+import com.tetherlut.app.render.RenderInput
+import com.tetherlut.app.render.RenderKeys
 import com.tetherlut.edit.EditParams
+import com.tetherlut.edit.beauty.BeautyPlan
 import com.tetherlut.edit.lut.LutLibrary
 import com.tetherlut.edit.render.ExportSizing
-import com.tetherlut.edit.render.RenderKey
 import com.tetherlut.edit.session.Photo
 import com.tetherlut.edit.session.SavedInfo
 import com.tetherlut.edit.session.Session
 import com.tetherlut.edit.store.SessionStore
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,7 +59,7 @@ object ExportNaming {
     }
 }
 
-data class ExportResult(val saved: SavedInfo, val downscaledToMp: Int?)
+data class ExportResult(val saved: SavedInfo, val downscaledToMp: Int?, val beautyDropped: Boolean = false)
 
 class PhotoExporter(
     private val context: Context,
@@ -68,10 +71,26 @@ class PhotoExporter(
     /** Một lần xuất tại một thời điểm cho cả app: mỗi lần tính cỡ ảnh từ bộ nhớ trống lúc nó thực sự chạy. */
     private val exportGate = Mutex()
 
-    suspend fun save(session: Session, photo: Photo, params: EditParams): ExportResult =
-        exportGate.withLock { saveLocked(session, photo, params) }
+    /**
+     * Xuất [photo] với [params] và kế hoạch làm đẹp [beauty] (null = không làm đẹp) dựng từ kết quả phân tích có
+     * khóa [analysisKey]. Nếu lượt làm đẹp lỗi khi dựng, ảnh được dựng lại không làm đẹp và
+     * [ExportResult.beautyDropped] = true (khóa ghi lại khi đó không có khóa phân tích).
+     */
+    suspend fun save(
+        session: Session,
+        photo: Photo,
+        params: EditParams,
+        beauty: BeautyPlan? = null,
+        analysisKey: String? = null,
+    ): ExportResult = exportGate.withLock { saveLocked(session, photo, params, beauty, analysisKey) }
 
-    private suspend fun saveLocked(session: Session, photo: Photo, params: EditParams): ExportResult {
+    private suspend fun saveLocked(
+        session: Session,
+        photo: Photo,
+        params: EditParams,
+        beauty: BeautyPlan?,
+        analysisKey: String?,
+    ): ExportResult {
         val original = File(store.sessionDir(session.id), photo.file)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
@@ -83,11 +102,10 @@ class PhotoExporter(
         val maxPixels = ExportSizing.maxPixels(mem.availMem)
 
         val lut = params.lutId?.let { luts.get(it) }
-        val lutHash = params.lutId?.let { id -> luts.entries.firstOrNull { it.id == id }?.contentHash }
-        val renderKey = RenderKey.of(params, lutHash)
 
         val tmp = File(context.cacheDir, "export-${UUID.randomUUID()}.jpg")
         var downscaled: Int? = null
+        var beautyDropped = false
         try {
             val (src, sample) = try {
                 withContext(Dispatchers.IO) { ImageLoader.decodeForExport(original, maxPixels) }
@@ -96,7 +114,16 @@ class PhotoExporter(
                 throw e
             }
             val rendered: Bitmap = try {
-                renderer.render(src, params, lut)
+                try {
+                    renderer.render(src, RenderInput(params, lut, beauty))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    if (beauty == null || beauty.isIdentity) throw t
+                    log("Lưu ${photo.displayName}: lượt làm đẹp lỗi, lưu không làm đẹp: $t")
+                    beautyDropped = true
+                    renderer.render(src, RenderInput(params, lut, null))
+                }
             } finally {
                 src.recycle()
             }
@@ -120,9 +147,10 @@ class PhotoExporter(
                 rendered.recycle()
             }
             val uri = withContext(Dispatchers.IO) { writeToMediaStore(session, photo, tmp) }
+            val renderKey = RenderKeys.of(params, luts.entries) { if (beautyDropped || beauty == null) null else analysisKey }
             val info = SavedInfo(uri.toString(), renderKey, System.currentTimeMillis())
             log("Đã lưu ${photo.displayName} -> $uri")
-            return ExportResult(info, downscaled)
+            return ExportResult(info, downscaled, beautyDropped)
         } finally {
             tmp.delete()
         }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -68,12 +69,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tetherlut.R
 import com.tetherlut.app.TetherApp
+import com.tetherlut.app.beauty.AnalysisStatus
 import com.tetherlut.app.render.PreviewRenderer
+import com.tetherlut.app.render.RenderInput
 import com.tetherlut.edit.Adjust
 import com.tetherlut.edit.EditParams
 import com.tetherlut.edit.session.EditTarget
 import com.tetherlut.edit.session.Session
-import com.tetherlut.edit.session.SessionOps
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -90,6 +92,10 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
     val previewState by vm.previewState.collectAsState()
     val previewError by vm.previewError.collectAsState()
     val saving by vm.saving.collectAsState()
+    val faceScan by vm.faceScan.collectAsState()
+    val face by vm.face.collectAsState()
+    val analysisStatus by app.analysis.status.collectAsState()
+    val detecting by vm.savingDetect.collectAsState()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -143,7 +149,7 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
                 if (supportsGles3(context)) {
-                    PreviewSurface(app, preview?.full, previewState, onSwipe = vm::go)
+                    PreviewSurface(app, preview, previewState, faceScan, face, onSwipe = vm::go)
                 } else {
                     CenterMessage(stringResource(R.string.preview_gles3_missing))
                 }
@@ -154,7 +160,8 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
             TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.tab_color)) })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.tab_adjust)) })
-                listOf(R.string.tab_beauty, R.string.tab_effects, R.string.tab_ai).forEach { label ->
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.tab_beauty), maxLines = 1) })
+                listOf(R.string.tab_effects, R.string.tab_ai).forEach { label ->
                     Tab(selected = false, enabled = false, onClick = {}, text = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(stringResource(label), maxLines = 1, fontSize = 12.sp)
@@ -165,8 +172,9 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
             }
             when (tab) {
                 0 -> ColorTab(vm, s, photoId, p, preview, onOpenLuts)
+                2 -> BeautyPanel(vm, s, photoId, p, faceScan, face)
                 else -> Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Adjust.entries.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
+                    Adjust.color.filter { it != Adjust.LUT_STRENGTH }.forEach { a -> SliderFor(vm, s, photoId, p, a) }
                 }
             }
             if (vm.target == EditTarget.PHOTO) {
@@ -174,12 +182,17 @@ fun EditorScreen(app: TetherApp, onBack: () -> Unit, onOpenLuts: () -> Unit, vm:
                 val isSaving = photoId in saving
                 Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        enabled = photo != null && SessionOps.isEdited(photo),
+                        enabled = photo != null && EditorLogic.hasSceneEdit(photo),
                         onClick = vm::applyToScene,
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.btn_apply_scene)) }
                     Button(enabled = !isSaving, onClick = onSave, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(if (isSaving) R.string.saving else R.string.btn_save))
+                        val label = when {
+                            !isSaving -> R.string.btn_save
+                            photoId in detecting && analysisStatus[photoId] == AnalysisStatus.RUNNING -> R.string.face_detecting
+                            else -> R.string.saving
+                        }
+                        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -255,13 +268,25 @@ private fun CenterMessage(text: String) {
  * ảnh trước/sau. Lỗi GPU được ghi log và hiện thông báo thay vì làm sập app.
  */
 @Composable
-private fun PreviewSurface(app: TetherApp, image: android.graphics.Bitmap?, state: PreviewState?, onSwipe: (Int) -> Unit) {
+private fun PreviewSurface(
+    app: TetherApp,
+    image: PreviewImage?,
+    state: PreviewState?,
+    scan: FaceScan?,
+    face: Int?,
+    onSwipe: (Int) -> Unit,
+) {
     val context = LocalContext.current
     var glError by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
     val (view, renderer) = remember {
         val v = GLSurfaceView(context)
         v.setEGLContextClientVersion(3)
-        val r = PreviewRenderer(v::requestRender)
+        val r = PreviewRenderer(
+            v::requestRender,
+            log = app::log,
+            onBeautyFailed = { app.showMessage(app.getString(R.string.preview_beauty_failed)) },
+        )
         v.setRenderer(
             SafeRenderer(r) { e ->
                 app.log("Xem trước GPU lỗi: $e")
@@ -283,8 +308,10 @@ private fun PreviewSurface(app: TetherApp, image: android.graphics.Bitmap?, stat
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(image) { image?.let { renderer.setImage(it) } }
-    LaunchedEffect(state) { state?.let { renderer.setParams(it.params, it.lut) } }
+    LaunchedEffect(image) { image?.let { renderer.setImage(it.full) } }
+    // Kế hoạch làm đẹp chỉ dùng cho đúng ảnh của nó (khi vuốt, ảnh mới có thể nạp sau thông số mới).
+    val beauty = state?.beauty?.takeIf { it.photoId == image?.photoId }?.plan
+    LaunchedEffect(state, beauty) { state?.let { renderer.setInput(RenderInput(it.params, it.lut, beauty)) } }
     val swipe by rememberUpdatedState(onSwipe)
 
     Box(Modifier.fillMaxSize()) {
@@ -292,8 +319,34 @@ private fun PreviewSurface(app: TetherApp, image: android.graphics.Bitmap?, stat
         Box(
             Modifier
                 .matchParentSize()
-                .pointerInput(renderer) { detectHoldAndSwipe(onHold = renderer::showOriginal, onSwipe = { swipe(it) }) },
+                .pointerInput(renderer) {
+                    detectHoldAndSwipe(
+                        onHold = {
+                            holding = it
+                            renderer.showOriginal(it)
+                        },
+                        onSwipe = { swipe(it) },
+                    )
+                },
         )
+        // Lớp chồng chỉ vẽ, không nhận chạm: giữ-xem-ảnh-gốc và vuốt vẫn chạy.
+        val current = scan?.takeIf { image != null && it.photoId == image.photoId }
+        val faces = current?.result?.first?.faces.orEmpty()
+        if (image != null && !holding && !glError && faces.isNotEmpty()) {
+            FaceMarkers(faces, image.full.width, image.full.height, selected = face)
+        }
+        if (current?.status == AnalysisStatus.RUNNING) {
+            Text(
+                stringResource(R.string.face_detecting),
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
         if (glError) CenterMessage(stringResource(R.string.preview_gpu_failed))
     }
 }

@@ -1,0 +1,140 @@
+package com.tetherlut.app.beauty
+
+import com.tetherlut.edit.beauty.AnalysisStore
+import com.tetherlut.edit.beauty.CategoryMask
+import com.tetherlut.edit.beauty.PhotoAnalysis
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/** Phân tích một ảnh gốc (khuôn mặt + mặt nạ lớp). Không có kiểu Android trong chữ ký để test JVM dùng bản giả. */
+interface Analyzer {
+    suspend fun analyze(original: File): Pair<PhotoAnalysis, CategoryMask>
+}
+
+enum class AnalysisStatus { RUNNING, DONE, FAILED }
+
+/**
+ * Kết quả phân tích theo ảnh, cache trên đĩa qua [AnalysisStore] (`<buổi>/analysis/<photoId>.*`).
+ * Mỗi ảnh chỉ phân tích một lần dù nhiều nơi gọi cùng lúc; lỗi (kể cả OutOfMemoryError, lỗi nạp mô hình)
+ * chỉ ghi log và trả null, không bao giờ ném ra ngoài (trừ khi chính người gọi bị hủy).
+ */
+class AnalysisRepository(
+    private val analyzer: () -> Analyzer,
+    private val storeFor: (sessionId: String) -> AnalysisStore,
+    private val log: (String) -> Unit,
+) {
+    private val _status = MutableStateFlow<Map<String, AnalysisStatus>>(emptyMap())
+
+    /** Trạng thái phân tích theo `photoId`. */
+    val status: StateFlow<Map<String, AnalysisStatus>> = _status.asStateFlow()
+
+    // Công việc chạy trong scope riêng: một người gọi bị hủy không hủy kết quả mà người gọi khác đang chờ.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = Any()
+    private val inFlight = HashMap<String, Deferred<Pair<PhotoAnalysis, CategoryMask>?>>()
+
+    // Kết quả phân tích của một ảnh không đổi sau khi có, nên khóa của nó được nhớ (không đọc lại mặt nạ).
+    private val keys = ConcurrentHashMap<String, String>()
+
+    /** Đọc cache trên đĩa; chưa có thì phân tích, lưu và trả về. Lỗi → null (đã ghi log). */
+    suspend fun get(sessionId: String, photoId: String, original: File): Pair<PhotoAnalysis, CategoryMask>? {
+        val key = "$sessionId/$photoId"
+        val job = synchronized(lock) {
+            inFlight.getOrPut(key) {
+                scope.async {
+                    try {
+                        compute(sessionId, photoId, original)
+                    } finally {
+                        synchronized(lock) { inFlight.remove(key) }
+                    }
+                }
+            }
+        }
+        return job.await()
+    }
+
+    /** Chỉ đọc đĩa, không phân tích. */
+    fun cached(sessionId: String, photoId: String): Pair<PhotoAnalysis, CategoryMask>? =
+        try {
+            storeFor(sessionId).load(photoId)?.also { remember(sessionId, photoId, it.first) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            log("Không đọc được kết quả phân tích ảnh $photoId: $t")
+            null
+        }
+
+    private suspend fun compute(sessionId: String, photoId: String, original: File): Pair<PhotoAnalysis, CategoryMask>? {
+        val store = try {
+            storeFor(sessionId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            return fail(photoId, original, t)
+        }
+        cached(sessionId, photoId)?.let {
+            setStatus(photoId, AnalysisStatus.DONE)
+            return it
+        }
+        setStatus(photoId, AnalysisStatus.RUNNING)
+        val result = try {
+            val started = System.nanoTime()
+            analyzer().analyze(original).also { (a, m) ->
+                val ms = (System.nanoTime() - started) / 1_000_000
+                log("Phân tích ảnh $photoId (${original.name}): ${a.faces.size} khuôn mặt, mặt nạ ${m.w}x${m.h}, ${ms} ms")
+            }
+        } catch (e: CancellationException) {
+            setStatus(photoId, null)
+            throw e
+        } catch (t: Throwable) {
+            return fail(photoId, original, t)
+        }
+        try {
+            store.save(photoId, result.first, result.second)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            // Vẫn dùng được kết quả trong lần này; lần sau sẽ phân tích lại.
+            log("Không lưu được kết quả phân tích ảnh $photoId: $t")
+        }
+        remember(sessionId, photoId, result.first)
+        setStatus(photoId, AnalysisStatus.DONE)
+        return result
+    }
+
+    /**
+     * Khóa (`PhotoAnalysis.key`) của kết quả đã có của ảnh, null nếu chưa phân tích. Không phân tích; đọc đĩa
+     * (qua [cached]) chỉ lần đầu, sau đó nhớ trong bộ nhớ.
+     */
+    fun cachedKey(sessionId: String, photoId: String): String? =
+        keys["$sessionId/$photoId"] ?: cached(sessionId, photoId)?.let { keys["$sessionId/$photoId"] }
+
+    private fun remember(sessionId: String, photoId: String, a: PhotoAnalysis) {
+        val key = try {
+            a.key
+        } catch (t: Throwable) {
+            log("Không tính được khóa phân tích ảnh $photoId: $t")
+            return
+        }
+        keys["$sessionId/$photoId"] = key
+    }
+
+    private fun fail(photoId: String, original: File, t: Throwable): Nothing? {
+        log("Phân tích ảnh $photoId (${original.name}) lỗi: $t")
+        setStatus(photoId, AnalysisStatus.FAILED)
+        return null
+    }
+
+    private fun setStatus(photoId: String, s: AnalysisStatus?) =
+        _status.update { if (s == null) it - photoId else it + (photoId to s) }
+}

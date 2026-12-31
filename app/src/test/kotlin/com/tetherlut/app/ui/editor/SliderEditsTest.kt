@@ -112,6 +112,29 @@ class SliderEditsTest {
     }
 
     @Test
+    fun `thao tac duoc khoa theo mat va muc`() {
+        val s = Adjust.SKIN_SMOOTH
+        val m = SliderEdits()
+        m.pressed()
+        m.change(s, 30f, face = 1)
+        assertEquals(listOf(Action.Commit(s, 30f, face = 1)), m.finish())
+        // Chạm đơn ở mặt 1 rồi chạm 2 lần cùng mục ở "Tất cả": lần chạm của mặt 1 vẫn được ghi.
+        m.pressed()
+        m.tapReleased()
+        m.change(s, 60f, face = 1)
+        m.finish()
+        m.pressed()
+        assertEquals(listOf(Action.Commit(s, 60f, face = 1), Action.Reset(s)), m.reset(s))
+        // Chạm 2 lần trên cùng mặt và mục: hủy lần chạm đầu.
+        m.pressed()
+        m.tapReleased()
+        m.change(s, 80f, face = 2)
+        m.finish()
+        m.pressed()
+        assertEquals(listOf(Action.Reset(s, face = 2)), m.reset(s, face = 2))
+    }
+
+    @Test
     fun `flush ghi lan cham dang cho`() {
         val m = SliderEdits()
         m.tap(40f)

@@ -110,6 +110,24 @@ class SessionOpsTest {
     }
 
     @Test
+    fun applyPhotoToSceneKeepsPerFaceEditsOnPhoto() {
+        var s = SessionOps.edit(base(), EditTarget.PHOTO, "a") {
+            it.withLut(LutRef.Use("warm")).with(Adjust.SKIN_SMOOTH, 30f).withFace(1, Adjust.FACE_SLIM, 60f)
+        }
+        s = SessionOps.applyPhotoToScene(s, "a")
+        val photo = s.photos.getValue("a").layer
+        assertEquals(mapOf(1 to mapOf(Adjust.FACE_SLIM to 60f)), photo.faces)
+        assertTrue(photo.values.isEmpty())
+        assertNull(photo.lutId)
+        val scene = SessionOps.sceneOf(s, "b").layer
+        assertEquals(LutRef.Use("warm"), scene.lutId)
+        assertEquals(30f, scene.values[Adjust.SKIN_SMOOTH])
+        assertTrue(scene.faces.isEmpty())
+        assertEquals(60f, SessionOps.resolvedParams(s, "a").forFace(1, Adjust.FACE_SLIM))
+        assertEquals(0f, SessionOps.resolvedParams(s, "b").forFace(1, Adjust.FACE_SLIM))
+    }
+
+    @Test
     fun mergeScenesMovesPhotosAndTakesKeptLayer() {
         var s = SessionOps.edit(base(), EditTarget.SCENE, "a") { it.with(Adjust.EXPOSURE, 10f) }
         s = SessionOps.edit(s, EditTarget.PHOTO, "d") { it.with(Adjust.CONTRAST, 4f) }
